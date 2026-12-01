@@ -259,7 +259,7 @@ describe("PreToolUse hook gates spec_patch", () => {
       const env = { CLAUDE_PROJECT_DIR: bare };
       const refused = runHook(payload(`${OWN_MCP}spec_catalog`, { view: "inventory" }, bare), { cwd: bare, env });
       assertBlocked(refused, /^PROJECT_REQUIRED: /u);
-      assert.match(refused.stderr, /spec_repo \{"action":"bind"/u);
+      assert.match(refused.stderr, /spec_repo \{"action":"bindings"\}/u);
       // An unrelated tool in the same unbound workspace is untouched.
       assertAllowed(runHook(payload("Read", { file_path: path.join(bare, "README.md") }, bare), { cwd: bare, env }));
     } finally {

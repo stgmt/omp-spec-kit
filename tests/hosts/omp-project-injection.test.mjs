@@ -66,7 +66,7 @@ describe("OMP tool_call handler carries the session project", () => {
     const result = handler({ ...SPEC_CALL, input: {} }, { cwd: root });
     assert.equal(result.block, true);
     assert.match(result.reason, /^PROJECT_REQUIRED: /u);
-    assert.match(result.reason, /spec_repo \{"action":"bind"/u);
+    assert.match(result.reason, /spec_repo \{"action":"bindings"\}/u);
   });
 
   it("leaves an unrelated bash call untouched in an unbound workspace", () => {

@@ -16,7 +16,7 @@
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { PROJECT_BINDING_SCHEMA, projectBindingPath, readProjectBinding } from "./project-binding.js";
+import { bindingRecordAdvice, projectBindingPath, readProjectBinding } from "./project-binding.js";
 
 const REGISTRY_SERVER_NAME = /(?:^|[-_.])(?:omp[-_]?spec[-_]?kit|spec[-_]?registry)(?:$|[-_.])/iu;
 
@@ -88,13 +88,12 @@ export function setupWarning({
     missing.push(`no project selection record at ${projectBindingPath(workspace)}`);
   }
 
-  return [
+  const lines = [
     "SPEC_SETUP_REQUIRED: the omp-spec-kit plugin is installed but this workspace is not bound to a project.",
     `Missing: ${missing.join("; ")}.`,
-    `Next: write {"schema":"${PROJECT_BINDING_SCHEMA}","project":"owner/project"} to ${projectBindingPath(workspace)} — or run the installer with --project owner/project — then bind the repository with`,
-    'spec_repo {"action":"bind","project":"owner/project","repoUrl":"<git-url>","token":"<fine-grained-pat-with-contents-rw>"}.',
-    "Each MCP call then reads that record for the session's own workspace; no restart is needed to change projects.",
-  ].join("\n");
+  ];
+  if (binding === null) lines.push(...bindingRecordAdvice(workspace));
+  return lines.join("\n");
 }
 
 /**
