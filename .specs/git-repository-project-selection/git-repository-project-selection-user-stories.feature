@@ -8,8 +8,10 @@ Feature: Automatic project selection from the Git repository
     Covers: FR-1, FR-2, FR-3
     Outcome: unique | A registered authorized repository selects its project
     Outcome: unknown | An unknown repository is refused instead of using a default
+    Outcome: safe | Credentials, paths and inaccessible projects are not disclosed
     ScenarioRef: unique | SCEN-git-unique-story
     ScenarioRef: unknown | SCEN-git-unknown-story
+    ScenarioRef: safe | SCEN-git-secret-isolation-story
 
     @feature1 @feature2 @feature3 @AC-1.1 @AC-2.1 @AC-3.1 @id:SCEN-git-unique-story
     Scenario: A linked worktree selects the registered repository
@@ -25,6 +27,13 @@ Feature: Automatic project selection from the Git repository
       And the caller has a tenant default project
       When the agent requests project specifications
       Then the service refuses the request without selecting the default
+
+    @feature2 @feature3 @AC-2.1 @AC-3.1 @ref:git-repository-project-selection:NFR-SECURITY-1 @AC-NFR-SECURITY-1.1 @id:SCEN-git-secret-isolation-story
+    Scenario: Repository identity does not disclose credentials or another project
+      Given a Git origin contains a credential and another project is outside the caller's access
+      When the agent requests the permitted repository specifications
+      Then the hosted request contains no credential or local filesystem path
+      And the response and diagnostics contain no credential or inaccessible project identity
 
   @story:US-2
   Rule: Configuration belongs to the user not the project

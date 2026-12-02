@@ -11,6 +11,10 @@ The client owns current working-tree discovery; the hosted MCP service owns proj
 3. The server authenticates and compares the identity to active repository bindings inside the authenticated scope. Exactly one match selects the project; zero or multiple matches fail closed, even with a tenant default.
 4. Calls that inspect setup or register a project remain available without Git identity. Local stdio uses `declaredWorktree` and rejects hosted identity.
 
+## Precedence over legacy registry text
+
+For requests carrying Git repository identity, this specification supersedes the older spec-registry-service FR-8 and AC-4 provisions that select the tenant default when project is omitted. A present Git identity must match exactly one authorized active binding or fail closed; an omitted identity remains subject to existing explicit-project/default rules. The legacy documents remain unchanged until their required, owner-approved layout migration.
+
 ## Delivery and migration
 
 Installers and repair configure the agent's user-level MCP settings and preserve other entries. Existing repository-local records are not a runtime fallback. Old user data is removed only after the new installed client and server have been proved and a safe migration/cleanup can preserve unrelated content. The YouTrack onboarding page describes user-level setup and never directs the user to commit a token-bearing configuration.
