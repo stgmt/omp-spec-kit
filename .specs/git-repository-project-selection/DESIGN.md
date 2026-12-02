@@ -13,7 +13,7 @@ The client owns current working-tree discovery; the hosted MCP service owns proj
 
 ## Precedence over legacy registry text
 
-For requests carrying Git repository identity, this specification supersedes the older spec-registry-service FR-8 and AC-4 provisions that select the tenant default when project is omitted. A present Git identity must match exactly one authorized active binding or fail closed; an omitted identity remains subject to existing explicit-project/default rules. The legacy documents remain unchanged until their required, owner-approved layout migration.
+For requests carrying Git repository identity, this specification supersedes the older spec-registry-service FR-8 and AC-4 provisions that select the tenant default when project is omitted. A present Git identity must match exactly one authorized active binding or fail closed; an omitted identity remains subject to existing explicit-project/default rules. It also supersedes the FR-14 and transport-design guidance to commit or install a project-local MCP configuration: the hosted connection belongs in user-level settings. The legacy documents remain unchanged until their required, owner-approved layout migration.
 
 ## Delivery and migration
 
