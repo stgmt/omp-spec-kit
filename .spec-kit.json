@@ -1,0 +1,9 @@
+{
+  "schema": "omp-spec-kit/spec-binding@1",
+  "project": "stgmt/omp-spec-kit",
+  "spec": "git-repository-project-selection",
+  "repo": "https://github.com/stgmt/omp-spec-kit.git",
+  "branch": "spec-git-repository-project-selection",
+  "createdAt": "2026-12-02T12:25:05.928Z",
+  "owner": "stgmt"
+}
