@@ -10,7 +10,7 @@
 
 **Given** a hosted call and a current Git remote
 **When** the host supplies Git context
-**Then** the ordinary call includes a credential-free identity and no absolute local path. An explicitly supplied project remains authoritative; discovery and registration are not blocked by a missing Git context; local stdio refuses hosted identity.
+**Then** the ordinary call includes a credential-free identity and no absolute local path. An explicitly supplied project without Git identity remains authoritative. If both project and Git identity are supplied, the server refuses a project that is not actively bound to that repository. Discovery and registration are not blocked by a missing Git context; local stdio refuses hosted identity.
 
 ## AC-3.1: Authorized match
 

@@ -8,7 +8,7 @@ For each project-scoped hosted MCP call, the active host session SHALL resolve t
 
 ## FR-2: Transport authenticated repository context
 
-The host SHALL send a normalized credential-free Git repository identity as `gitRepository` on the ordinary hosted MCP call, without transmitting a local absolute path, secret, query, or fragment. An explicit `project` remains a one-call selection and takes precedence. Service discovery and registration without a project remain reachable. Local stdio SHALL reject hosted Git identity rather than ignore it and SHALL continue to route by `declaredWorktree`.
+The host SHALL send a normalized credential-free Git repository identity as `gitRepository` on the ordinary hosted MCP call, without transmitting a local absolute path, secret, query, or fragment. An explicit `project` without Git identity remains a one-call selection and takes precedence over automatic discovery. When a project and Git identity are supplied together, the server verifies that the project has an active authorized binding to that same repository; this permits a user-level preference without becoming a second registry. Service discovery and registration without a project remain reachable. Local stdio SHALL reject hosted Git identity rather than ignore it and SHALL continue to route by `declaredWorktree`.
 
 **Acceptance:** [AC-2.1](ACCEPTANCE_CRITERIA.md#ac-21-context-boundary)
 
