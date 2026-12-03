@@ -20,7 +20,8 @@ Status: DRAFT
 **Then** its FR-1 through FR-7 are directly reachable
 **And** the roadmap does not duplicate or rewrite the legacy child content
 
-## AC-4.1: Implementation choice remains open
-**Given** the owner has not chosen an implementation option
-**When** the roadmap is reviewed
-**Then** no implementation task or file-change plan claims that an option has been selected
+## AC-4.1: Shared policy and thin adapters are selected
+**Given** the owner accepts the shared-policy recommendation
+**When** the Agent UX implementation shape is reviewed
+**Then** one shared module owns write-scope decisions and host adapters translate native events and responses
+**And** the design preserves user-level installation, MCP-only specification access, and the existing .specs guard

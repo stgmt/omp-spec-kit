@@ -17,4 +17,4 @@ This roadmap owns the cross-spec outcome, child ownership, phase ordering, and t
 - Canonical specification discovery and authoring use the registry's MCP surface.
 - Existing .specs access policy remains owned by spec-mcp-access-gate.
 - Host capability claims require installed-host evidence.
-- Implementation architecture remains open until the owner selects an option.
+- The shared policy owns scope decisions; thin adapters translate host events and decisions.

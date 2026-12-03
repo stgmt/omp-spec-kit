@@ -15,7 +15,8 @@ Route specification discovery and authoring through MCP; use the active specific
 ### Phase 3: Safe specification creation
 For first creation of a canonical spec document, elicit missing decisions and direct the agent through the supported authoring workflow. Child: Agent UX: Specification elicitation guard (agent-ux-elicitation-guard).
 
-Implementation sequencing and module layout remain undecided pending the owner's selection of an implementation option.
+### Selected implementation shape
+Implement one shared write-scope policy and thin OMP, Codex, Claude Code, Antigravity, and OpenCode adapters. Reconcile integration only during explicit user-level install, repair, update, and doctor actions. Keep project identity routing in its supporting specification.
 
 ## Auto-assembled items
 

@@ -15,9 +15,11 @@ Feature: Agent UX across coding harnesses
     Branch: setup | resolve | the user invokes install, repair, update, or doctor | reconcile user-level harness integration | end
     Branch: scoped-work | act | the requested write is inside or outside active FILE_CHANGES | allow declared paths or block and direct the agent to MCP | end
     Branch: elicitation | author | the canonical document is missing and this is its first creation | follow the elicitation child through MCP | end
+    Branch: architecture | act | the shared scope policy is selected | evaluate through the shared policy and render in the host adapter | end
     ScenarioRef: setup | SCEN-agent-ux-install-case
     ScenarioRef: scoped-work | SCEN-agent-ux-scope-case
     ScenarioRef: elicitation | SCEN-agent-ux-elicitation-case
+    ScenarioRef: architecture | SCEN-agent-ux-architecture-case
 
     @feature1 @AC-1.1 @ref:agent-harness-user-setup:FR-1 @ref:agent-harness-user-setup:FR-2 @ref:agent-harness-user-setup:FR-3 @id:SCEN-agent-ux-install-case
     Scenario: Explicit lifecycle action reconciles user-level setup
@@ -36,3 +38,8 @@ Feature: Agent UX across coding harnesses
       Given a canonical spec document is missing
       When the agent attempts its first MCP creation
       Then the existing elicitation workflow directs the agent before the write
+    @feature2 @AC-4.1 @ref:agent-harness-user-setup:FR-7 @ref:agent-harness-user-setup:FR-8 @id:SCEN-agent-ux-architecture-case
+    Scenario: All harness adapters use the shared scope policy
+      Given the shared path-scope policy is installed
+      When an OMP and Codex adapter receive the same write event
+      Then both adapters return the same allow or block decision

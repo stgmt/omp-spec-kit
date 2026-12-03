@@ -10,9 +10,11 @@ Feature: Agent UX across coding harnesses
     Outcome: setup | User-level harness setup is traceable to its owner
     Outcome: spec-work | Spec-backed implementation follows declared paths and MCP
     Outcome: authoring | Missing spec documents follow the elicitation workflow
+    Outcome: architecture | The shared policy owns scope decisions and adapters remain thin
     ScenarioRef: setup | SCEN-agent-ux-install-story
     ScenarioRef: spec-work | SCEN-agent-ux-scope-story
     ScenarioRef: authoring | SCEN-agent-ux-elicitation-story
+    ScenarioRef: architecture | SCEN-agent-ux-architecture-story
 
     @feature1 @AC-1.1 @ref:agent-harness-user-setup:FR-1 @ref:agent-harness-user-setup:FR-2 @ref:agent-harness-user-setup:FR-3 @ref:agent-harness-user-setup:FR-4 @ref:agent-harness-user-setup:FR-5 @ref:git-repository-project-selection:FR-4 @id:SCEN-agent-ux-install-story
     Scenario: User-level setup spans the supported harnesses
@@ -32,3 +34,8 @@ Feature: Agent UX across coding harnesses
       Given the requested canonical spec document does not exist
       When the agent prepares its first creation through the supported MCP workflow
       Then the agent follows the elicitation guard and uses MCP to author the document
+    @feature2 @AC-4.1 @ref:agent-harness-user-setup:FR-7 @ref:agent-harness-user-setup:FR-8 @id:SCEN-agent-ux-architecture-story
+    Scenario: Shared policy owns the scope decision
+      Given the user-level harness integration is installed
+      When different supported harnesses evaluate the same declared path
+      Then each adapter delegates to the shared policy and renders the same decision

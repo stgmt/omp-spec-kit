@@ -25,5 +25,5 @@ The naming convention for new child specs is agent-ux-<capability>. The elicitat
 
 These are dependencies, not children of the Agent UX domain.
 
-## Decision status
-Implementation architecture for user-level harness setup is not selected. No implementation tasks are approved yet.
+## Selected architecture
+Use one shared write-scope policy with thin host adapters. Keep lifecycle setup in user-level configuration, use MCP for canonical specs, preserve the existing .specs guard, and keep Git repository routing in its supporting specification.
