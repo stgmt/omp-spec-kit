@@ -52,6 +52,12 @@ Paths:
 - tests/unit/repository-identity.test.mjs
 - tests/unit/service/repository-selection.test.mjs
 - tests/hosts/
+- tests/hosts/omp-project-injection.test.mjs
+- tests/idps.test.mjs
+- tests/service/onboarding.test.mjs
+- tests/step-definitions/app-install-live.steps.mjs
+- tests/step-definitions/youtrack-spec-delivery.steps.mjs
+- tests/e2e/dogfood-video.mjs
 - tests/claude/hook.test.mjs
 - tests/codex/hook.test.mjs
 - tests/opencode/hook.test.mjs
