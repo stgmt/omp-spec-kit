@@ -1,3 +1,8 @@
 # Agent UX across coding harnesses
 
-Status: DRAFT
+> **Profile: roadmap**
+
+## Auto-assembled items
+
+<!-- roadmap:auto:start -->
+<!-- roadmap:auto:end -->
