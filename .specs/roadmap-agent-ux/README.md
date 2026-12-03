@@ -16,7 +16,7 @@ One coherent spec-aware workflow is available in the user's installed harnesses.
 | Agent UX: User-level harness setup | agent-harness-user-setup | User-level installation, cross-harness instructions/hooks, MCP-only spec workflow, and write-scope UX |
 | Agent UX: Specification elicitation guard | agent-ux-elicitation-guard | First-creation elicitation for canonical spec documents |
 
-The naming convention for new child specs is agent-ux-<capability>. The elicitation child already follows it. The harness-setup child keeps its current registry slug for this review so existing links remain stable; the domain-prefixed slug migration is an explicit choice for review.
+New child specs use the agent-ux-<capability> slug convention. The existing harness-setup child retains agent-harness-user-setup as its public registry slug for link compatibility; its domain-prefixed display title (Agent UX: User-level harness setup) is the selected naming convention. Do not migrate or duplicate this child.
 
 ## Supporting specifications
 - git-repository-project-selection owns Git identity and user-level project routing.

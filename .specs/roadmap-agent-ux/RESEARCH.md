@@ -27,9 +27,11 @@ Official links: [OMP context files](https://github.com/can1357/oh-my-pi/blob/mai
 | C. Separate policy in each harness | Native instructions and independent allow/deny logic per host | Fast host-specific iteration; duplicates rules and drifts |
 | D. OS-level process sandbox | Restrict writes outside the declared paths below agent hooks | Strongest process boundary; more intrusive, platform-specific, outside the plugin-only scope |
 
-Option B best fits one maintained policy and real host variation, but remains unselected until the owner chooses in chat.
+## Owner-directed decisions
+- Option B is selected: one shared write-scope policy with thin host adapters, reconciled through explicit user-level lifecycle actions.
+- Keep registry slug agent-harness-user-setup for existing links; display it as Agent UX: User-level harness setup. New child slugs use agent-ux-<capability>.
+- Reuse and trace to the existing harness-setup child. Do not duplicate or migrate it.
 
 ## Open points
-- Keep the existing harness-setup slug and prefix its display title, or migrate it to agent-ux-harness-user-setup and archive the old slug.
-- FILE_CHANGES is currently specification-level. A task-specific subset would require an explicit future relationship; the current child draft does not invent one.
+- FILE_CHANGES is currently specification-level. A task-specific subset would require an explicit future relationship; this delivery does not invent one.
 - Exact supported host versions and installed hook coverage must be verified before claiming protection.

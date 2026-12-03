@@ -21,7 +21,13 @@ Status: DRAFT
 **And** the roadmap does not duplicate or rewrite the legacy child content
 
 ## AC-4.1: Shared policy and thin adapters are selected
-**Given** the owner accepts the shared-policy recommendation
+**Given** the owner selected the shared-policy recommendation
 **When** the Agent UX implementation shape is reviewed
 **Then** one shared module owns write-scope decisions and host adapters translate native events and responses
 **And** the design preserves user-level installation, MCP-only specification access, and the existing .specs guard
+
+## AC-4.2: Child display name preserves the public slug
+**Given** the user-level harness setup child is already referenced by its registry slug
+**When** the Agent UX catalog is presented
+**Then** the child keeps slug agent-harness-user-setup and displays as Agent UX: User-level harness setup
+**And** the roadmap traces to the existing child without creating or migrating a duplicate
