@@ -1,18 +1,18 @@
 # Design
 
 Status: DRAFT
-Planning target: L2
+Planning target: L3
 
 ## Ownership boundary
 The user-level installer owns lifecycle reconciliation and managed-file ownership. One shared policy owns active-spec path-scope interpretation and block decisions. A thin adapter per harness translates native pre-execution events to a shared operation contract and renders ALLOW/BLOCK in the native format.
 
-MCP remains authoritative for project and specification data. No repository-local config, copied canonical specs, or second project registry is introduced. spec-mcp-access-gate continues to own direct .specs access.
+MCP remains authoritative for project and specification data. Repository identity and project routing belong to git-repository-project-selection. No repository-local config, copied canonical specs, or second project registry is introduced. spec-mcp-access-gate continues to own direct .specs access.
 
-## Proposed flow
+## Selected flow
 1. On explicit install, repair, update, or doctor, detect the current user's supported harnesses and versions.
 2. Resolve each documented user-level destination and reconcile only spec-kit-managed entries.
 3. At task selection, use MCP to resolve project/spec/task and load task requirements plus the active spec's FILE_CHANGES path set.
-4. Normalize each supported write operation and all targets; resolve targets against the current project root with component-aware path handling.
+4. Normalize each supported write operation and all targets; resolve targets against the current Git worktree with component-aware path handling.
 5. The shared policy allows only when every target is verified in scope. Any other result blocks the whole operation with a stable reason. FILE_CHANGES is currently spec-level; do not infer a narrower task scope from prose.
 6. Keep canonical spec operations on MCP; the existing spec guard remains in force.
 7. For a block, show the safe repository-relative target and the MCP action needed to select or extend scope.
