@@ -8,10 +8,13 @@ The user-level installer owns lifecycle reconciliation and managed-file ownershi
 
 MCP remains authoritative for project and specification data. Repository identity and project routing belong to git-repository-project-selection. No repository-local config, copied canonical specs, or second project registry is introduced. spec-mcp-access-gate continues to own direct .specs access.
 
+## Scope activation
+The shared spec-scope policy activates only after an MCP call selects a specification/task for the current repository and session. Before that selection, and for ad hoc code requests, repository writes remain under normal host policy. The existing .specs guard remains independently active.
+
 ## Selected flow
 1. On explicit install, repair, update, or doctor, detect the current user's supported harnesses and versions.
 2. Resolve each documented user-level destination and reconcile only spec-kit-managed entries.
-3. At task selection, use MCP to resolve project/spec/task and load task requirements plus the active spec's FILE_CHANGES path set.
+3. When work becomes spec-backed or its task/spec changes, use MCP to resolve project/spec/task and load task requirements plus that specification's FILE_CHANGES path set.
 4. Normalize each supported write operation and all targets; resolve targets against the current Git worktree with component-aware path handling.
 5. The shared policy allows only when every target is verified in scope. Any other result blocks the whole operation with a stable reason. FILE_CHANGES is currently spec-level; do not infer a narrower task scope from prose.
 6. Keep canonical spec operations on MCP; the existing spec guard remains in force.

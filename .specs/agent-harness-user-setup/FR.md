@@ -33,12 +33,12 @@ With the spec-kit installed, canonical project/spec discovery, reads, and change
 **Acceptance:** AC-5.1, AC-6.1.
 
 ## FR-7: Resolve task scope from the canonical spec
-Before a specification-backed code change, the agent SHALL identify the active specification and selected task through MCP and read the task requirements and the active specification's FILE_CHANGES. FILE_CHANGES currently defines a spec-level path set; the agent SHALL use only explicit paths and SHALL NOT infer a task-only subset from prose. Scope SHALL refresh on task switch or spec update. Missing, stale, incomplete, or ambiguous scope SHALL not grant permission to write.
+Before a specification-backed code change, the agent SHALL identify the active specification and selected task through MCP and read the task requirements and the active specification's FILE_CHANGES. FILE_CHANGES currently defines a spec-level path set; the agent SHALL use only explicit paths and SHALL NOT infer a task-only subset from prose. Scope SHALL refresh on task switch or spec update. Missing, stale, incomplete, or ambiguous scope SHALL not grant permission to write during the active spec-backed session. Before an MCP selection establishes that session, and for ad hoc code requests, writes remain under normal host policy.
 
 **Acceptance:** AC-5.1, AC-7.1.
 
 ## FR-8: Block writes outside active specification scope
-A verified pre-execution adapter SHALL normalize supported write operations and all targets. It SHALL allow only when every target is verified inside the active specification's declared path scope. Any out-of-scope or unresolved target blocks the entire operation. Existing .specs MCP-only policy remains authoritative.
+A verified pre-execution adapter SHALL normalize supported write operations and all targets while a spec-backed session is active. It SHALL allow only when every target is verified inside the active specification's declared path scope. Any out-of-scope or unresolved target blocks the entire operation. Before an MCP selection establishes that session, writes remain under normal host policy. Existing .specs MCP-only policy remains authoritative.
 
 **Acceptance:** AC-7.1, AC-9.1.
 
