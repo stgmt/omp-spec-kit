@@ -1,4 +1,4 @@
-# User-level agent harness setup and UX
+# Agent UX: User-level harness setup
 
 Status: DRAFT
 Planning target: L2
