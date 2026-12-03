@@ -49,6 +49,8 @@ Action: edit
 Planned: yes
 Paths:
 - tests/enforcement/
+- tests/unit/repository-identity.test.mjs
+- tests/unit/service/repository-selection.test.mjs
 - tests/hosts/
 - tests/claude/hook.test.mjs
 - tests/codex/hook.test.mjs
