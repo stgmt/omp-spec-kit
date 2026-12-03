@@ -1,0 +1,9 @@
+{
+  "schema": "omp-spec-kit/spec-binding@1",
+  "project": "stgmt/omp-spec-kit",
+  "spec": "roadmap-agent-ux",
+  "repo": "https://github.com/stgmt/omp-spec-kit.git",
+  "branch": "spec-roadmap-agent-ux",
+  "createdAt": "2026-12-03T16:50:20.239Z",
+  "owner": "stgmt"
+}
