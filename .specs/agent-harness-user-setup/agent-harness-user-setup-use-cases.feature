@@ -36,7 +36,7 @@ Feature: User-level agent setup and spec-guided task UX
     Boundary: Canonical MCP service and a verified host pre-execution adapter
     Trigger: The user asks the agent to implement a specification-backed task
     Precondition: The spec-kit MCP is installed and the current project can be resolved
-    Success: The agent uses canonical MCP content and writes only within active task scope
+    Success: The agent uses canonical MCP content and writes only within the active specification's FILE_CHANGES path set
     Step: resolve | Discover current project and candidate specification through MCP
     Step: select | Identify the active task and read requirements and FILE_CHANGES
     Step: refresh | Refresh scope after task switch or specification update
@@ -48,14 +48,14 @@ Feature: User-level agent setup and spec-guided task UX
 
     @feature6 @feature7 @feature8 @AC-5.1 @AC-7.1 @id:SCEN-allowed-case
     Scenario: Every verified target is in scope
-      Given an active task declares source/a.ts
+      Given the active specification's FILE_CHANGES lists source/a.ts
       When a supported write targets only source/a.ts
       Then the operation is allowed to reach the host
 
     @feature7 @feature8 @feature9 @AC-7.1 @AC-9.1 @id:SCEN-denied-case
     Scenario: One out-of-scope target blocks a multi-target operation
-      Given an active task declares source/a.ts but not source/b.ts
+      Given the active specification's FILE_CHANGES lists source/a.ts but not source/b.ts
       When a supported operation targets both files
       Then the entire operation is blocked before execution
       And the response names the out-of-scope repository-relative path
-      And the response directs the agent to update FILE_CHANGES through MCP
+      And the response directs the agent to update the active specification's FILE_CHANGES through MCP

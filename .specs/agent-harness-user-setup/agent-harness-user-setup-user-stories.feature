@@ -50,14 +50,14 @@ Feature: User-level agent setup and spec-guided task UX
 
     @feature6 @feature7 @feature8 @AC-5.1 @AC-7.1 @id:SCEN-in-scope-write
     Scenario: A task-scoped source change proceeds
-      Given the active task declares source/a.ts in FILE_CHANGES
+      Given the active specification's FILE_CHANGES lists source/a.ts
       And the agent loaded the task through MCP
       When the agent proposes a write to source/a.ts
       Then the host tool proceeds
 
     @feature7 @feature8 @feature9 @AC-7.1 @id:SCEN-out-of-scope-write
     Scenario: An undeclared source path is blocked before execution
-      Given the active task declares source/a.ts but not source/b.ts
+      Given the active specification's FILE_CHANGES lists source/a.ts but not source/b.ts
       When the agent proposes a write to source/b.ts
       Then the verified host hook blocks before execution
       And the reason names source/b.ts relative to the repository

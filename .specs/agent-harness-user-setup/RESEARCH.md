@@ -32,7 +32,7 @@ Host event and configuration contracts differ. Support must be verified against 
 - All installer-managed payload and settings belong in documented per-user locations; never fall back to the current project.
 - With the spec-kit installed, canonical spec discovery, reads, and writes use MCP. MCP failure means explain repair and stop spec work; do not use direct .specs access or stale copies as authority.
 - Existing .specs guard remains unchanged.
-- FILE_CHANGES scope applies to specification-backed implementation tasks. Whether all ad hoc coding must first become a spec task remains open; this draft does not require that.
+- Current canonical FILE_CHANGES is a spec-level path list, not a per-task manifest. This draft gates specification-backed code writes against paths explicitly listed in the selected spec; it does not infer a task-only subset from prose. Whether to add an explicit task-to-path relationship, and whether every ad hoc coding task must be spec-backed, remain open.
 - Hooks only constrain agent-mediated operations that the verified host adapter intercepts. They do not control arbitrary external processes or scripts.
 - OpenCode is a compatibility obligation, not a new feature target.
 

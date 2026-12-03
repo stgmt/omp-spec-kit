@@ -7,7 +7,7 @@ Planning target: L2
 - Shared workflow guidance is discoverable in every detected supported harness using documented user-level configuration.
 - Install, repair, update, and doctor reconcile only spec-kit-managed user-level files and entries. Ordinary startup does not modify harness configuration.
 - No setup, doctor, onboarding, or task-discovery operation creates or modifies agent files under a project checkout.
-- For specification-backed work, MCP supplies the canonical spec and task scope; FILE_CHANGES is authoritative for code-write scope.
+- For specification-backed work, MCP supplies the canonical spec and selected task; the active specification's FILE_CHANGES is authoritative for code-write scope.
 - A supported write operation outside scope is blocked before execution with a concrete next step.
 - Existing MCP-only access to .specs remains unchanged.
 

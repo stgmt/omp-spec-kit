@@ -3,7 +3,7 @@
 Status: DRAFT
 
 ## NFR-SECURITY-1: Fail closed for scoped writes
-For a specification-backed task, missing or stale scope, unresolved targets, unsupported write operations, and failed path resolution SHALL block the affected agent operation. Path checks SHALL compare canonical path components and resolve the nearest existing ancestor for new targets. This hook boundary is not an OS sandbox.
+For a specification-backed task, a missing or stale active-spec path list, unresolved targets, unsupported write operations, and failed path resolution SHALL block the affected agent operation. Path checks SHALL compare canonical path components and resolve the nearest existing ancestor for new targets. This hook boundary is not an OS sandbox.
 
 ## NFR-PRIVACY-1: Keep user data local
 Payloads and settings stay in user configuration. Diagnostics do not reveal absolute home paths, credentials, raw tool payloads, or unrelated project identities.
@@ -12,7 +12,7 @@ Payloads and settings stay in user configuration. Diagnostics do not reveal abso
 Reconciliation changes only owned entries and files, is idempotent, and does not overwrite or delete unmanaged settings.
 
 ## NFR-MAINTAINABILITY-1: One policy and thin adapters
-One shared module owns task-scope decisions and stable reasons. Each host adapter only translates host events and renders decisions. Host syntax stays in adapters. Do not add a generic framework or inheritance hierarchy without a demonstrated need.
+One shared module owns active-spec path-scope decisions and stable reasons. Each host adapter only translates host events and renders decisions. Host syntax stays in adapters. Do not add a generic framework or inheritance hierarchy without a demonstrated need.
 
 ## NFR-COMPATIBILITY-1: Verify installed behavior
 Each claimed capability is checked against a declared host version with the installed package and an isolated user profile. Documentation-only inspection is not proof of loading or pre-execution denial.

@@ -8,7 +8,7 @@ Status: DRAFT
 - Shared guidance: the maintained workflow source consumed or generated for each host.
 - Host adapter: thin translator between one native pre-execution event and the shared decision contract.
 - Active spec-backed task: task selected through canonical MCP for the current project and session.
-- Task scope: repository-relative write targets declared by the task's FILE_CHANGES and related requirements.
+- Active-spec write scope: repository-relative targets explicitly listed in the active specification's FILE_CHANGES.md. The current schema is spec-level, not task-specific; narrower task scope requires an explicit future relationship.
 
 ## Normalized write operation
 - host and verified version

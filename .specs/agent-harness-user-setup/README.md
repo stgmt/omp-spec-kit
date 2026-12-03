@@ -4,10 +4,10 @@ Status: DRAFT
 Planning target: L2
 
 ## Problem
-Installing the spec-kit does not ensure every supported harness discovers the canonical specification workflow or respects the active task's write scope.
+Installing the spec-kit does not ensure every supported harness discovers the canonical specification workflow or respects the active specification's FILE_CHANGES write scope.
 
 ## Outcome
-Explicit user-level setup makes shared guidance and a verified host adapter available to each detected supported harness. For specification-backed work, the agent uses MCP for specs, follows the active task's FILE_CHANGES, and gets a clear pre-execution block for out-of-scope writes.
+Explicit user-level setup makes shared guidance and a verified host adapter available to each detected supported harness. For specification-backed work, the agent uses MCP for specs, follows the active specification's FILE_CHANGES, and gets a clear pre-execution block for out-of-scope writes.
 
 ## Lifecycle
 Install, repair, update, and doctor reconcile managed user-level integration. Ordinary agent startup does not mutate harness configuration.

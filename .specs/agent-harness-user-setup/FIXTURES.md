@@ -11,7 +11,7 @@ Planned verification matrix only; no tests or installed-host checks are claimed 
 | preserve-config | Each host has unrelated entries before repair | Unmanaged entries remain unchanged |
 | repeat-lifecycle | Run install, repair, update, doctor twice | No duplicate entry or second-run change |
 | normal-startup | Start a fresh session without lifecycle action | Guidance loads; config is not mutated |
-| mcp-task-discovery | Authorized repo binding and task FILE_CHANGES | Correct project/task loaded through MCP |
+| mcp-task-discovery | Authorized repo binding and active spec FILE_CHANGES | Correct project/task loaded through MCP |
 | in-scope-write | One target declared in task | Verified hook allows it |
 | out-of-scope-write | One undeclared target | Verified hook blocks before execution with MCP next step |
 | mixed-target-write | One allowed and one denied target | Whole operation is blocked |

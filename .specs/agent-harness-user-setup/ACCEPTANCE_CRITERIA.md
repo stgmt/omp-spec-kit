@@ -30,9 +30,9 @@ Status: DRAFT
 **And** a failed or unsupported user-level operation has a recovery action
 
 ## AC-5.1: Spec task discovery uses MCP
-**Given** an authorized MCP project binding and active spec-backed task
+**Given** an authorized MCP project binding, active spec, and selected spec-backed task
 **When** the agent starts the task
-**Then** it discovers the project/spec and reads task and FILE_CHANGES through MCP
+**Then** it discovers the project/spec and reads task requirements and the active spec's FILE_CHANGES through MCP
 **And** it does not access canonical .specs through the filesystem
 
 ## AC-6.1: MCP failure has no fallback
@@ -42,12 +42,12 @@ Status: DRAFT
 **And** neither direct .specs access nor an unverified local copy is used as authority
 
 ## AC-7.1: Out-of-scope write is blocked
-**Given** FILE_CHANGES permits source/a.ts but not source/b.ts
+**Given** the active specification's FILE_CHANGES lists source/a.ts but not source/b.ts
 **When** a supported write targets source/a.ts
 **Then** it proceeds
 **When** a supported write targets source/b.ts or mixes both paths
 **Then** the whole operation is blocked before execution
-**And** the reason names the repository-relative target and directs the agent to update scope through MCP
+**And** the reason names the repository-relative target and directs the agent to update FILE_CHANGES through MCP
 
 ## AC-8.1: Doctor reports verified capability
 **Given** working, missing, and unsupported host hooks
