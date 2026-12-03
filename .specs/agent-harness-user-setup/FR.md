@@ -37,7 +37,7 @@ Before a specification-backed code change, the agent SHALL identify the active s
 
 **Acceptance:** AC-5.1, AC-7.1.
 
-## FR-8: Block writes outside task scope
+## FR-8: Block writes outside active specification scope
 A verified pre-execution adapter SHALL normalize supported write operations and all targets. It SHALL allow only when every target is verified inside the active specification's declared path scope. Any out-of-scope or unresolved target blocks the entire operation. Existing .specs MCP-only policy remains authoritative.
 
 **Acceptance:** AC-7.1, AC-9.1.
