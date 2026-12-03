@@ -5,6 +5,7 @@ Feature: Agent UX across coding harnesses
     Actor: Developer using supported coding agents
     Goal: Move from a user request to the correct canonical specification and permitted action
     Benefit: Agents give consistent guidance, keep spec work on MCP, and explain blocked writes
+    Refs: agent-harness-user-setup:FR-1 agent-harness-user-setup:FR-2 agent-harness-user-setup:FR-3 agent-harness-user-setup:FR-4 agent-harness-user-setup:FR-5 agent-harness-user-setup:FR-6 agent-harness-user-setup:FR-7 agent-harness-user-setup:FR-8 agent-harness-user-setup:FR-9 agent-harness-user-setup:FR-10 agent-ux-elicitation-guard:FR-1 agent-ux-elicitation-guard:FR-2 agent-ux-elicitation-guard:FR-3 agent-ux-elicitation-guard:FR-4 agent-ux-elicitation-guard:FR-5 agent-ux-elicitation-guard:FR-6 agent-ux-elicitation-guard:FR-7 git-repository-project-selection:FR-1 git-repository-project-selection:FR-2 git-repository-project-selection:FR-3 git-repository-project-selection:FR-4 spec-mcp-access-gate:FR-7 spec-mcp-access-gate:FR-10
     Covers: FR-1, FR-2, FR-3
     Outcome: setup | User-level harness setup is traceable to its owner
     Outcome: spec-work | Spec-backed implementation follows declared paths and MCP

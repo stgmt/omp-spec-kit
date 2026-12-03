@@ -7,6 +7,7 @@ Feature: Agent UX across coding harnesses
     Trigger: The user requests spec-backed software work
     Precondition: The spec-kit is installed and the current repository can be resolved
     Success: The agent follows the owning child specification and reports the next allowed action
+    Refs: agent-harness-user-setup:FR-6 agent-harness-user-setup:FR-7 agent-harness-user-setup:FR-8 agent-harness-user-setup:FR-9 agent-harness-user-setup:FR-10 agent-ux-elicitation-guard:FR-3 agent-ux-elicitation-guard:FR-4 spec-mcp-access-gate:FR-7 spec-mcp-access-gate:FR-10
     Step: resolve | Resolve the current project and canonical spec through MCP
     Step: select | Select the relevant child requirement and read its declared paths
     Step: act | Continue through the installed harness adapter or stop with an actionable explanation
