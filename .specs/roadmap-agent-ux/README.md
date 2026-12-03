@@ -1,3 +1,29 @@
 # Agent UX across coding harnesses
 
-Status: DRAFT
+Profile: roadmap
+Status: draft
+Domain: Agent UX
+
+## Domain definition
+Agent UX is the guidance and controls an agent experiences while doing specification-backed software work across coding harnesses: discovering the active project and canonical spec, following its declared scope, and getting a useful next action when work is blocked.
+
+## Parent outcome
+One coherent spec-aware workflow is available in the user's installed harnesses. The child specifications own their detailed behavior; this roadmap connects their requirements and records sequencing without choosing an implementation design.
+
+## Child specifications
+| Domain display name | Registry slug | Owned scope |
+|---|---|---|
+| Agent UX: User-level harness setup | agent-harness-user-setup | User-level installation, cross-harness instructions/hooks, MCP-only spec workflow, and write-scope UX |
+| Agent UX: Specification elicitation guard | agent-ux-elicitation-guard | First-creation elicitation for canonical spec documents |
+
+The naming convention for new child specs is agent-ux-<capability>. The elicitation child already follows it. The harness-setup child keeps its current registry slug for this review so existing links remain stable; the domain-prefixed slug migration is an explicit choice for review.
+
+## Supporting specifications
+- git-repository-project-selection owns Git identity and user-level project routing.
+- spec-mcp-access-gate owns direct access to canonical .specs.
+- plugin-distribution owns package and release integrity.
+
+These are dependencies, not children of the Agent UX domain.
+
+## Decision status
+Implementation architecture for user-level harness setup is not selected. No implementation tasks are approved yet.
