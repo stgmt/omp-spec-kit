@@ -56,6 +56,8 @@ Paths:
 - tests/codex/hook.test.mjs
 - tests/opencode/hook.test.mjs
 - tests/unit/service/setup-warning.test.mjs
+- tests/unit/service/onboarding.test.mjs
+- tests/service/http.test.mjs
 - tests/unit/service/install-host.test.mjs
 - tests/unit/service/host-installer-safety.test.mjs
 - tests/unit/service/host-audit-safety.test.mjs
