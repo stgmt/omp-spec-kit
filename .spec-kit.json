@@ -1,0 +1,9 @@
+{
+  "schema": "omp-spec-kit/spec-binding@1",
+  "project": "stgmt/omp-spec-kit",
+  "spec": "agent-harness-user-setup",
+  "repo": "https://github.com/stgmt/omp-spec-kit.git",
+  "branch": "spec-agent-harness-user-setup",
+  "createdAt": "2026-12-03T15:12:04.214Z",
+  "owner": "stgmt"
+}
