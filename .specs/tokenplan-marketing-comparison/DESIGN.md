@@ -142,3 +142,19 @@ Validation gate (R13): design reviewed by owner + dry-run on one variant before 
 | 500 млн vs 168 млн напрямую | расчёт по официальным ценам DeepSeek для coding-agent профиля; если не верифицируется — убрать число | Resolved-or-remove |
 | публичный счётчик токенов | скриншот/демо счётчика; если недоступен — переформулировать как «учёт токенов» | Resolved-or-rephrase |
 | совместимость с Claude Code/Codex CLI/OpenCode/Cursor/Cline | готовый конфиг + туториал «2 минуты» | Resolved-with-config |
+
+
+## Verification: "500 млн vs ≈170 млн напрямую" (R12)
+
+Official DeepSeek pricing (api-docs.deepseek.com, verified Dec 2026):
+- Peak: cache hit $0.006, cache miss $0.30, output $1.20 per 1M.
+- Off-peak: cache hit $0.003, cache miss $0.15, output $0.60 per 1M.
+
+Coding-agent profile (98% input, 2% output, 90% cache hit):
+- Cost per 1M (peak) = 0.882×0.006 + 0.098×0.30 + 0.02×1.20 = $0.058692.
+- $10 → 10 / 0.058692 = ≈170.4M tokens (peak).
+- $10 → 10 / 0.029346 = ≈340.8M tokens (off-peak).
+
+Conclusion: "$10 buys ≈170M tokens at peak" (was "168 млн" — rounded down, now corrected to ≈170 млн). Variant copy updated. Off-peak gives ≈341M (not used in copy, noted for transparency).
+
+Register update: "500 млн vs 168 млн напрямую" → resolved: ≈170 млн at peak, copy corrected. Status: Resolved.
