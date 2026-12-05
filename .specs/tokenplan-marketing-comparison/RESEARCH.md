@@ -154,3 +154,21 @@ Subscriptions (RUB/mo): Tokenplan 990 for 500M = 1.98 RUB/1M; VseGPT 199-399 + t
 - Morph, DeepSWE, ImpossibleBench (arxiv 2610.35671): DeepSeek benchmark tables
 - Russian market: neuraldeep.tech, proxyapi.ru, vsegpt.ru, bothub.chat, gptunnel.ru, routerapi.ru, polza.ai, aitunnel.ru, provod.ai, ruapi.ai, liteai.tech, routerai.ru, timeweb.cloud, kodacode.ru, gptsubs.com, podpiska.org, claudich.dev, funpay.com, plati.market
 - SemiAnalysis (vendor dumping estimate), Cursor RF disable Sep 2026
+
+
+## YouTube comparison videos (December 2026)
+
+Reference list for marketing angles. Claims from video descriptions are not independently verified; cite the video, not its numbers, unless cross-checked against Artificial Analysis / Vals AI / official pricing.
+
+| Title | Channel | URL | Angle for Tokenplan |
+|---|---|---|---|
+| GPT 6.1 Terra vs DeepSeek V4.1 Flash: 10-Round SHOWDOWN | Lifey Guy | https://www.youtube.com/watch?v=h8t8BwB9Hn0 | Price, coding, real-world code, speed; "real, sourced benchmarks" framing we can mirror with source labels. |
+| How to Use GPT-6.1 Terra and DeepSeek V4.1 Flash 1017 in Pi | (Pi coding agent) | https://www.youtube.com/watch?v=BnP_ss8rEag | Running both models in one coding agent (DeepSeek from Ollama Cloud) — supports harness-compatibility angle. |
+| GPT-6.1 Terra vs DeepSeek V4.1 Flash 1017: 78 Hidden-Grader Tests | BizFlowAI | https://www.youtube.com/watch?v=xQPTMA-xDz0 | Hidden-grader / hidden-test angle; video claims Terra used fewer agent steps (4-6 vs 7-25) and was faster (32-38s vs 89s-3m19s). Treat as video claim, not verified fact. |
+| DeepSeek V4.1 Flash 1017 vs GPT-6.1 Terra compared | LLMBenchmark.ai | https://llmbenchmark.ai/compare/deepseek-v4-1-flash-1017-vs-gpt-6-1-terra | Vibe Coding Index 76.6 vs 66.8; DeepSeek 7.3x cheaper per output token ($0.683 vs $5.00); 48 shared benchmarks. Usable as sourced comparison, with source label. |
+| I Tested NEW GPT-6.1 Terra on Coding. Better than Luna? | AI Coding Daily | https://www.youtube.com/watch?v=HHJRWx6eejE | Terra on Codex CLI; leaderboard methodology (model+harness). |
+| I Tested NEW DeepSeek-V4.1-Flash-1017 on Coding. WOW. | AI Coding Daily | (channel AI Coding Daily) | DeepSeek on OpenCode; supports OpenCode compatibility. |
+| DeepSeek V4.1 Flash 1017 First Test | Venelin Valkov | https://www.youtube.com/watch?v=9zIhlTnY4rw | DeepSeek coding/frontend/backend tests. |
+| DeepSeek V4.1 Flash vs GPT-6.1 Sol: Same Tasks, 1/4 the Cost? | 加菲_barista | https://www.youtube.com/watch?v=TTQGgKp99Vo | Small practical comparison; cost-per-task framing we must NOT reuse (owner decision). |
+
+Takeaway: public conversation frames Terra as "faster/steadier per task" and DeepSeek as "cheaper per token / open weights". Our stance stays on parity (Vals AI 49.5%) + open weights + context + transparency; we do not argue per-task cost.

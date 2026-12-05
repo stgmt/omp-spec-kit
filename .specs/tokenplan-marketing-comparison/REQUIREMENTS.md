@@ -17,11 +17,11 @@ DeepSeek reports no SWE-bench Verified, SWE-bench Pro or LiveCodeBench score. Th
 ### R3 — Source discipline for Terminal-Bench
 When quoting Terminal-Bench 4.0, the source (Vals AI vs Artificial Analysis vs official vendor) MUST be stated. Vals AI shows parity (49.5% both). Artificial Analysis Max shows Terra 55.6% vs DeepSeek 33.8%. These numbers MUST NOT be mixed in one table without source labels.
 
-### R4 — Three landing variants
-Deliver exactly three HTML landing-section variants:
-- Variant 1: price-per-task angle (8.3x cheaper output, parity 49.5%).
-- Variant 2: parity + open weights + context (49.5%, FP8/FP4, 1M vs 272K).
-- Variant 3: open weights as primary differentiator.
+### R4 — Three landing variants (reframed per owner decision, Dec 2026)
+Deliver exactly three HTML landing-section variants. Cost-per-task framing is forbidden (Tokenplan is a subscription, not full-price API):
+- Variant 1: parity on Terminal-Bench (Vals AI 49.5% both) + open weights + 1M context.
+- Variant 2: open weights as primary differentiator + transparency (meter, price/1M, rps, expiry).
+- Variant 3: package and price (990 RUB / 500M) + transparency + harness compatibility.
 
 ### R5 — Russian market map
 Produce a market map covering: legal RUB aggregators, reseller/discount segment (subscriptions, shared accounts, intermediaries), pricing per 1M tokens, payment methods, and 5 conclusions for Tokenplan.
