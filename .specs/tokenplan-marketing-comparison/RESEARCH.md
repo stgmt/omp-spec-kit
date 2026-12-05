@@ -84,9 +84,9 @@ Cost-per-task comparison (TokenCost, Oct 2026): agent month on Terra 6.1 = $480 
 
 ### Marketing stance (owner decision, Dec 2026)
 
-- Use only DeepSeek-favourable, verifiable numbers.
-- Show price-per-token and open-weights and concurrency and context.
-- Where Terra leads (Terminal-Bench Max, AA index, Agents' Last Exam), do NOT feature; respond with price-per-task and parity claims only when asked.
+- Tokenplan is a subscription package (990 RUB / 500M tokens / 30 days), not full-price API access. Cost-per-task framing ("8x more attempts for the same money") is misleading because no one pays full API price in practice. Do NOT use it.
+- Valid angles: parity on Terminal-Bench (Vals AI 49.5% both), open weights (FP8/FP4 on Hugging Face), larger context (1M vs 272K), lower price per token in the package (1.98 RUB/1M), Russian payment (card/SBP), no VPN, transparency (meter, price/1M, rps, expiry).
+- Where Terra leads (Terminal-Bench Max AA 55.6% vs 33.8%, AA index 51 vs 32, Agents' Last Exam 60%), do NOT feature; do not argue price-per-task. Respond with parity and open-weights claims only.
 - Never invent SWE-bench / LiveCodeBench scores for DeepSeek (none published).
 - Always cite Artificial Analysis or Vals AI or official vendor pages.
 
