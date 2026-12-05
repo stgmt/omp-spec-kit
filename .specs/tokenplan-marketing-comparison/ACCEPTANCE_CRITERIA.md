@@ -22,3 +22,14 @@
 
 ## AC6 — Spec storage
 - All marketing content lives in .specs/tokenplan-marketing-comparison/. No docs/, .specs/, audit-reports/ in repo root.
+
+## AC7 — Marketing pipeline
+- Pipeline documented in DESIGN.md, reusing original GitHub repos (red-team, marketingskills cro/copywriting) as references; no reinvented framework without justification.
+- Pipeline validated (owner review + dry-run on one variant) before full application (R13).
+
+## AC8 — Orphan-promise closure
+- Every promise in the three variants has a proof on the page or is removed.
+- Orphan-promise register in DESIGN.md contains at least: "без VPN" (resolved: site works without VPN), "500 vs 168 млн" (resolved or removed), "публичный счётчик" (resolved or rephrased), "совместимость с харнесами" (resolved with config/tutorial).
+
+## AC9 — No re-litigation
+- Resolved items are recorded with proof; later sessions cite the register instead of re-raising.

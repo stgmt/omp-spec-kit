@@ -40,3 +40,15 @@ Marketing MUST cover both audiences: card, SBP, "Dolyami", invoice, UPD/EDI for 
 
 ### R10 — Spec storage
 All marketing requirements and research live in this spec (tokenplan-marketing-comparison). No docs/, .specs/ duplication in repo root (per CLAUDE.md folder ban).
+
+### R11 — Marketing pipeline uses original GitHub repos as references (no reinventing)
+Marketing production/review pipeline MUST reuse the original GitHub repositories found as references, not reinvent equivalent frameworks: unicorn-marketers/red-team (persona-variant matrix, 3-tier adversary roster, 5-phase workflow, Promise-Proof Auditor, Objection-Stack Mapper, Decision-Moment Walkthrough, kill_score); coreyhaines31/marketingskills → skills/cro/SKILL.md (value-prop clarity in 5s, headline, CTA value-not-action, trust signals, objection handling, friction, single CTA, message match); coreyhaines31/marketingskills → skills/copywriting/SKILL.md (clarity over cleverness, specificity, swap-test, claims must be supportable, diagnosis A/B/C). Any custom framework must be justified against these originals; default is reuse.
+
+### R12 — Orphan-promise closure
+Every marketing promise MUST have a proof on the page or be removed. Recorded resolutions (final unless owner overrides): "без иностранной карты и VPN": proof = helper/aggregator site is accessible and works without VPN (verified) — no further proof required, do NOT re-litigate. "500 млн vs 168 млн напрямую": proof = calculation per official DeepSeek pricing for coding-agent profile; if unverifiable, remove the number. "публичный счётчик токенов": proof = screenshot/demo of the meter; if unavailable, rephrase as "учёт токенов" without "публичный". "совместимость с Claude Code/Codex CLI/OpenCode/Cursor/Cline": proof = ready config + 2-minute setup tutorial.
+
+### R13 — Pipeline design validation before implementation
+Pipeline design (phases, adversary roster, kill_score thresholds, CRO checks) MUST be validated (owner review + dry-run on one variant) before applying to all variants or integrating into landing-spec.html. No implementation before validation.
+
+### R14 — No re-litigation of recorded items
+Items recorded in the orphan-promise register and decisions in DESIGN.md are final unless the owner explicitly overrides. Re-raising a resolved item (e.g. "VPN proof") in a later session is forbidden; cite the register instead.

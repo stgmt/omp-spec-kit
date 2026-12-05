@@ -113,3 +113,32 @@ Tokenplan не конкурирует по количеству моделей (
 - Retention 30 дней.
 - B2B-запросы (инвойсы).
 - Отзывы про прозрачность.
+
+## Marketing pipeline (validated design)
+
+Reuse originals, do not reinvent:
+- Adversarial review: unicorn-marketers/red-team (persona-variant matrix, 3-tier roster, 5-phase workflow, kill_score).
+- CRO: coreyhaines31/marketingskills → skills/cro/SKILL.md.
+- Copywriting: coreyhaines31/marketingskills → skills/copywriting/SKILL.md.
+
+Phases (from red-team, adapted):
+1. PHASE 0 DETECT — domain + brand + context brief (non-negotiable).
+2. PHASE 1 ROSTER — load adversaries + brand files; select 3-6 persona×variant combos.
+3. PHASE 2 ATTACK — parallel subagents in isolation: Tier A persona-variant, Tier B (Promise-Proof Auditor, Objection-Stack Mapper, Decision-Moment Walkthrough), Tier C hard-rule safety net.
+4. PHASE 3 SYNTHESIZE — MAX severity per issue, P0/P1/P2, kill_score = % promises lacking proof.
+5. PHASE 4 SELF-CHECK — anti-sycophancy scrub.
+6. PHASE 5 (optional loop) — apply fixes → re-attack with fresh adversaries → compare kill scores.
+
+CRO checks (from marketingskills/cro): value-prop clarity in 5s, headline specificity, CTA value-not-action, trust signals, objection handling, friction, single CTA, message match.
+Copywriting checks (from marketingskills/copywriting): clarity over cleverness, specificity, swap-test, claims supportable (decline + name unlock), diagnosis A/B/C.
+
+Validation gate (R13): design reviewed by owner + dry-run on one variant before applying to all.
+
+## Orphan-promise register (final unless owner overrides)
+
+| Promise | Proof / resolution | Status |
+|---|---|---|
+| без иностранной карты и VPN | сайт-помощник (Tokenplan) работает без VPN — проверено; оплата картой РФ/СБП | Resolved |
+| 500 млн vs 168 млн напрямую | расчёт по официальным ценам DeepSeek для coding-agent профиля; если не верифицируется — убрать число | Resolved-or-remove |
+| публичный счётчик токенов | скриншот/демо счётчика; если недоступен — переформулировать как «учёт токенов» | Resolved-or-rephrase |
+| совместимость с Claude Code/Codex CLI/OpenCode/Cursor/Cline | готовый конфиг + туториал «2 минуты» | Resolved-with-config |

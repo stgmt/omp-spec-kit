@@ -172,3 +172,11 @@ Reference list for marketing angles. Claims from video descriptions are not inde
 | DeepSeek V4.1 Flash vs GPT-6.1 Sol: Same Tasks, 1/4 the Cost? | 加菲_barista | https://www.youtube.com/watch?v=TTQGgKp99Vo | Small practical comparison; cost-per-task framing we must NOT reuse (owner decision). |
 
 Takeaway: public conversation frames Terra as "faster/steadier per task" and DeepSeek as "cheaper per token / open weights". Our stance stays on parity (Vals AI 49.5%) + open weights + context + transparency; we do not argue per-task cost.
+
+## GitHub references (marketing pipeline)
+
+- unicorn-marketers/red-team — adversarial landing-page review skill (persona-variant matrix, 3-tier roster, 5-phase workflow, kill_score). https://github.com/unicorn-marketers/red-team
+- coreyhaines31/marketingskills — marketing skills for Claude Code/agents (CRO, copywriting, etc.). https://github.com/coreyhaines31/marketingskills
+  - skills/cro/SKILL.md — CRO framework.
+  - skills/copywriting/SKILL.md — copywriting principles.
+Reuse these originals; do not reinvent.
