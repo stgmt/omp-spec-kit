@@ -139,7 +139,7 @@ Validation gate (R13): design reviewed by owner + dry-run on one variant before 
 | Promise | Proof / resolution | Status |
 |---|---|---|
 | без иностранной карты и VPN | сайт-помощник (Tokenplan) работает без VPN — проверено; оплата картой РФ/СБП | Resolved |
-| 500 млн vs 168 млн напрямую | расчёт по официальным ценам DeepSeek для coding-agent профиля; если не верифицируется — убрать число | Resolved-or-remove |
+| 500 млн vs ≈170 млн напрямую | расчёт по официальным ценам DeepSeek для coding-agent профиля; если не верифицируется — убрать число | Resolved-or-remove |
 | публичный счётчик токенов | скриншот/демо счётчика; если недоступен — переформулировать как «учёт токенов» | Resolved-or-rephrase |
 | совместимость с Claude Code/Codex CLI/OpenCode/Cursor/Cline | готовый конфиг + туториал «2 минуты» | Resolved-with-config |
 
