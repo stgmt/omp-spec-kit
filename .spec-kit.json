@@ -1,0 +1,9 @@
+{
+  "schema": "omp-spec-kit/spec-binding@1",
+  "project": "stgmt/omp-spec-kit",
+  "spec": "dsh-support",
+  "repo": "https://github.com/stgmt/omp-spec-kit.git",
+  "branch": "spec-dsh-support",
+  "createdAt": "2026-12-06T18:28:36.112Z",
+  "owner": "stgmt"
+}
