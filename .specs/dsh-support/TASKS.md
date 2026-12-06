@@ -1,3 +1,3 @@
-# dsh-support
+# DeepSeek Harness support
 
 Status: DRAFT
