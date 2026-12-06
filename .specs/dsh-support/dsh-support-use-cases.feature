@@ -4,10 +4,10 @@ Feature: DeepSeek Harness support
   Rule: Install and connect a DSH profile
     Actor: Developer
     Boundary: DSH profile composer and MCP client
-    Trigger: The user installs the omp-spec-kit-dsh tarball
+    Trigger: The user installs the omp-spec-kit tarball
     Precondition: DSH 0.2.2-rc.5 or newer is running
     Success: The profile registers nine spec tools backed by the external registry
-    Step: install | The user installs the packed tarball into the profile
+    Step: install | The user installs the main package tarball into the profile; its dsh layer is selected
     Step: compose | The composer applies the bundle patch and starts the MCP client
     Step: sync | The client resolves the credential templates and lists the server tools
     Branch: connected | sync | nine tools are discovered | the tools are available | end

@@ -2,7 +2,7 @@
 
 ## Product requirements
 
-- Ship a separately installable DeepSeek Harness bundle that composes through a profile patch and leaves the OMP/Claude payload unchanged.
+- Ship the DeepSeek Harness layer inside the main `omp-spec-kit` package so installing or updating the package composes that layer automatically, while the OMP/Claude behavior remains valid.
 - Expose exactly nine specification tools through one external Streamable HTTP registry row, with credential-templated URL and token.
 - Require explicit project context on every project-scoped spec call, because the host cannot rewrite logged arguments; publish the resolved binding as session context.
 - Store bindings in the user's `~/.agents` tree, with read-only fallback to the upstream machine-wide configuration and the legacy repository record; never write binding artifacts into a repository.

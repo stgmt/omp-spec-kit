@@ -6,12 +6,12 @@ Status: IMPLEMENTED
 Action: add
 Planned: no
 Paths:
-- hosts/dsh/omp-spec-kit-dsh/package.json
-- hosts/dsh/omp-spec-kit-dsh/cordis.patch.yml
-- hosts/dsh/omp-spec-kit-dsh/lib/
-- hosts/dsh/omp-spec-kit-dsh/upstream/
-- hosts/dsh/omp-spec-kit-dsh/skills/
-- hosts/dsh/omp-spec-kit-dsh/README.md
+- plugins/omp-spec-kit/dsh/
+- plugins/omp-spec-kit/package.json
+- hosts/dsh/omp-spec-kit-dsh/ (deprecated compatibility wrapper)
+- scripts/build-dsh-bundle.mjs
+- scripts/verify-package.mjs
+- scripts/verify-dsh-bundle.mjs
 
 ## FC-2: Build, verify, and prove the package
 Action: add

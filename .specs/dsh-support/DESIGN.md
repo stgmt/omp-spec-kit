@@ -2,7 +2,7 @@
 
 ## Context and boundary
 
-The bundle is a separate npm package under `hosts/dsh/omp-spec-kit-dsh`; the OMP/Claude payload remains the single source for the classifier and guidance skills. The external registry remains the only MCP server and the only writer of specification bytes. The host owns packaging, policy, session context, skills, and diagnostics.
+The DSH layer lives in `plugins/omp-spec-kit/dsh` inside the main package; the same package remains the single source for the OMP/Claude payload, the classifier, and the guidance skills. The `hosts/dsh/omp-spec-kit-dsh` package is a deprecated compatibility wrapper for profiles installed before the merge. The external registry remains the only MCP server and the only writer of specification bytes. The host owns packaging, policy, session context, skills, and diagnostics.
 
 ## Composition
 

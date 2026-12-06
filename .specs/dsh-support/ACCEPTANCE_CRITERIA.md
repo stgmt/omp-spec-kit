@@ -2,9 +2,9 @@
 
 ## AC-1.1: Bundle installation
 
-**Given** a DSH profile and the packed `omp-spec-kit-dsh` tarball
+**Given** a DSH profile and the packed `omp-spec-kit` tarball
 **When** the user installs the tarball and composes the profile
-**Then** the bundle layer inserts the declared rows; the OMP and Claude Code payload and marketplace catalog are unchanged; and no local MCP server or repository configuration file is required.
+**Then** the package's `dsh/` layer inserts the declared rows; the OMP and Claude Code behavior and marketplace catalog remain valid; and no local MCP server, second package, or repository configuration file is required.
 
 ## AC-2.1: Tool surface and authentication
 

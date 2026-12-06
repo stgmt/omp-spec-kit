@@ -2,7 +2,7 @@
 
 ## FR-1: Ship an installable DeepSeek Harness bundle
 
-The product SHALL provide a separately installable `omp-spec-kit-dsh` package whose manifest declares `dsh.bundle.patch`, `engines.dsh`, and package exports for the gate, session, skills, and doctor rows. Installing the package into a DSH profile SHALL compose the bundle rows without changing the OMP or Claude Code payload, and SHALL NOT require a local MCP server or a repository-local configuration file.
+The main `omp-spec-kit` package SHALL carry a DSH layer and declare `dsh.bundle.patch`, `engines.dsh`, and package exports for the gate, session, skills, and doctor rows. Installing or updating that package into a DSH profile SHALL compose the layer automatically without a second package, and SHALL NOT require a local MCP server or a repository-local configuration file. The separate `omp-spec-kit-dsh` package SHALL remain only a deprecated compatibility wrapper.
 
 **Acceptance:** [AC-1.1](ACCEPTANCE_CRITERIA.md#ac-11-bundle-installation)
 

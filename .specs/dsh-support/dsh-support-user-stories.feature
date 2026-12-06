@@ -13,7 +13,7 @@ Feature: DeepSeek Harness support
 
     @feature1 @feature2 @AC-1.1 @AC-2.1 @id:SCEN-dsh-nine-tools-story
     Scenario: The bundle exposes the nine prefixed tools
-      Given a DSH profile with the omp-spec-kit-dsh bundle installed
+      Given a DSH profile with the omp-spec-kit bundle installed
       And a reachable registry URL and a configured caller credential
       When the profile starts and the MCP client synchronizes
       Then exactly nine tools named mcp__omp-spec-kit__<rawName> are available
