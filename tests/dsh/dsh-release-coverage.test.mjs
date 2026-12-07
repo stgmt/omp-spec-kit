@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11,6 +12,7 @@ import { classifyToolCall, createMCPToolName } from "../../src/enforcement/class
 import { buildKernelGraph } from "../../src/kernel/graph/build.js";
 import { parseMarkdownDocument } from "../../src/kernel/parsers/markdown.js";
 import { canonicalGitRepository } from "../../src/kernel/repository-identity.js";
+import { userConfigPath } from "../../src/enforcement/user-config.js";
 
 const specs = ".specs";
 const workspaces = [];
@@ -21,10 +23,13 @@ after(() => {
 describe("DSH release coverage", () => {
   it("binds and unbinds the agent workspace through the doctor commands", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "dsh-doctor-"));
-    const agents = mkdtempSync(path.join(tmpdir(), "dsh-agents-"));
-    workspaces.push(root, agents);
-    const previous = process.env.DSH_AGENTS_HOME;
-    process.env.DSH_AGENTS_HOME = agents;
+    const configRoot = mkdtempSync(path.join(tmpdir(), "dsh-config-"));
+    workspaces.push(root, configRoot);
+    execFileSync("git", ["-C", root, "init", "-q"], { stdio: "ignore" });
+    execFileSync("git", ["-C", root, "remote", "add", "origin", "https://github.com/stgmt/demo.git"], { stdio: "ignore" });
+    const previous = { APPDATA: process.env.APPDATA, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+    process.env.APPDATA = configRoot;
+    process.env.XDG_CONFIG_HOME = configRoot;
     try {
       const commands = new Map();
       const ctx = {
@@ -41,19 +46,22 @@ describe("DSH release coverage", () => {
       };
       const bind = await commands.get("spec-kit-bind").handler({ agent, rawInput: "stgmt/demo" });
       assert.equal(bind.kind, "success", bind.text);
-      assert.equal(existsSync(path.join(agents, "omp-spec-kit", "projects.json")), true);
+      const configPath = userConfigPath({ env: process.env, platform: process.platform, home: configRoot });
+      assert.equal(existsSync(configPath), true);
       assert.equal(messages.length, 1);
       assert.equal(messages[0].source.kind, "plugin:omp-spec-kit");
-      const record = JSON.parse(readFileSync(path.join(agents, "omp-spec-kit", "projects.json"), "utf8"));
-      assert.equal(Object.values(record.bindings)[0].project, "stgmt/demo");
+      const record = JSON.parse(readFileSync(configPath, "utf8"));
+      assert.equal(record.repositories["github.com/stgmt/demo"].project, "stgmt/demo");
 
       const unbind = await commands.get("spec-kit-unbind").handler({ agent });
       assert.equal(unbind.kind, "success", unbind.text);
-      assert.deepEqual(JSON.parse(readFileSync(path.join(agents, "omp-spec-kit", "projects.json"), "utf8")).bindings, {});
+      assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")).repositories, {});
       assert.equal(messages.length, 2);
     } finally {
-      if (previous === undefined) delete process.env.DSH_AGENTS_HOME;
-      else process.env.DSH_AGENTS_HOME = previous;
+      if (previous.APPDATA === undefined) delete process.env.APPDATA;
+      else process.env.APPDATA = previous.APPDATA;
+      if (previous.XDG_CONFIG_HOME === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = previous.XDG_CONFIG_HOME;
     }
   });
 

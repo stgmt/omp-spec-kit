@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -19,6 +19,9 @@ test("the Codex installer keeps setup-warning beside project-binding and the Ses
     const codexHome = path.join(home, ".codex");
     mkdirSync(codexHome, { recursive: true });
     const project = path.join(home, "project");
+    mkdirSync(project, { recursive: true });
+    execFileSync("git", ["-C", project, "init", "-q"], { stdio: "ignore" });
+    execFileSync("git", ["-C", project, "remote", "add", "origin", "https://github.com/stgmt/omp-spec-kit.git"], { stdio: "ignore" });
     mkdirSync(path.join(project, ".specs", "demo"), { recursive: true });
     writeFileSync(path.join(project, ".specs", "demo", "README.md"), "# demo\n");
 
@@ -40,7 +43,13 @@ test("the Codex installer keeps setup-warning beside project-binding and the Ses
         cwd: REPO_ROOT,
         encoding: "utf8",
         timeout: 120_000,
-        env: { ...process.env, USERPROFILE: home, HOME: home },
+        env: {
+          ...process.env,
+          USERPROFILE: home,
+          HOME: home,
+          APPDATA: path.join(home, "appdata"),
+          XDG_CONFIG_HOME: path.join(home, "config"),
+        },
       },
     );
     assert.equal(installer.status, 0, installer.stderr || installer.stdout);

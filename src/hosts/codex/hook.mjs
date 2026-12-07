@@ -132,7 +132,7 @@ export function createCodexGuard({ home = homedir(), classifier, config = null }
         if (typeof payload?.tool_name !== "string" || payload.tool_name === "") {
           return { block: true, reason: "SPEC_HOOK_FAILED: tool name is missing" };
         }
-        const { event, root, registrySpecCall, project, source } = toClassifierEvent(payload, {
+        const { event, root, registrySpecCall, project, gitRepository, source, reason } = toClassifierEvent(payload, {
           registryServer: serverName ?? "",
         });
         const mcpCall = typeof payload?.tool_name === "string" && payload.tool_name.startsWith("mcp__");
@@ -148,8 +148,16 @@ export function createCodexGuard({ home = homedir(), classifier, config = null }
         }
         if (registrySpecCall !== true) return { block: false };
         if (source === "explicit") return { block: false };
-        if (project === null) return { block: true, reason: projectRequiredMessage(root) };
-        return { block: false, input: { ...(payload.tool_input ?? {}), project } };
+        if (project === null && gitRepository === null) {
+          return { block: true, reason: reason ?? projectRequiredMessage(root) };
+        }
+        return {
+          block: false,
+          input: {
+            ...(payload.tool_input ?? {}),
+            ...(project !== null ? { project } : { gitRepository }),
+          },
+        };
       } catch (error) {
         return { block: true, reason: `SPEC_HOOK_FAILED: ${error instanceof Error ? error.message : String(error)}` };
       }

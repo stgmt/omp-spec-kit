@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -12,24 +13,31 @@ const classifierUrl = pathToFileURL(path.join(repositoryRoot, "src", "enforcemen
 const { createGuard } = await import(pluginUrl);
 const { OmpSpecKitSetup, opencodeConfigured } = await import(setupUrl);
 const { classifyToolCall } = await import(classifierUrl);
+const { writeUserConfig } = await import(pathToFileURL(path.join(repositoryRoot, "src", "enforcement", "user-config.js")).href);
 
 const SCENARIO_FEATURE = "Feature: Foo\n  @story:US-1\n  Rule: Foo\n    Actor: Reader\n    Goal: Read Foo\n    Benefit: See the result\n    @spec-ready @feature1 @id:SCEN-foo\n    Scenario: Foo works\n      Given a foo\n      When it is opened\n      Then the result is visible\n";
 
 let projectDir;
 let opencodeConfig;
+let configRoot;
+let previousEnv;
 
 before(() => {
+  configRoot = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-opencode-config-"));
+  previousEnv = { APPDATA: process.env.APPDATA, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+  process.env.APPDATA = configRoot;
+  process.env.XDG_CONFIG_HOME = configRoot;
   projectDir = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-opencode-"));
+  execFileSync("git", ["-C", projectDir, "init", "-q"], { stdio: "ignore" });
+  execFileSync("git", ["-C", projectDir, "remote", "add", "origin", "https://github.com/demo/foo.git"], { stdio: "ignore" });
+  writeUserConfig({ repositories: { "github.com/demo/foo": { project: "demo/foo" } } }, {
+    env: process.env, platform: process.platform, home: configRoot,
+  });
   mkdirSync(path.join(projectDir, ".specs", "foo"), { recursive: true });
   mkdirSync(path.join(projectDir, "src"), { recursive: true });
   writeFileSync(path.join(projectDir, ".specs", "foo", "foo.md"), "# Foo\n");
   writeFileSync(path.join(projectDir, ".specs", "foo", "foo-user-stories.feature"), SCENARIO_FEATURE);
   writeFileSync(path.join(projectDir, "src", "app.js"), "export const x = 1;\n");
-  mkdirSync(path.join(projectDir, ".omp-spec-kit"), { recursive: true });
-  writeFileSync(
-    path.join(projectDir, ".omp-spec-kit", "project.json"),
-    JSON.stringify({ schema: "omp-spec-kit/project-binding@1", project: "demo/foo" }),
-  );
   opencodeConfig = path.join(projectDir, "opencode.json");
   writeFileSync(
     opencodeConfig,
@@ -39,6 +47,11 @@ before(() => {
 
 after(() => {
   rmSync(projectDir, { recursive: true, force: true });
+  rmSync(configRoot, { recursive: true, force: true });
+  if (previousEnv.APPDATA === undefined) delete process.env.APPDATA;
+  else process.env.APPDATA = previousEnv.APPDATA;
+  if (previousEnv.XDG_CONFIG_HOME === undefined) delete process.env.XDG_CONFIG_HOME;
+  else process.env.XDG_CONFIG_HOME = previousEnv.XDG_CONFIG_HOME;
 });
 
 function guard(config = { registryServer: "spec-registry", opencodeConfigPath: opencodeConfig }) {
@@ -94,12 +107,12 @@ describe("OpenCode spec guard", () => {
   });
 
   it("refuses a spec call when the workspace has no project record", async () => {
+    const unboundDir = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-opencode-unbound-"));
     const unbound = guard({ registryServer: "spec-registry", opencodeConfigPath: opencodeConfig });
     const withoutRecord = createGuard({
-      directory: projectDir,
+      directory: unboundDir,
       config: { registryServer: "spec-registry", opencodeConfigPath: opencodeConfig },
       classifier: classifyToolCall,
-      readBinding: () => null,
     });
     assert.ok(unbound, "the bound guard still constructs");
     await assert.rejects(
@@ -180,6 +193,8 @@ describe("OpenCode setup reporter", () => {
   it("stays silent only when opencode.json declares the remote registry and the workspace is bound", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-opencode-home2-"));
     const directory = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-opencode-project2-"));
+    const previousAppData = process.env.APPDATA;
+    const previousXdg = process.env.XDG_CONFIG_HOME;
     try {
       mkdirSync(path.join(home, ".config", "opencode"), { recursive: true });
       writeFileSync(
@@ -191,20 +206,26 @@ describe("OpenCode setup reporter", () => {
         JSON.stringify({ mcp: { "spec-registry": { type: "remote", url: "http://127.0.0.1:8650/mcp" } } }),
       );
       assert.equal(opencodeConfigured({ home }), true);
+      execFileSync("git", ["-C", directory, "init", "-q"], { stdio: "ignore" });
+      execFileSync("git", ["-C", directory, "remote", "add", "origin", "https://github.com/demo/foo.git"], { stdio: "ignore" });
+      process.env.APPDATA = home;
+      process.env.XDG_CONFIG_HOME = home;
       const unbound = { parts: [] };
       await (await OmpSpecKitSetup({ directory, home }))["chat.message"]({ sessionID: "s" }, unbound);
       assert.equal(unbound.parts.length, 1, "a configured endpoint without a binding still warns");
-      assert.match(unbound.parts[0].text, /no project selection record/u);
+      assert.match(unbound.parts[0].text, /no project binding/u);
 
-      mkdirSync(path.join(directory, ".omp-spec-kit"), { recursive: true });
-      writeFileSync(
-        path.join(directory, ".omp-spec-kit", "project.json"),
-        JSON.stringify({ schema: "omp-spec-kit/project-binding@1", project: "demo/foo" }),
-      );
+      writeUserConfig({ repositories: { "github.com/demo/foo": { project: "demo/foo" } } }, {
+        env: process.env, platform: process.platform, home,
+      });
       const bound = { parts: [] };
       await (await OmpSpecKitSetup({ directory, home }))["chat.message"]({ sessionID: "s" }, bound);
       assert.equal(bound.parts.length, 0, "a bound workspace needs no setup message");
     } finally {
+      if (previousAppData === undefined) delete process.env.APPDATA;
+      else process.env.APPDATA = previousAppData;
+      if (previousXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = previousXdg;
       rmSync(home, { recursive: true, force: true });
       rmSync(directory, { recursive: true, force: true });
     }

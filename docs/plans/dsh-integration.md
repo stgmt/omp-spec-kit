@@ -1,5 +1,7 @@
 # План: поддержка DeepSeek Harness в omp-spec-kit
 
+> **4.0.2 update:** the binding store described below is superseded. All hosts, including DSH, now read the single user-level `omp-spec-kit/config.json` keyed by Git origin; `~/.agents/omp-spec-kit/projects.json` and repo-local `.omp-spec-kit/project.json` are migration inputs only and are deleted after a successful copy. See CHANGELOG 4.0.2.
+
 Статус: **реализовано и установлено в Desktop-профиль; live-проверка P6 закрыта частично**. DSH-слой добавлен в основной пакет `omp-spec-kit`; OMP/Claude-контракт расширен только каталогом `dsh/` и manifest-полями. Остались UI-клик путь Plugins → Add plugin и macOS/Linux.
 Хост: DeepSeek Harness `0.2.2-rc.5` (Cordis `4.1.0`, Node 24, ESM).
 Upstream-пакет: `omp-spec-kit@4.0.1` (OMP-расширение + Claude Code плагин).

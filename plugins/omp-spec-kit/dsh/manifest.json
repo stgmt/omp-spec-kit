@@ -7,7 +7,7 @@
       "sha256": "36688cfd8f99544d1515938bb1354bc6daba4205336351a9da71139770bee466"
     },
     "lib/binding.js": {
-      "sha256": "8f064a5a39a82cbfbece31ce81075c33098af4509657de55e612cf6cde5e058f"
+      "sha256": "819701e0117cd10730a8ee361cde88eb73ed2115ac66d93c81450f1006e2b536"
     },
     "lib/context.js": {
       "sha256": "2e6e4fbb8351810acd8b91505c4536a5d1b6a6165b7811290f53e70b32a7f3ab"
@@ -16,7 +16,7 @@
       "sha256": "0b01d9bc8fb24962f608bee778869fb11ee5d2209b177a886670a7ce58a23822"
     },
     "lib/doctor.js": {
-      "sha256": "32aff19e6aea7b4bd5dba2cc3845c3217ecd4729bd9a139eef13379050a8aeb7"
+      "sha256": "0fcd1d41f2535ee397665c1c7010f5e230503c50c72c982936f8c0a694e8f3bc"
     },
     "lib/gate.js": {
       "sha256": "a0af36d029e2723b26d5cbad61cf86077fede6cda0b7a74d26787e82b842f061"
@@ -28,7 +28,7 @@
       "sha256": "2c23c3cac15eeb0c4a87c7c0486580c2c22f01b3d9adcd7ef082c94f0596cf2a"
     },
     "lib/session.js": {
-      "sha256": "a09cd5895afd2480f979eb6c483448643c15156f90cbf3d4d97feaed1c8b77fd"
+      "sha256": "2be217081df406540cf8b9fec05dd0c03362f1b39e048a16d2d1c98ec6d03242"
     },
     "lib/skills.js": {
       "sha256": "d82e6f440727c4bd13fef19a3577e1ac26f122f7bb6479d86d06c1db01abbd46"
@@ -58,13 +58,13 @@
       "sha256": "a9a724308c8054dcb0f603dd72db0d20fc9eeaebd5e7271829c9d1c20ad7289c"
     },
     "upstream/enforcement/project-binding.js": {
-      "sha256": "1bc26247885bd7f02d8c8f695883d2d8845998828c881bfbc3d5c545473f29bd"
+      "sha256": "025d0273790022e801c7ed3e91dfe55c40ac0a66a5b3a2a0cde8fe45c912b7ad"
     },
     "upstream/enforcement/resolve-targets.js": {
       "sha256": "4a04cd3b09d286384fd6d85493d08b33f6c49a3310fe2ccd246279de1fd6fc60"
     },
     "upstream/enforcement/user-config.js": {
-      "sha256": "ac38b54d8d5145a9cfff7ead0f59e4c587f67469c2f02e3cb4819e2e9ad9e583"
+      "sha256": "144091f2edc07fd1a5f7cb0266626f3bd4eb0065323ed3aadabaa3db8699595a"
     },
     "upstream/kernel/adapters/fs.js": {
       "sha256": "5f33dcf1d1fb8795069286fe3a51502d471e5d4193a95aaea3b88cce7f988ff0"
@@ -136,7 +136,7 @@
       "sha256": "a2283e9347fcaaf3a61125b64531c85dcdfce9ac20937dc929e468b67054eb94"
     },
     "upstream/manifest.json": {
-      "sha256": "81bd6029e6e160aee2923555c6f006d3bbddfc1a68a0bce12b593684d0a6aea0"
+      "sha256": "dab0e1fc43a9027f0c87af265c0d0e40e902024935301c8859a49fc6825f5837"
     }
   }
 }

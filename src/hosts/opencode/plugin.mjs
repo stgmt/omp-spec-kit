@@ -12,9 +12,9 @@
  * fallback path.
  *
  * Session project: `tool.execute.before` may rewrite `output.args`, so a
- * registry spec call that omits `project` receives the project recorded for
- * this session's `directory` (`<directory>/.omp-spec-kit/project.json`). A
- * workspace with no record fails closed with `PROJECT_REQUIRED`.
+ * registry spec call that omits `project` receives the project mapped to this
+ * session's `directory` Git origin in the user-level config. A workspace with
+ * no Git origin or binding fails closed with `PROJECT_REQUIRED`.
  *
  * Fail-closed: malformed arguments, an unreadable config, an unknown tool that
  * carries a path-like argument, or any adapter error blocks the call.
@@ -22,7 +22,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { projectRequiredMessage, readProjectBinding } from "../../enforcement/project-binding.js";
+import { projectRequiredMessage, resolveWorkspaceProject } from "../../enforcement/project-binding.js";
 
 const GUARD_CONFIG_NAME = "spec-kit-guard.json";
 const DEFAULT_MCP_FAMILY = "mcp__omp_spec_kit_";
@@ -100,7 +100,7 @@ export function createGuard({
   config,
   classifier,
   loadConfig = loadGuardConfig,
-  readBinding = readProjectBinding,
+  resolveProject = (input, root) => resolveWorkspaceProject(input, root, "spec_catalog"),
 }) {
   if (typeof classifier !== "function") throw new Error("SPEC_HOOK_FAILED: classifier is required");
   const guardConfig = config ?? loadConfig();
@@ -127,12 +127,17 @@ export function createGuard({
         if (mode === "mcp" && decision?.action !== "allow") {
           throw new Error("SPEC_HOOK_FAILED: MCP call was not authorized");
         }
-        if (registrySpecCall && firstString(args?.project) === null) {
-          const binding = readBinding(root);
-          if (binding === null) throw new Error(projectRequiredMessage(root));
+        if (registrySpecCall && firstString(args?.project) === null && firstString(args?.gitRepository) === null) {
+          const context = resolveProject(args, root);
+          if (!context.ok) throw new Error(context.reason ?? projectRequiredMessage(root));
+          if (context.project === null && context.gitRepository === null) throw new Error(projectRequiredMessage(root));
           // `tool.execute.before` may rewrite execution arguments; attaching
-          // the session's project here is the per-call selection.
-          output.args = { ...args, project: binding.project };
+          // the user-config project, or the Git origin for registry selection,
+          // here is the per-call selection.
+          output.args = {
+            ...args,
+            ...(context.project !== null ? { project: context.project } : { gitRepository: context.gitRepository }),
+          };
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

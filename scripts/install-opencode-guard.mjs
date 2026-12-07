@@ -6,17 +6,18 @@
  *     [--token <token>] [--server <name>] [--config <path>] [--plugins-dir <dir>]
  *     [--guard-config <path>] [--workspace <dir>]
  *
- * `--project` is REQUIRED and has no fallback. It is written once to the
- * workspace record `<workspace>/.omp-spec-kit/project.json`; the plugin reads
- * that record per session and attaches it to each registry spec call. The
- * guard config and opencode.json carry no project.
+ * `--project` is REQUIRED and has no fallback. It is written to the user-level
+ * `omp-spec-kit/config.json`, keyed by the workspace's Git origin; the plugin
+ * reads that mapping per session and attaches it to each registry spec call.
+ * A legacy repo-local record is migrated and deleted. The guard config and
+ * opencode.json carry no project.
  */
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { installSkills } from "../src/hosts/skills.mjs";
-import { isProjectIdentity, writeProjectBinding } from "../src/enforcement/project-binding.js";
+import { bindProjectToUserConfig, isProjectIdentity } from "../src/enforcement/project-binding.js";
 import { PLUGIN_VERSION } from "../src/adapters/plugin-version.js";
 import { writeStamp } from "./install-stamp.mjs";
 
@@ -161,7 +162,7 @@ if (existsSync(configPath)) {
 }
 writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
 
-const record = writeProjectBinding(workspace, project.trim());
+const record = bindProjectToUserConfig(workspace, project.trim());
 const stamp = writeStamp(pluginRoot, { version: PLUGIN_VERSION, source: repositoryRoot });
 
 console.log(`guard installed: ${pluginsDir}`);
@@ -169,5 +170,5 @@ console.log(`installed copy: omp-spec-kit@${stamp.version} (digest ${stamp.diges
 console.log(`skills installed: ${skills.join(", ")}`);
 console.log(`registry: ${serverName} -> ${url}`);
 console.log(`host config: ${configPath}`);
-console.log(`project record: ${record}`);
+console.log(`project config: ${record.configPath} (${record.repository} -> ${record.project})`);
 console.log("OpenCode picks the plugin and MCP server up at the next session start");

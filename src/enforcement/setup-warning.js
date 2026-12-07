@@ -6,8 +6,8 @@
  *
  *  - `endpointConfigured`: the registry MCP endpoint exists for this host
  *    (endpoint/token environment pair, or a project `.mcp.json` entry).
- *  - `projectBound`: this workspace names a project in its repo-local record
- *    `<root>/.omp-spec-kit/project.json`.
+ *  - `projectBound`: this workspace's Git origin is mapped to a project in the
+ *    user-level `omp-spec-kit/config.json`.
  *
  * A configured endpoint with no resolved project record still warns: the agent
  * would otherwise call with no project and receive `PROJECT_REQUIRED`.
@@ -16,7 +16,7 @@
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { bindingRecordAdvice, projectBindingPath, readProjectBinding } from "./project-binding.js";
+import { bindingRecordAdvice, resolveWorkspaceProject } from "./project-binding.js";
 
 const REGISTRY_SERVER_NAME = /(?:^|[-_.])(?:omp[-_]?spec[-_]?kit|spec[-_]?registry)(?:$|[-_.])/iu;
 
@@ -68,9 +68,14 @@ export function setupWarning({
   const envConfigured = typeof url === "string" && url.length > 0 && typeof token === "string" && token.length > 0;
   const endpointConfigured =
     configured === true || (configured === null && (envConfigured || hasProjectMcpConfig(workspace)));
-  const binding = readProjectBinding(workspace);
+  const binding = resolveWorkspaceProject({}, workspace, "spec_catalog", {
+    env,
+    platform: process.platform,
+    home: env?.USERPROFILE || env?.HOME,
+  });
+  const projectBound = binding.ok && binding.project !== null;
 
-  if (endpointConfigured && binding !== null) return "";
+  if (endpointConfigured && projectBound) return "";
 
   const missing = [];
   if (!endpointConfigured) {
@@ -84,15 +89,17 @@ export function setupWarning({
       missing.push("the registry MCP endpoint/token is not configured for this host");
     }
   }
-  if (binding === null) {
-    missing.push(`no project selection record at ${projectBindingPath(workspace)}`);
+  if (!projectBound) {
+    missing.push(binding.ok
+      ? `no project binding for ${binding.gitRepository ?? "this Git origin"} in the user configuration`
+      : binding.reason ?? "no project binding in the user configuration");
   }
 
   const lines = [
     "SPEC_SETUP_REQUIRED: the omp-spec-kit plugin is installed but this workspace is not bound to a project.",
     `Missing: ${missing.join("; ")}.`,
   ];
-  if (binding === null) lines.push(...bindingRecordAdvice(workspace));
+  if (!projectBound) lines.push(...bindingRecordAdvice(workspace));
   return lines.join("\n");
 }
 

@@ -7,6 +7,7 @@
  * never sent as a project identity.
  */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -17,11 +18,16 @@ import { createSpecEnforcementHandler } from "../../src/enforcement/adapter.js";
 import { classifyToolCall } from "../../src/enforcement/classifier.js";
 import { createGuard } from "../../src/hosts/opencode/plugin.mjs";
 import { isProjectIdentity, projectBindingPath, readProjectBinding } from "../../src/enforcement/project-binding.js";
+import { bindProjectToUserConfig } from "../../src/enforcement/project-binding.js";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const tempDirs = [];
 after(() => {
   for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  if (previous.APPDATA === undefined) delete process.env.APPDATA;
+  else process.env.APPDATA = previous.APPDATA;
+  if (previous.XDG_CONFIG_HOME === undefined) delete process.env.XDG_CONFIG_HOME;
+  else process.env.XDG_CONFIG_HOME = previous.XDG_CONFIG_HOME;
 });
 
 function tempDir(prefix) {
@@ -30,13 +36,18 @@ function tempDir(prefix) {
   return dir;
 }
 
+const configRoot = tempDir("omp-spec-kit-user-config-");
+const previous = { APPDATA: process.env.APPDATA, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+process.env.APPDATA = configRoot;
+process.env.XDG_CONFIG_HOME = configRoot;
+
 function bindWorkspace(project) {
   const root = tempDir("omp-spec-kit-bound-");
-  mkdirSync(path.join(root, ".omp-spec-kit"), { recursive: true });
-  writeFileSync(
-    path.join(root, ".omp-spec-kit", "project.json"),
-    JSON.stringify({ schema: "omp-spec-kit/project-binding@1", project }),
-  );
+  execFileSync("git", ["-C", root, "init", "-q"], { stdio: "ignore" });
+  execFileSync("git", ["-C", root, "remote", "add", "origin", `https://github.com/${project}.git`], { stdio: "ignore" });
+  bindProjectToUserConfig(root, project, {
+    env: process.env, platform: process.platform, home: configRoot,
+  });
   return root;
 }
 
@@ -66,7 +77,7 @@ describe("OMP tool_call handler carries the session project", () => {
     const result = handler({ ...SPEC_CALL, input: {} }, { cwd: root });
     assert.equal(result.block, true);
     assert.match(result.reason, /^PROJECT_REQUIRED: /u);
-    assert.match(result.reason, /spec_repo \{"action":"bindings"\}/u);
+    assert.match(result.reason, /no usable Git origin|user configuration|installer/u);
   });
 
   it("leaves an unrelated bash call untouched in an unbound workspace", () => {

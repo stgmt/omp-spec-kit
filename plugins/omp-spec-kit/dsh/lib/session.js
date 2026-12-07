@@ -39,9 +39,9 @@ function injectText(agent, text) {
 }
 
 /** Publish the current binding to one live agent; also used by bind/unbind commands. */
-export function refreshSessionContext(ctx, agent) {
+export function refreshSessionContext(ctx, agent, options) {
   const root = sessionRoot(ctx, agent);
-  const binding = safeProjectBinding(root);
+  const binding = safeProjectBinding(root, options);
   return injectText(agent, buildContextMessage(binding));
 }
 
@@ -74,12 +74,12 @@ async function diagnose(ctx, agent, binding) {
 
 export const name = "omp-spec-kit-session";
 
-export function apply(ctx) {
+export function apply(ctx, options = {}) {
   if (typeof ctx.effect === "function") ctx.effect(() => () => states.clear());
 
   ctx.on("agent/created", ({ agent }) => {
     const root = sessionRoot(ctx, agent);
-    const binding = safeProjectBinding(root);
+    const binding = safeProjectBinding(root, options);
     states.set(agent.id, { agent, digest: null });
     try {
       injectText(agent, buildContextMessage(binding));
@@ -94,7 +94,7 @@ export function apply(ctx) {
     const entry = states.get(session.id);
     if (entry === undefined) return;
     try {
-      refreshSessionContext(ctx, entry.agent);
+      refreshSessionContext(ctx, entry.agent, options);
     } catch (error) {
       ctx.logger?.warn?.(`[omp-spec-kit] context refresh failed: ${error instanceof Error ? error.message : String(error)}`);
     }

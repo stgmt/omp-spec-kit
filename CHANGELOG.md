@@ -2,6 +2,13 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## 4.0.2 — 2026-12-07
+
+### Fixed
+- **One user-level project binding, keyed by Git origin.** The installer no longer writes `.omp-spec-kit/project.json` into the repository. It writes `repositories[<canonical git origin>] = { project }` to the shared `omp-spec-kit/config.json`. OMP, Claude, Codex, OpenCode and DSH all resolve the project through that one store; DSH's private `~/.agents/omp-spec-kit/projects.json` is no longer a routing source.
+- **Legacy binding records are migrated and removed.** Installation, the first host call, DSH session creation and `/spec-kit-doctor` copy a repo-local record into the user config, then delete the file (and the old DSH store) only after the write succeeds. A conflicting existing binding is reported instead of overwritten.
+- **No repo-local fallback remains.** A workspace without a Git origin or a user binding fails closed with `PROJECT_REQUIRED` and the installer or `/spec-kit-bind` instructions, instead of silently reading a stale repository file.
+
 ## 4.0.1 — 2026-12-07
 
 ### Fixed
@@ -326,12 +333,3 @@ Breaking for existing setups; no compatibility path is kept.
 ## 2.6.0 — 2026-09-21
 
 ### Added
-
-- **Spec Board transitive hover lineage** (`tools/spec-graph-app/widgets/spec-board/index.html`): hovering a node highlights the full upstream/downstream chain (e.g. ROADMAP → milestone TASK → FR) instead of one-hop neighbors — BFS over committed edges with a visited cap and a precomputed reverse adjacency map. Live regression coverage in `tests/e2e/spec-board-lineage.mjs` (`npm run test:e2e:board-lineage`).
-- **Spec Board lands fullscreen**: `defaultDimensions` `12fr × 8fr` in `manifest.json` makes the dashboard widget render at full grid width when added — verified live at 1336×1462 px in a 1600 px viewport, no manual resize.
-- **New skill `skills/spec-stack-setup/`**: cross-platform one-command demo contour — `docker compose up -d` (three services, `name:` in compose), YouTrack wizard + tenant groups + service token + `projects.json`, registryd restart, app ZIP import via `POST /api/admin/apps/import`, settings + project attach, template specs loaded through real MCP calls, SPEC projection sync, ready Spec Board dashboard link. Idempotent on re-run.
-- **Template specs shipped with the skill** — `spec-stack-skill` (FR×4, NFR×3, AC×4, TASK×4, three Gherkin scenarios) and `roadmap-stack` (roadmap + three milestone tasks) producing real cross-spec edges on the board.
-- `tests/e2e/lib/wizard.mjs` gains an optional `getLogs` override so a foreign compose project's container logs feed the wizard token.
-- `tests/e2e/compose.yml`: `name: spec-auth-e2e` + default `SPEC_AUTH_E2E_CONFIG` — a bare `docker compose up -d` works in `tests/e2e`.
-
-### Fixed

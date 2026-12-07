@@ -8,12 +8,12 @@
  * `mcp__spec_registry__spec_patch` is minted into the authorized family; any
  * other spelling becomes a short name and is refused by the classifier.
  *
- * The project is never a filesystem path: it is the `owner/project` recorded in
- * `<payload.cwd>/.omp-spec-kit/project.json`, or an explicit `project`
- * argument on the call. The hook attaches it with `updatedInput` (see
- * `hook.mjs` and `caps.mjs`); nothing is cached at install time.
+ * The project is never a filesystem path: it is the `owner/project` mapped to
+ * the workspace's Git origin in the user-level `omp-spec-kit/config.json`, or
+ * an explicit `project` argument on the call. The hook attaches it with
+ * `updatedInput` (see `hook.mjs` and `caps.mjs`); nothing is cached at install time.
  */
-import { readProjectBinding } from "../../enforcement/project-binding.js";
+import { resolveWorkspaceProject } from "../../enforcement/project-binding.js";
 
 const PATCH_PATHS = /^\*\*\* (?:Update|Add|Delete) File: (.+)$/gmu;
 
@@ -21,13 +21,19 @@ function firstString(...values) {
   return values.find((value) => typeof value === "string" && value.trim() !== "") ?? null;
 }
 
-/** The project this call runs under: explicit argument first, then the record. */
+/** Explicit argument first, then the user config keyed by the workspace Git origin. */
 export function resolveCallProject(input, root) {
   const explicit = firstString(input?.project);
   if (explicit !== null) return { project: explicit, source: "explicit" };
-  const binding = readProjectBinding(root);
-  if (binding !== null) return { project: binding.project, source: "record", file: binding.file };
-  return { project: null, source: null };
+  const explicitRepository = firstString(input?.gitRepository);
+  if (explicitRepository !== null) return { project: null, gitRepository: explicitRepository, source: "explicit" };
+  const context = resolveWorkspaceProject(input ?? {}, root, "spec_catalog");
+  if (!context.ok) return { project: null, gitRepository: null, source: null, reason: context.reason };
+  return {
+    project: context.project,
+    gitRepository: context.gitRepository,
+    source: context.project !== null ? "user" : context.gitRepository !== null ? "repository" : null,
+  };
 }
 
 export function toClassifierEvent(payload, { registryServer = "spec_registry" } = {}) {

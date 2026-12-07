@@ -5,10 +5,11 @@
  *   node scripts/install-codex-guard.mjs --url <http://host/mcp> --project owner/project
  *     [--token <token>] [--server <name>] [--codex-home <dir>] [--workspace <dir>]
  *
- * `--project` is REQUIRED and has no fallback. It is written once to the
- * workspace record `<workspace>/.omp-spec-kit/project.json`; the PreToolUse
- * hook reads that record at call time and attaches it with `updatedInput`.
- * Neither the guard config nor config.toml stores a project.
+ * `--project` is REQUIRED and has no fallback. It is written to the user-level
+ * `omp-spec-kit/config.json`, keyed by the workspace's Git origin; the
+ * PreToolUse hook reads that mapping at call time and attaches it with
+ * `updatedInput`. A legacy repo-local record is migrated and deleted. Neither
+ * the guard config nor config.toml stores a project.
  */
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -16,7 +17,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { installSkills } from "../src/hosts/skills.mjs";
-import { isProjectIdentity, writeProjectBinding } from "../src/enforcement/project-binding.js";
+import { bindProjectToUserConfig, isProjectIdentity } from "../src/enforcement/project-binding.js";
 import { readCodexServer } from "../src/hosts/codex/hook.mjs";
 import { PLUGIN_VERSION } from "../src/adapters/plugin-version.js";
 import { writeStamp } from "./install-stamp.mjs";
@@ -185,7 +186,7 @@ if (persistEnv && process.platform === "win32") {
   }
 }
 
-const record = writeProjectBinding(workspace, project.trim());
+const record = bindProjectToUserConfig(workspace, project.trim());
 const stamp = writeStamp(installRoot, { version: PLUGIN_VERSION, source: repositoryRoot });
 
 console.log(`guard installed: ${installRoot}`);
@@ -193,5 +194,5 @@ console.log(`installed copy: omp-spec-kit@${stamp.version} (digest ${stamp.diges
 console.log(`skills installed: ${skills.join(", ")}`);
 console.log(`hooks.json: ${hooksPath}`);
 console.log(`config.toml: [mcp_servers.${serverName}] -> ${url}`);
-console.log(`project record: ${record}`);
+console.log(`project config: ${record.configPath} (${record.repository} -> ${record.project})`);
 console.log("run /hooks in Codex once to review and trust the new hook");

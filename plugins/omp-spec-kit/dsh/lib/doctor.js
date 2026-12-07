@@ -26,7 +26,7 @@ function shadowedUserSkills(options = {}) {
 
 export async function collectDoctorReport(ctx, agent, options = {}) {
   const root = sessionRoot(ctx, agent);
-  const binding = safeProjectBinding(root, options);
+  const binding = safeProjectBinding(root, { ...options, thorough: true });
   const registeredTools = registeredSpecTools(ctx).sort();
   let registeredSkills = [];
   try {
