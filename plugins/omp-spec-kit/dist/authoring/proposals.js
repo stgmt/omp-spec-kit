@@ -903,7 +903,7 @@ export class ProposalCompiler {
         scaffold = readme.ok && readme.bytes.toString("utf8") === `# ${spec}\n\nStatus: DRAFT\n`;
       }
     }
-    if (intent !== "migrateSpec" && needsMigration && !(intent === "createSpec" && scaffold)) {
+    if (intent !== "migrateSpec" && intent !== "archiveSpec" && needsMigration && !(intent === "createSpec" && scaffold)) {
       return error("VALIDATION_FAILED", "Migrate this specification through spec_patch intent migrateSpec before writing", {
         causeCode: legacyFiles.length ? "LEGACY_SPEC_LAYOUT" : "INCOMPLETE_GHERKIN_PAIR",
         spec,
@@ -942,10 +942,13 @@ export class ProposalCompiler {
         return error("NOT_FOUND", `specification not found: ${spec}`);
       }
       const incomplete = (graph.specLayouts ?? []).filter((layout) => layout.indexComplete !== true);
-      if (incomplete.length) {
-        return error("VALIDATION_FAILED", "cannot prove absence of inbound links while the specification graph is incomplete", {
+      const incompleteSpecs = incomplete.map((layout) => layout.specSlug);
+      const forced = input.force === true;
+      if (incomplete.length && !forced) {
+        return error("VALIDATION_FAILED", "cannot prove absence of inbound links while the specification graph is incomplete; pass force: true to archive with an explicit warning", {
           causeCode: "INCOMPLETE_SPEC_GRAPH",
-          specs: incomplete.map((layout) => layout.specSlug),
+          specs: incompleteSpecs,
+          fix: [{ tool: "spec_patch", arguments: { intent: "archiveSpec", spec, force: true, reason } }],
         });
       }
       const references = archivalReferences(graph, spec);
@@ -955,15 +958,24 @@ export class ProposalCompiler {
       const source = await specificationDirectoryDigest(this.root, spec);
       if (!source.ok) return error(source.code, source.message);
       const normalizedOperations = [{ kind: "archive_spec", spec }];
+      const warning = incomplete.length
+        ? {
+            code: "INCOMPLETE_SPEC_GRAPH",
+            message: "The graph is incomplete; inbound references from incomplete specifications are unverified. The archive was forced by the owner.",
+            specs: incompleteSpecs,
+          }
+        : null;
       const archive = {
         spec,
         sourceDigest: source.digest,
         fileCount: source.files.length,
         destination: `.${'specs'}/archive/${spec}`,
+        ...(warning ? { warning } : {}),
       };
       const changes = source.files.map((file) => ({
         spec,
         document: file.path,
+        migrationLegacy: isLegacySpecificationDocument(file.path, spec),
         beforeBytes: Buffer.alloc(0),
         afterBytes: Buffer.alloc(0),
         operation: { kind: "archive_document", document: file.path, spec },
@@ -997,7 +1009,7 @@ export class ProposalCompiler {
           .filter((node) => node.specSlug === spec)
           .map((node) => node.canonicalId)
           .sort(),
-        findings: [],
+        findings: warning ? [{ ...warning, severity: "warning" }] : [],
         complete: true,
         changes,
         archive,

@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "01598918cf97e5066201b116018564258383aa136e9f3a9b097b3cf4974bfcb5",
+  "aggregateSha256": "ef2442662edf4a6338ac4b4682880dbd73a7e06c5cc4f756bb3af41b33953871",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -10,8 +10,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 51199,
-      "sha256": "231d41c5504b53ef5f89eadf4a622b2c58139481d7321efa594e3fcb2a5db6d7"
+      "bytes": 51735,
+      "sha256": "a8eee9aaf5fad96ddfe20841ec919da2fd40b69d5a71245f03141e1fcf410eef"
     },
     {
       "path": "LICENSE",
@@ -136,7 +136,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/manifest.json",
       "bytes": 5914,
-      "sha256": "af05892152a77e4cf6c6c5982a3a994afc104b538d21fcd6bd35288f4d61a28c"
+      "sha256": "600e7a9c414cca744e30b468e134f5fb9086bc988e35b432c17f897427bab105"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/skills/engineering-anti-bike/SKILL.md",
@@ -155,8 +155,8 @@
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/adapters/tool-contracts.js",
-      "bytes": 62309,
-      "sha256": "90240a29aff0bdb84c2189b65a48739a7dcb1e46c4ba9b28d6b1ff4aea7ada3e"
+      "bytes": 62449,
+      "sha256": "b386153d8a58e782a1021f696b3931772521d8f85a520a82b68c1fb02ee1be36"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/authoring/elicitation-guard.js",
@@ -306,7 +306,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/manifest.json",
       "bytes": 3883,
-      "sha256": "dab0e1fc43a9027f0c87af265c0d0e40e902024935301c8859a49fc6825f5837"
+      "sha256": "b51aa9f740ebfa08b804ae256988e3959e940f455fb9ed591543e975e69a0e2c"
     },
     {
       "path": "plugins/omp-spec-kit/hooks/hooks.json",
@@ -780,8 +780,8 @@
     },
     {
       "path": "src/adapters/tool-contracts.js",
-      "bytes": 62309,
-      "sha256": "90240a29aff0bdb84c2189b65a48739a7dcb1e46c4ba9b28d6b1ff4aea7ada3e"
+      "bytes": 62449,
+      "sha256": "b386153d8a58e782a1021f696b3931772521d8f85a520a82b68c1fb02ee1be36"
     },
     {
       "path": "src/adapters/youtrack-links.js",
@@ -835,8 +835,8 @@
     },
     {
       "path": "src/authoring/proposals.js",
-      "bytes": 76159,
-      "sha256": "5822c0cd561fc5443d644c1b0f24f99b280b0117310e681e8fcde84416e5432b"
+      "bytes": 76923,
+      "sha256": "5aa3a7679292d1fa880098b804b811e5c984a8406946178ca94d1bb90c97dac7"
     },
     {
       "path": "src/authoring/secrets.js",
@@ -1095,8 +1095,8 @@
     },
     {
       "path": "src/service/dispatch.js",
-      "bytes": 16197,
-      "sha256": "6c75109340b80387dd638883c3f53b7cce1d1a747b798e171bd42724d1e3e759"
+      "bytes": 16457,
+      "sha256": "90e4bdeca7f6c9a8de3d8408c3df2ad86230f10f42a830efb77ef654109b3dd0"
     },
     {
       "path": "src/service/drift.js",
@@ -1330,8 +1330,8 @@
     },
     {
       "path": "tests/authoring-migration.test.mjs",
-      "bytes": 50613,
-      "sha256": "ee79583e55527d4c59e770033db0aa5745c00e20b964649fdc9c492d0b915c33"
+      "bytes": 51851,
+      "sha256": "9d872e617e46db56fe322e79100e15a2148880895bfe1643297cc68ae5d10dd6"
     },
     {
       "path": "tests/authoring-secrets.test.mjs",
@@ -2527,6 +2527,11 @@
       "path": "tests/service/active-migration-http.test.mjs",
       "bytes": 33930,
       "sha256": "2374b2db5cfa05da4931e807283796a3d51f2a37ea62003804fd7b8cb2fbb66f"
+    },
+    {
+      "path": "tests/service/archive-force-dispatch.test.mjs",
+      "bytes": 1504,
+      "sha256": "841dc0e6a2b8c7946cfca477e2069259436f18a3c08106937f6fe23dab93dc9c"
     },
     {
       "path": "tests/service/glossary-documents.test.mjs",

@@ -514,8 +514,10 @@ export const TOOL_CONTRACTS = Object.freeze([
         ]),
       }),
       archiveSpec: Object.freeze({
-        description: "Archive a spec after inbound-reference proof.",
-        fields: Object.freeze([]),
+        description: "Archive a spec after inbound-reference proof. force: true permits archiving when the graph is incomplete, with an explicit warning.",
+        fields: Object.freeze([
+          optionalField("force", "boolean"),
+        ]),
       }),
       addBacklogTask: Object.freeze({
         description: `Refused: ${READINESS_REFUSALS.BACKLOG_FORBIDDEN}.`,

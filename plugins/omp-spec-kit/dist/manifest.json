@@ -18,7 +18,7 @@
       "sha256": "bbb1ea614b6fabf0cadb5ecc14466f26f253dc78927e8271b1595b9c12efa307"
     },
     "adapters/tool-contracts.js": {
-      "sha256": "90240a29aff0bdb84c2189b65a48739a7dcb1e46c4ba9b28d6b1ff4aea7ada3e"
+      "sha256": "b386153d8a58e782a1021f696b3931772521d8f85a520a82b68c1fb02ee1be36"
     },
     "adapters/youtrack-links.js": {
       "sha256": "7974835d81b80da3ee129df08b17d91d3d527619ef3fbaeba5353a7112a7ee16"
@@ -51,7 +51,7 @@
       "sha256": "1d14d8bc4bd69f2ec01b67baccceac45b1c554fb05498508b6515cc29e8650c6"
     },
     "authoring/proposals.js": {
-      "sha256": "5822c0cd561fc5443d644c1b0f24f99b280b0117310e681e8fcde84416e5432b"
+      "sha256": "5aa3a7679292d1fa880098b804b811e5c984a8406946178ca94d1bb90c97dac7"
     },
     "authoring/secrets.js": {
       "sha256": "c51b9ba3279a4ea769229c644596bee67279c691ed495e3f3046f55aba7ef632"

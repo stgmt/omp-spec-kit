@@ -2,6 +2,11 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## Unreleased
+
+### Fixed
+- **Legacy specifications can be archived with an explicit forced warning.** `archiveSpec` no longer requires the canonical Gherkin layout: archiving moves a spec read-only and does not write its content. When the graph is incomplete, `force: true` is required and the preview/result carries an `INCOMPLETE_SPEC_GRAPH` warning naming the unverified specs. Without `force`, the refusal is unchanged and now names the exact force call. Covered by the legacy archive test in `tests/authoring-migration.test.mjs`.
+
 ## 4.0.2 — 2026-12-07
 
 ### Fixed

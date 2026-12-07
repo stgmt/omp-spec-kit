@@ -280,6 +280,9 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
     }
 
     const argsForKernel = injectRequestId(contract, normalized.args, requestId);
+    // `force` is a transport-level owner gate for most intents, but archiveSpec
+    // reads it as the explicit permission to archive an incomplete legacy graph.
+    if (force === true && normalized.args?.intent === "archiveSpec") argsForKernel.force = true;
     const validation = validateContractArguments(contract, argsForKernel);
     if (!validation.ok) {
       return {
