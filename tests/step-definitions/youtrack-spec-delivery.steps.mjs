@@ -15,6 +15,7 @@ import { attachAppToProjectViaUI, fillAppSettings, openAppsPage, openAppTab, upl
 import { loadLiveFixture } from "../e2e/lib/live-fixture.mjs";
 import { digest } from "../../src/adapters/youtrack-projection.js";
 import { OmpSpecKitSetup } from "../../src/hosts/opencode/setup.mjs";
+import { writeUserConfig } from "../../src/enforcement/user-config.js";
 import { projectionOutcome } from "../helpers/projection-outcome.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -747,14 +748,9 @@ Then("a configured endpoint warns until the workspace is bound", async function 
 Then("a configured and bound project stays silent", async function () {
   await execFileAsync("git", ["-C", this.emptyRoot, "init", "-q"]);
   await execFileAsync("git", ["-C", this.emptyRoot, "remote", "add", "origin", "https://github.com/demo/foo.git"]);
-  const bindingDirectory = path.join(this.emptyRoot, ".omp-spec-kit");
-  await mkdir(bindingDirectory, { recursive: true });
-  await writeFile(
-    path.join(bindingDirectory, "project.json"),
-    JSON.stringify({ schema: "omp-spec-kit/project-binding@1", project: "demo/foo" }),
-  );
   const previousXdg = process.env.XDG_CONFIG_HOME;
   process.env.XDG_CONFIG_HOME = path.join(this.configuredHome, ".config");
+  writeUserConfig({ repositories: { "github.com/demo/foo": { project: "demo/foo" } } }, { env: process.env });
   try {
     const plugin = await OmpSpecKitSetup({ directory: this.emptyRoot, home: this.configuredHome });
     const parts = [];
