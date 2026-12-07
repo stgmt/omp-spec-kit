@@ -8,8 +8,8 @@ Status: **release build verified**. This is the new 4.x release; the previous 3.
 |---|---|
 | Package | `omp-spec-kit@4.0.1` |
 | Tarball | `release-candidate/omp-spec-kit-4.0.1.tgz` |
-| SHA-256 | `7a47364ee633b2ad410bc92ba1c99cdc032c461704dfb9bd4e52022cd6963a55` |
-| Size | 434,067 bytes |
+| SHA-256 | `68135221edc395f8a62a416a87f1385521086b40d7e1d0e99bb8550bf88af0e4` |
+| Size | 434,091 bytes |
 | Entries | 117 total; 46 under `dsh/` |
 
 ## What changed
