@@ -14,7 +14,7 @@ import {
 const repositoryRoot = process.cwd();
 const CONTRACT_FILE = path.join(repositoryRoot, "src", "kernel", "readiness.js");
 // Generated payloads and the fixture corpora are not sources of truth.
-const SKIP_DIRECTORIES = new Set(["node_modules", "dist", "fixtures", ".git", "archive", "docs"]);
+const SKIP_DIRECTORIES = new Set(["node_modules", "dist", "dsh", "fixtures", ".git", "archive", "docs"]);
 
 async function sourceFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
