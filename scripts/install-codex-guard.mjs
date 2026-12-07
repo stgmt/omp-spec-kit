@@ -84,6 +84,11 @@ writeFileSync(
   'export * from "../../enforcement/setup-warning.js";\n',
 );
 copyFileSync(path.join(repositoryRoot, "src", "enforcement", "project-binding.js"), path.join(installRoot, "enforcement", "project-binding.js"));
+mkdirSync(path.join(installRoot, "kernel"), { recursive: true });
+for (const name of ["repository-identity.js", "project-id.js"]) {
+  copyFileSync(path.join(repositoryRoot, "src", "kernel", name), path.join(installRoot, "kernel", name));
+}
+copyFileSync(path.join(repositoryRoot, "src", "enforcement", "user-config.js"), path.join(installRoot, "enforcement", "user-config.js"));
 writeFileSync(path.join(installRoot, "package.json"), JSON.stringify({ type: "module" }, null, 2) + "\n");
 const skills = installSkills({
   sourceRoot: path.join(repositoryRoot, "plugins", "omp-spec-kit", "skills"),

@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 // rejection test mutates one copied file and expects that verifier to fail with
 // its own message. Requires a built dist (npm run build).
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const COPIED = ["scripts/verify-package.mjs", "scripts/verify-marketplace.mjs", "src", "plugins/omp-spec-kit", ".claude-plugin", "package.json", "LICENSE"];
+const COPIED = ["scripts/verify-package.mjs", "scripts/verify-marketplace.mjs", "scripts/lib", "src", "plugins/omp-spec-kit", ".claude-plugin", "package.json", "LICENSE"];
 const copies = [];
 
 after(() => {

@@ -88,6 +88,11 @@ writeFileSync(
   'export * from "../../enforcement/setup-warning.js";\n',
 );
 copyFileSync(path.join(repositoryRoot, "src", "enforcement", "project-binding.js"), path.join(pluginRoot, "enforcement", "project-binding.js"));
+mkdirSync(path.join(pluginRoot, "kernel"), { recursive: true });
+for (const name of ["repository-identity.js", "project-id.js"]) {
+  copyFileSync(path.join(repositoryRoot, "src", "kernel", name), path.join(pluginRoot, "kernel", name));
+}
+copyFileSync(path.join(repositoryRoot, "src", "enforcement", "user-config.js"), path.join(pluginRoot, "enforcement", "user-config.js"));
 
 const loaderPath = path.join(pluginsDir, "omp-spec-kit-guard.js");
 // OpenCode 1.19.3 scans `.js` plugin files but ignores `.mjs` in the plugin
