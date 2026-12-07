@@ -483,6 +483,23 @@ test("archive refuses an incomplete global graph before deleting a canonical spe
   const result = await service.execute({ intent: "archiveSpec", spec: "archive-target", requestId: "archive-incomplete", reason: "archive", dryRun: false });
   assert.equal(result.error?.causeCode, "INCOMPLETE_SPEC_GRAPH", JSON.stringify(result));
   assert.equal(await readFile(path.join(target, "README.md"), "utf8"), "# Target\n\nStatus: DRAFT\n");
+
+  const forced = await service.execute({ intent: "archiveSpec", spec: "archive-target", requestId: "archive-forced", reason: "archive legacy", force: true, dryRun: true });
+  assert.equal(forced.data?.outcome, "PREVIEW", JSON.stringify(forced));
+  assert.equal(forced.data?.archive?.warning?.code, "INCOMPLETE_SPEC_GRAPH", JSON.stringify(forced));
+  assert.ok(forced.data?.archive?.warning?.specs?.length > 0, JSON.stringify(forced));
+  assert.equal(forced.data?.findings?.[0]?.severity, "warning", JSON.stringify(forced));
+});
+
+test("forced archive applies on a legacy specification and moves its documents", async (t) => {
+  const { root, service } = await workspace(t);
+  const result = await service.execute({
+    intent: "archiveSpec", spec, requestId: "archive-legacy-apply", reason: "archive legacy", force: true, dryRun: false,
+  });
+  assert.equal(result.data?.outcome, "APPLIED", JSON.stringify(result));
+  assert.equal(result.data?.receipt?.archive?.warning?.code, "INCOMPLETE_SPEC_GRAPH", JSON.stringify(result));
+  assert.match(await readFile(path.join(root, ".specs", "archive", spec, "USER_STORIES.md"), "utf8"), /# Stories/u);
+  await assert.rejects(readFile(path.join(root, ".specs", spec, "USER_STORIES.md"), "utf8"));
 });
 
 test("migration preview binds its hash to the trusted hosted branch and HEAD", async (t) => {
