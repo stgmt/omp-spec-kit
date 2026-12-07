@@ -25,6 +25,16 @@ import {
 
 export { ELICITATION_HINT, ELICITATION_REQUIRED, ELICITATION_SKILL_URI };
 
+// Hosted-only tools share their names with the host-side authority classifier.
+export const HOSTED_TOOL_NAMES = Object.freeze({
+  branch: "spec_branch",
+  claim: "spec_claim",
+  release: "spec_release",
+  registry: "spec_registry",
+  drift: "spec_drift",
+  repo: "spec_repo",
+});
+
 export function field(name, kind, values) {
   return values === undefined ? { name, kind } : { name, kind, values };
 }

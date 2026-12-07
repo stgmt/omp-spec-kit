@@ -188,6 +188,11 @@ describe("Codex spec guard", () => {
         path.join(repositoryRoot, "src", "enforcement", "project-binding.js"),
         path.join(installRoot, "enforcement", "project-binding.js"),
       );
+      mkdirSync(path.join(installRoot, "kernel"), { recursive: true });
+      for (const name of ["repository-identity.js", "project-id.js"]) {
+        copyFileSync(path.join(repositoryRoot, "src", "kernel", name), path.join(installRoot, "kernel", name));
+      }
+      copyFileSync(path.join(repositoryRoot, "src", "enforcement", "user-config.js"), path.join(installRoot, "enforcement", "user-config.js"));
       copyFileSync(path.join(repositoryRoot, "src", "enforcement", "setup-warning.js"), path.join(installRoot, "hosts", "codex", "setup-warning.js"));
       const runHook = (payloadValue, managedRoot = installRoot) => spawnSync(process.execPath, [path.join(installRoot, "hosts", "codex", "hook.mjs")], {
         input: JSON.stringify(payloadValue),

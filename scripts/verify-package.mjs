@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstat, readFile, readdir, readdir as readdirDir } from "node:fs/promises";
 import path from "node:path";
+import { importedSpecifiers } from "./lib/esm-specifiers.mjs";
 import {
   PLUGIN_VERSION,
   REPOSITORY_GIT_URL,
@@ -67,10 +68,10 @@ const allTreeDistDirectories = [
   ),
 ].sort();
 
-const expectedDirectories = Object.freeze([
+const baseExpectedDirectories = Object.freeze([
   ...new Set([".claude-plugin", "dist", "hooks", "skills", "skills/engineering-anti-bike", "skills/spec-elicitation", "skills/spec-inventory", ...allTreeDistDirectories]),
 ]);
-const expectedFiles = Object.freeze([
+const baseExpectedFiles = Object.freeze([
   ".claude-plugin/plugin.json",
   ".mcp.json",
   "LICENSE",
@@ -96,6 +97,7 @@ const packageFiles = Object.freeze([
   "dist/",
   "hooks/",
   "skills/",
+  "dsh/",
 ]);
 // Hosts substitute these placeholders: Claude Code natively, OMP for the
 // plugin root in mcpServers command/args/env. Exactly this launch shape is
@@ -147,15 +149,6 @@ function assertExactList(actual, expected, label) {
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
-}
-
-function importedSpecifiers(source) {
-  const specifiers = [];
-  const staticImport = /(?:^|[\n;])\s*(?:import|export)\s+(?:[^"'();]*?\s+from\s+)?["']([^"']+)["']/gu;
-  const dynamicImport = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/gu;
-  for (const match of source.matchAll(staticImport)) specifiers.push(match[1]);
-  for (const match of source.matchAll(dynamicImport)) specifiers.push(match[1]);
-  return specifiers;
 }
 
 // Flat extension sources are one directory deeper in src than in dist. Keep
@@ -289,7 +282,7 @@ async function verifyHooks() {
   const normalize = await readFile(path.join(pluginRoot, "hooks", "normalize.mjs"), "utf8");
   for (const [name, source, allowed] of [
     ["hooks/pretooluse.mjs", entry, new Set(["./normalize.mjs"])],
-    ["hooks/normalize.mjs", normalize, new Set()],
+    ["hooks/normalize.mjs", normalize, new Set(["../dsh/lib/normalize.js"])],
   ]) {
     if (/\brequire\s*\(/u.test(source)) fail(`${name} uses CommonJS require`);
     for (const specifier of importedSpecifiers(source)) {
@@ -306,8 +299,26 @@ async function verifyPackage() {
   if (rootStats.isSymbolicLink() || !rootStats.isDirectory()) fail("plugin payload root must be a real directory");
 
   const tree = await collectPayloadTree();
-  assertExactList(tree.directories, expectedDirectories, "payload directories");
-  assertExactList(tree.files, expectedFiles, "payload files");
+
+  const dshManifest = await readStrictJson(path.join(pluginRoot, "dsh", "manifest.json"), "dsh/manifest.json", fail);
+  assertExactKeys(dshManifest, ["schema", "source", "generatedBy", "files"], "dsh/manifest.json", fail);
+  if (dshManifest.schema !== "omp-spec-kit-dsh-bundle@1") fail("dsh/manifest.json schema mismatch");
+  if (dshManifest.source !== "hosts/dsh/omp-spec-kit-dsh") fail("dsh/manifest.json source mismatch");
+  if (dshManifest.generatedBy !== "scripts/build-dsh-bundle.mjs") fail("dsh/manifest.json generatedBy mismatch");
+  const dshEntries = Object.entries(dshManifest.files ?? {}).sort(([left], [right]) => (left < right ? -1 : 1));
+  const dshFiles = [...dshEntries.map(([relative]) => `dsh/${relative}`), "dsh/manifest.json"].sort();
+  const dshDirectories = [...new Set(dshFiles.flatMap((relative) => {
+    const parts = relative.split("/").slice(0, -1);
+    return parts.map((_, index) => parts.slice(0, index + 1).join("/"));
+  }))].sort();
+  assertExactList(tree.directories, [...baseExpectedDirectories, ...dshDirectories].sort(), "payload directories");
+  assertExactList(tree.files, [...baseExpectedFiles, ...dshFiles].sort(), "payload files");
+  for (const [relative, value] of dshEntries) {
+    const bytes = await readFile(path.join(pluginRoot, "dsh", ...relative.split("/")));
+    if (value?.sha256 !== sha256(bytes)) fail(`dsh file hash mismatch: ${relative}`);
+  }
+  const dshManifestText = await readFile(path.join(pluginRoot, "dsh", "manifest.json"), "utf8");
+  if (dshManifestText !== `${JSON.stringify(dshManifest, null, 2)}\n`) fail("dsh/manifest.json is not canonical JSON");
   if (tree.files.filter((file) => path.posix.basename(file) === "package.json").length !== 1) {
     fail("payload must contain exactly one package.json");
   }
@@ -321,7 +332,7 @@ async function verifyPackage() {
 
   assertExactKeys(
     manifest,
-    ["name", "version", "description", "homepage", "repository", "license", "type", "files", "engines", "omp"],
+    ["name", "version", "description", "homepage", "repository", "license", "type", "files", "engines", "omp", "exports", "dsh"],
     "plugin package.json",
     fail,
   );
@@ -338,8 +349,18 @@ async function verifyPackage() {
   }
   if (manifest.license !== "MIT" || manifest.type !== "module") fail("package license/type mismatch");
   if (!sameStrings(manifest.files, packageFiles)) fail(`package files must be exactly: ${packageFiles.join(", ")}`);
-  assertExactKeys(manifest.engines, ["omp"], "package engines", fail);
+  assertExactKeys(manifest.engines, ["omp", "dsh"], "package engines", fail);
   if (manifest.engines.omp !== "18.0.11") fail("package must pin OMP 18.0.11");
+  if (manifest.engines.dsh !== ">=0.2.2-rc.5") fail("package engines.dsh mismatch");
+  assertExactKeys(manifest.exports, ["./dsh/gate", "./dsh/session", "./dsh/skills", "./dsh/doctor", "./package.json"], "package exports", fail);
+  for (const key of ["./dsh/gate", "./dsh/session", "./dsh/skills", "./dsh/doctor"]) {
+    if (typeof manifest.exports[key] !== "string" || !manifest.exports[key].startsWith("./dsh/lib/")) {
+      fail(`package export ${key} must point into ./dsh/lib/`);
+    }
+  }
+  assertExactKeys(manifest.dsh, ["bundle"], "package dsh", fail);
+  assertExactKeys(manifest.dsh.bundle, ["patch"], "package dsh.bundle", fail);
+  if (manifest.dsh.bundle.patch !== "./dsh/cordis.patch.yml") fail("package dsh.bundle.patch mismatch");
   if (!sameStrings(manifest.omp.extensions, ["./dist/extension.js"])) fail("package must contain one extension entry");
 
   const distManifestPath = path.join(pluginRoot, "dist", "manifest.json");

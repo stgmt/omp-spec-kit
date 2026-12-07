@@ -1,5 +1,6 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
+
+import { globStart, globTargets, searchRoot } from "../dsh/lib/normalize.js";
 
 // Claude Code names this plugin's MCP tools mcp__plugin_<plugin>_<server>__<tool>.
 // The classifier derives the same tools as mcp__omp_spec_kit_<tool> (see
@@ -59,55 +60,6 @@ function optionalString(toolInput, key, toolName) {
   if (value === undefined) return undefined;
   if (typeof value !== "string") throw new TypeError(`${toolName} tool_input.${key} must be a string`);
   return value;
-}
-
-// True when child is parent or lies under it. A path that climbs out of parent
-// ("..", "../x") is not inside, while a directory named "..x" is.
-function isWithin(child, parent) {
-  const relative = path.relative(parent, child);
-  return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
-}
-
-// A recursive search rooted at .specs or at any ancestor of it returns .specs
-// content, so it is classified as a search of .specs itself. Nothing is hidden
-// when the project has no .specs directory.
-function searchRoot(searchDir, root) {
-  const specs = path.join(root, ".specs");
-  return isWithin(specs, searchDir) && existsSync(specs) ? specs : searchDir;
-}
-
-// A segment that expands to several names: a wildcard character, or an extglob
-// opener such as "@(" or "!(". A bare parenthesis is literal, so a directory
-// named "app (v2)" is not a glob.
-const GLOB_WILDCARD = /[*?[{]|[@!+]\(/u;
-
-// Resolves a glob pattern to the directory it starts from. Literal segments are
-// resolved one at a time from the search directory, so wildcard-looking names in
-// ancestor directories are never scanned. rest holds the segments from the first
-// wildcard on, or is undefined when the whole pattern is literal.
-function globStart(searchDir, pattern, platform) {
-  const normalized = fromMsysPath(pattern, platform);
-  const root = path.isAbsolute(normalized) ? path.parse(normalized).root : "";
-  const segments = normalized.slice(root.length).split(/[\\/]/u);
-  let directory = root === "" ? searchDir : root;
-  for (let index = 0; index < segments.length; index += 1) {
-    if (GLOB_WILDCARD.test(segments[index])) return { directory, rest: segments.slice(index) };
-    directory = path.resolve(directory, segments[index]);
-  }
-  return { directory, rest: undefined };
-}
-
-// Classifier fields for a glob. A start inside .specs is a direct read of .specs
-// (paths). A wildcard that can descend below an ancestor of .specs ("**" or a
-// wildcard directory segment) reaches .specs content, so the search is classified
-// as a search of .specs. A top-level wildcard such as "*.md" lists names in its
-// directory and is left alone.
-function globTargets({ directory, rest }, root) {
-  const specs = path.join(root, ".specs");
-  if (rest === undefined) return isWithin(directory, specs) ? { paths: [directory] } : {};
-  if (isWithin(directory, specs)) return { paths: [path.join(directory, ...rest)] };
-  const descends = rest.length > 1 || rest[0].includes("**");
-  return descends && isWithin(specs, directory) && existsSync(specs) ? { path: specs } : {};
 }
 
 /**

@@ -15,6 +15,7 @@ import {
 } from "./release-candidate-utils.mjs";
 
 const FORBIDDEN_PATH_SEGMENTS = new Set([".env", ".git", "node_modules", "tests", "docs", "src", ".specs"]);
+const DSH_CREDENTIAL_TEMPLATE = /\$\{credential:(?:OMP_SPEC_REGISTRY_URL|OMP_SPEC_REGISTRY_TOKEN)\}/gu;
 import { SECRET_PATTERNS } from "../src/authoring/secrets.js";
 
 export async function verifyPublicTree(candidatePath) {
@@ -29,7 +30,14 @@ export async function verifyPublicTree(candidatePath) {
     const segments = file.path.split("/");
     if (segments.some((segment) => FORBIDDEN_PATH_SEGMENTS.has(segment))) findings.push(`forbidden-path:${file.path}`);
     const text = (await readFile(file.absolute)).toString("utf8");
-    for (const [category, pattern] of SECRET_PATTERNS) if (pattern.test(text)) findings.push(`secret-like-content:${category}:${file.path}`);
+    // The DSH patch must name the two credential-store keys, not their values.
+    // Strip only those exact templates, then reject any other credential form.
+    let scanText = text;
+    if (file.path === "dsh/cordis.patch.yml") {
+      scanText = text.replace(DSH_CREDENTIAL_TEMPLATE, "");
+      if (scanText.includes("${credential:")) findings.push(`unapproved-credential-template:${file.path}`);
+    }
+    for (const [category, pattern] of SECRET_PATTERNS) if (pattern.test(scanText)) findings.push(`secret-like-content:${category}:${file.path}`);
   }
   const reportWithoutDigest = {
     schema: "omp-spec-kit-public-safety@1",

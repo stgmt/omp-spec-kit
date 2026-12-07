@@ -2,12 +2,18 @@
 // code, link reference definitions, pipe tables, and structured fields.
 // Operates on one normalized document text and reports exact positions.
 
+import MarkdownIt from "../vendor/markdown-it.js";
+import { classifyFieldLine } from "./attributes.js";
+import { REFERENCE_FIELD_EDGE_TYPES } from "../types.js";
+
 const ATX_RE = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/u;
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/u;
 // GLFM Setext underlines are one or more `=`/`-`; thematic breaks stay 3+.
 const SETEXT_RE = /^ {0,3}(={1,}|-{1,})[ \t]*$/u;
 const THEMATIC_BREAK_RE = /^ {0,3}((?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/u;
 const REF_DEF_RE = /^ {0,3}\[([^[\]]+)\]:[ \t]*(.*?)[ \t]*$/u;
+const HTML_START_RE = /^ {0,3}<(?:!--|[/!?A-Za-z])/u;
+const blockParser = new MarkdownIt({ html: true });
 
 function leadingIndent(lineText) {
   let count = 0;
@@ -40,16 +46,27 @@ export function scanBlocks(text) {
   const fieldLines = [];
   const scanSegments = [];
   const codeLineFlags = new Array(lines.length).fill(false);
+  let blockInfo;
+  const authoritativeBlocks = () => {
+    if (blockInfo) return blockInfo;
+    const tokens = [];
+    blockParser.block.parse(text, blockParser, {}, tokens);
+    const setext = new Map(), html = new Map();
+    for (const token of tokens) {
+      if (token.type === "heading_open" && token.level === 0 && token.map &&
+          (token.markup === "-" || token.markup === "=")) setext.set(token.map[1] - 1, token.map[0]);
+      if (token.type === "html_block" && token.map) html.set(token.map[0], token.map[1]);
+    }
+    blockInfo = { setext, html };
+    return blockInfo;
+  };
 
   let fenceMarker = null;
   let fenceCloseMin = 0;
   let previousLineWasFenceClose = false;
   let inIndentedCode = false;
   let previousBlank = true;
-  let lastParagraphIndex = -1;
-
-  const FIELD_RE =
-    /^ {0,3}(?:[-*][ \t]+)?(?:\*\*)?\s*(Refs|Related|Covers|Implements|Depends On|Requirements)\s*(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*?)[ \t]*$/u;
+  let currentField = null;
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
@@ -58,6 +75,7 @@ export function scanBlocks(text) {
 
     // Fenced code blocks.
     if (fenceMarker !== null) {
+      currentField = null;
       codeLineFlags[i] = true;
       const close = FENCE_RE.exec(lineText);
       if (close && close[1][0] === fenceMarker && close[1].length >= fenceCloseMin && close[2].trim() === "") {
@@ -71,11 +89,11 @@ export function scanBlocks(text) {
     if (!inIndentedCode && indent < 4) {
       const open = FENCE_RE.exec(lineText);
       if (open) {
+        currentField = null;
         fenceMarker = open[1][0];
         fenceCloseMin = open[1].length;
         codeLineFlags[i] = true;
         previousBlank = false;
-        lastParagraphIndex = -1;
         continue;
       }
     }
@@ -83,6 +101,7 @@ export function scanBlocks(text) {
     // Indented code blocks (begin after blank/start, end at deindent).
     if (inIndentedCode) {
       if (lineText.trim() === "" || indent >= 4) {
+        currentField = null;
         codeLineFlags[i] = true;
         previousBlank = false;
         continue;
@@ -94,23 +113,39 @@ export function scanBlocks(text) {
       lineText.trim() !== ""
     ) {
       // P3: an indented line directly after a closing fence opens indented code.
+      currentField = null;
       codeLineFlags[i] = true;
       inIndentedCode = true;
-      lastParagraphIndex = -1;
       previousLineWasFenceClose = false;
       continue;
     }
 
     previousLineWasFenceClose = false;
 
+    // Raw HTML is a block, not Markdown prose. Resolve it with the same
+    // bundled block parser used for ambiguous Setext candidates, lazily.
+    if (HTML_START_RE.test(lineText)) {
+      const htmlEnd = authoritativeBlocks().html.get(i);
+      if (htmlEnd !== undefined) {
+        currentField = null;
+        for (let at = i; at < htmlEnd; at += 1) codeLineFlags[at] = true;
+        i = htmlEnd - 1;
+        previousBlank = false;
+        continue;
+      }
+    }
+
     // Setext underline converts the preceding paragraph line into a heading.
     const setext = SETEXT_RE.exec(lineText);
-    if (setext && !previousBlank && lastParagraphIndex === i - 1 && !THEMATIC_BREAK_RE.test(lineText)) {
-      const para = lines[lastParagraphIndex];
+    const paraStart = setext && !previousBlank ? authoritativeBlocks().setext.get(i) : undefined;
+    if (paraStart !== undefined) {
+      currentField = null;
+      const para = lines[paraStart];
       const level = setext[1][0] === "=" ? 1 : 2;
-      headings.push(makeHeading(text, para.text.trim(), level, "SETEXT", para));
-      scanSegments.pop();
-      lastParagraphIndex = -1;
+      const rawText = text.slice(para.start, lines[i - 1].endExcludingNewline).trim();
+      headings.push(makeHeading(text, rawText, level, "SETEXT", para));
+      while (scanSegments.length && scanSegments.at(-1).base >= para.start) scanSegments.pop();
+      while (fieldLines.length && fieldLines.at(-1).valueStart >= para.start) fieldLines.pop();
       previousBlank = false;
       continue;
     }
@@ -119,12 +154,12 @@ export function scanBlocks(text) {
     if (indent < 4) {
       const atx = ATX_RE.exec(lineText);
       if (atx) {
+        currentField = null;
         let rawText = atx[2] ?? "";
         // Optional closing sequence of same-character hashes preceded by space.
         const closing = /[ \t]+#+[ \t]*$/u.exec(rawText);
         if (closing) rawText = rawText.slice(0, closing.index);
         headings.push(makeHeading(text, rawText, atx[1].length, "ATX", line));
-        lastParagraphIndex = -1;
         previousBlank = false;
         continue;
       }
@@ -132,7 +167,7 @@ export function scanBlocks(text) {
 
     // Thematic breaks are ordinary block content, never paragraph material.
     if (indent < 4 && THEMATIC_BREAK_RE.test(lineText)) {
-      lastParagraphIndex = -1;
+      currentField = null;
       previousBlank = false;
       continue;
     }
@@ -141,37 +176,42 @@ export function scanBlocks(text) {
     if (previousBlank && indent < 4) {
       const refDef = REF_DEF_RE.exec(lineText);
       if (refDef && refDef[2].trim() !== "") {
+        currentField = null;
         recordReferenceDefinition(text, line, refDef, referenceDefinitions);
-        lastParagraphIndex = -1;
         previousBlank = false;
         continue;
       }
     }
 
-    // Structured reference fields.
-    const field = FIELD_RE.exec(lineText);
-    if (field && indent < 4) {
-      const valueStart = line.start + field.index + field[0].length - field[2].length;
-      fieldLines.push({
-        name: field[1],
-        valueText: field[2],
-        valueStart,
-        line: i + 1,
-      });
-      scanSegments.push({ text: field[2], base: valueStart, line: i + 1 });
-      lastParagraphIndex = -1;
+    // The same grammar feeds attributes and reference edges. Continuation
+    // bullets retain their own original line offsets for precise links.
+    const parsedField = classifyFieldLine(lineText);
+    if (parsedField.kind === "field") {
+      currentField = null;
+      if (Object.hasOwn(REFERENCE_FIELD_EDGE_TYPES, parsedField.name)) {
+        const valueText = parsedField.value.trimEnd();
+        const valueStart = line.start + parsedField.valueStart;
+        currentField = { name: parsedField.name, valueText, valueStart, line: i + 1,
+          valueSegments: [{ text: valueText, base: valueStart, line: i + 1 }] };
+        fieldLines.push(currentField);
+        scanSegments.push({ text: valueText, base: valueStart, line: i + 1 });
+        previousBlank = false;
+        continue;
+      }
+    } else if (parsedField.kind === "bullet" && currentField) {
+      const valueText = parsedField.value.trimEnd(), valueStart = line.start + parsedField.valueStart;
+      currentField.valueSegments.push({ text: valueText, base: valueStart, line: i + 1 });
+      scanSegments.push({ text: valueText, base: valueStart, line: i + 1 });
       previousBlank = false;
       continue;
-    }
+    } else if (parsedField.kind !== "blank") currentField = null;
 
     if (lineText.trim() === "") {
       previousBlank = true;
-      lastParagraphIndex = -1;
       continue;
     }
 
     scanSegments.push({ text: lineText, base: line.start, line: i + 1 });
-    lastParagraphIndex = i;
     previousBlank = false;
   }
 

@@ -456,6 +456,46 @@ export function buildKernelGraph({ files, limits: limitsOverride, cancel } = {})
     generatedRoadmapNodes += 1;
   }
 
+  // ---- Phase 4b: retired identifiers in structured reference fields ----
+  // A retired identifier cannot form a reference edge, so a field such as
+  // `Requirements: NFR-5` would otherwise disappear as prose. Surface it with
+  // the canonical ids that may have replaced it.
+  for (const entry of usableEntries) {
+    const holder = parsedByPath.get(entry.row.path);
+    if (holder.kind !== "MARKDOWN") continue;
+    const stale = holder.parsed.staleReferences ?? [];
+    if (stale.length === 0) continue;
+    const docPath = entry.row.path;
+    const documentCanonicalId = makeCanonicalId(entry.specSlug, documentLocalId(entry.filename));
+    for (const item of stale) {
+      const sourceCanonicalId = sourceForOffset(holder, definitionOccurrences, nodeById, docPath, documentCanonicalId, item.span.startOffset);
+      const source = nodeById.get(sourceCanonicalId) ?? null;
+      const owner = source?.localId ?? entry.filename;
+      const criterion = /^AC-([1-9][0-9]*)$/u.exec(item.token);
+      const kind = item.token.startsWith("NFR-")
+        ? "NON_FUNCTIONAL_REQUIREMENT"
+        : criterion ? "ACCEPTANCE_CRITERION" : null;
+      const candidates = kind === null ? [] : nodes
+        .filter((node) => node.specSlug === entry.specSlug && node.kind === kind &&
+          (criterion === null || node.localId.startsWith(`AC-${criterion[1]}.`)))
+        .map((node) => node.localId)
+        .sort((left, right) => left.localeCompare(right))
+        .slice(0, 6);
+      const grammar = item.token.startsWith("NFR-")
+        ? "NFR ids carry a category (NFR-<CATEGORY>-<N>)"
+        : "acceptance criteria are AC-<FR>.<index>";
+      const hint = candidates.length > 0 ? `; existing ids: ${candidates.join(", ")}` : "";
+      diagnostics.push(makeDiagnostic({
+        code: "STALE_LOCAL_ID",
+        message: `${owner} field "${item.field}" names retired identifier "${item.token}"; ${grammar}${hint}`,
+        span: { ...item.span, path: docPath },
+        specSlug: entry.specSlug,
+        localId: source?.localId ?? null,
+        canonicalId: source?.canonicalId ?? null,
+      }));
+    }
+  }
+
   // ---- Phase 5: reference collection ----
   const references = [];
   collectReferences(parsedByPath, usableEntries, definitionOccurrences, nodeById, references, hashIdentity);

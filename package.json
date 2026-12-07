@@ -1,18 +1,18 @@
 {
   "name": "omp-spec-kit-repository",
-  "version": "3.8.3",
+  "version": "4.0.1",
   "private": true,
   "type": "module",
   "engines": {
     "node": "22"
   },
   "scripts": {
-    "build": "node scripts/build-gherkin.mjs --check && node scripts/build-markdown-it.mjs --check && node scripts/build-plugin.mjs && npm run build:youtrack-app",
+    "build": "node scripts/build-gherkin.mjs --check && node scripts/build-markdown-it.mjs --check && node scripts/build-plugin.mjs && npm run build:youtrack-app && npm run build:dsh",
     "build:gherkin": "node scripts/build-gherkin.mjs",
     "build:markdown-it": "node scripts/build-markdown-it.mjs",
     "check:markdown-it": "node scripts/build-markdown-it.mjs --check",
     "build:youtrack-app": "node scripts/build-youtrack-app.mjs",
-    "verify": "node scripts/build-markdown-it.mjs --check && npm run check:no-root-specs && npm run version:check && node scripts/verify-marketplace.mjs && node scripts/verify-package.mjs && npm run check:spec-port && npm run check:youtrack-app && npm run check:app-placement && npm run check:blast && npm run check:mutations",
+    "verify": "node scripts/build-markdown-it.mjs --check && npm run check:no-root-specs && npm run version:check && node scripts/verify-marketplace.mjs && node scripts/verify-package.mjs && npm run check:spec-port && npm run check:youtrack-app && npm run check:app-placement && npm run check:blast && npm run check:mutations && npm run check:dsh",
     "check:youtrack-app": "youtrack-app app validate --directory tools/spec-graph-app",
     "check:app-placement": "node scripts/check-app-placement.mjs",
     "check:no-root-specs": "node scripts/check-no-root-specs.mjs",
@@ -25,7 +25,7 @@
     "dogfood:mcp:candidate": "node scripts/dogfood-mcp.mjs",
     "test:bdd": "bash scripts/docker-bdd.sh",
     "test:bdd:omp-discovery": "bash scripts/docker-bdd.sh --tags '@id:SCEN-mri-active-project-manager-receipt'",
-    "test": "npm run build && npm run verify && npm run dogfood:mcp:candidate && npm run test:safe-authoring && npm run test:staged && npm run test:unit && npm run test:service && npm run test:bdd",
+    "test": "npm run build && npm run verify && npm run dogfood:mcp:candidate && npm run test:safe-authoring && npm run test:staged && npm run test:unit && npm run test:service && npm run test:bdd && npm run test:dsh",
     "test:safe-authoring": "npx cucumber-js tests/features/safe-authoring.feature --import tests/step-definitions/safe-authoring.steps.mjs --tags @safe-authoring --format progress --force-exit",
     "test:tool-e2e": "npx cucumber-js tests/features/staged-mcp.feature --import tests/step-definitions/staged-mcp.steps.mjs --tags @tool-e2e --format progress --force-exit",
     "test:staged": "npx cucumber-js tests/features/staged-mcp.feature --import tests/step-definitions/staged-mcp.steps.mjs --format progress --force-exit",
@@ -47,7 +47,10 @@
     "version:set": "node scripts/version.mjs set",
     "version:check": "node scripts/version.mjs",
     "hosts:audit": "node scripts/host-delivery.mjs",
-    "hosts:sync": "node scripts/host-delivery.mjs --fix"
+    "hosts:sync": "node scripts/host-delivery.mjs --fix",
+    "build:dsh": "node scripts/build-dsh-bundle.mjs",
+    "check:dsh": "node scripts/verify-dsh-bundle.mjs",
+    "test:dsh": "node --test \"tests/dsh/*.test.mjs\""
   },
   "devDependencies": {
     "@cucumber/cucumber": "13.2.1",

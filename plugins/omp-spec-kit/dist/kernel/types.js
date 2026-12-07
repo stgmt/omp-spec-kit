@@ -74,7 +74,7 @@ export const ENTITY_TYPE_DESCRIPTORS = Object.freeze([
   Object.freeze({
     kind: "ROADMAP",
     label: "Roadmap",
-    description: "Higher-level implementation plan describing waterfall phases of one or more feature specifications.",
+    description: "Higher-level plan describing phases, outcomes and dependencies across one or more specifications.",
   }),
   Object.freeze({
     kind: "USER_STORY",
@@ -394,6 +394,7 @@ export const DIAGNOSTIC_CODES = Object.freeze([
   "DUPLICATE_SCENARIO_ID_TAG",
   "MALFORMED_HEADING",
   "INVALID_LOCAL_ID",
+  "STALE_LOCAL_ID",
   "ID_NOT_ALLOWED_IN_DOCUMENT",
   "DUPLICATE_DEFINITION",
   "MALFORMED_REFERENCE",
@@ -430,6 +431,7 @@ export const DIAGNOSTIC_DEFAULT_SEVERITY = Object.freeze({
   DUPLICATE_SCENARIO_ID_TAG: "ERROR",
   MALFORMED_HEADING: "WARNING",
   INVALID_LOCAL_ID: "WARNING",
+  STALE_LOCAL_ID: "WARNING",
   ID_NOT_ALLOWED_IN_DOCUMENT: "WARNING",
   DUPLICATE_DEFINITION: "WARNING",
   MALFORMED_REFERENCE: "WARNING",
@@ -464,6 +466,7 @@ export const REMEDIATIONS = Object.freeze({
   DUPLICATE_SCENARIO_ID_TAG: "keep-one-id-tag",
   MALFORMED_HEADING: "use-canonical-heading-production",
   INVALID_LOCAL_ID: "use-valid-local-id",
+  STALE_LOCAL_ID: "update-retired-identifier",
   ID_NOT_ALLOWED_IN_DOCUMENT: "move-definition-to-owning-document",
   DUPLICATE_DEFINITION: "remove-duplicate-definition",
   MALFORMED_REFERENCE: "use-valid-target-syntax",

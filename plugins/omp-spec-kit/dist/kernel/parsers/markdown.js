@@ -426,6 +426,7 @@ export function parseMarkdownDocument({ path, documentKind, text }) {
   // ---- Table-column reference projections and FILE_CHANGE paths ----
   const tableReferences = [];
   const tablePaths = [];
+  const staleReferences = [];
   for (const table of extractPipeTables(text)) {
     table.header.forEach((headerCell, columnIndex) => {
       const headerText = headerCell.text.trim();
@@ -443,6 +444,18 @@ export function parseMarkdownDocument({ path, documentKind, text }) {
           }
         } else {
           for (const token of tokenizeTargets(cellText)) {
+            const retired = retiredLocalId(token.text);
+            if (retired !== null) {
+              staleReferences.push({
+                field: headerText,
+                token: retired.token,
+                span: positions.spanBetween(
+                  cell.charStart + token.start + retired.index,
+                  cell.charStart + token.start + retired.index + retired.token.length,
+                ),
+              });
+              continue;
+            }
             const target = referenceTargetFromToken(token.text);
             if (target === null) continue;
             tableReferences.push({
@@ -512,20 +525,37 @@ export function parseMarkdownDocument({ path, documentKind, text }) {
   for (const field of blocks.fieldLines) {
     const edgeType = REFERENCE_FIELD_EDGE_TYPES[field.name];
     if (!edgeType) continue;
-    // P2d: token indexes are value-relative; rebase onto the line via the
-    // absolute value start recorded by the block scanner.
-    const base = field.valueStart;
-    for (const token of tokenizeTargets(field.valueText)) {
-      const target = referenceTargetFromToken(token.text);
-      if (target === null) continue;
-      fieldReferences.push({
-        edgeType,
-        rawTarget: target.target,
-        span: positions.spanBetween(
-          base + token.start + target.index,
-          base + token.start + target.index + target.target.length,
-        ),
-      });
+    // Inline and continuation bullet tokens retain their own absolute
+    // offsets; every indexed reference points to the authored value bytes.
+    for (const segment of field.valueSegments ?? [{ text: field.valueText, base: field.valueStart }]) {
+      for (const token of tokenizeTargets(segment.text)) {
+        // Check the authored token before extracting: the generic extractor
+        // sees "FR-5" inside "NFR-5" and would turn a retired id into a
+        // reference to a different requirement. Decorated tokens and
+        // qualified targets are matched by boundary.
+        const retired = retiredLocalId(token.text);
+        if (retired !== null) {
+          staleReferences.push({
+            field: field.name,
+            token: retired.token,
+            span: positions.spanBetween(
+              segment.base + token.start + retired.index,
+              segment.base + token.start + retired.index + retired.token.length,
+            ),
+          });
+          continue;
+        }
+        const target = referenceTargetFromToken(token.text);
+        if (target === null) continue;
+        fieldReferences.push({
+          edgeType,
+          rawTarget: target.target,
+          span: positions.spanBetween(
+            segment.base + token.start + target.index,
+            segment.base + token.start + target.index + target.target.length,
+          ),
+        });
+      }
     }
   }
 
@@ -536,6 +566,7 @@ export function parseMarkdownDocument({ path, documentKind, text }) {
     definitions,
     rejectedDefinitions,
     fieldReferences,
+    staleReferences,
     tableReferences,
     tablePaths,
     diagnostics,
@@ -782,4 +813,16 @@ function splitPipeCells(lineText, lineOffset) {
 function referenceTargetFromToken(text) {
   if (/^none$/iu.test(text)) return null;
   return extractReferenceTarget(text);
+}
+
+// Shapes accepted by older corpora but not by the current local-ID grammar.
+// A structured reference field must surface them instead of dropping them.
+// The boundary match also works inside decorated tokens (backticks,
+// parentheses) and never matches canonical ids such as NFR-SECURITY-1 or
+// AC-1.1.
+const RETIRED_LOCAL_ID = /(?:^|[^A-Za-z0-9-])(NFR-[1-9][0-9]*|AC-[1-9][0-9]*)(?![A-Za-z0-9-]|\.[0-9])/u;
+function retiredLocalId(text) {
+  const match = RETIRED_LOCAL_ID.exec(text);
+  if (match === null) return null;
+  return { token: match[1], index: match.index + match[0].length - match[1].length };
 }

@@ -66,7 +66,8 @@ export const READINESS_RULE_TEXT = [
   "Specification chain: ROADMAP -> USER_STORIES/USE_CASES/RESEARCH -> REQUIREMENTS -> FR -> NFR -> ACCEPTANCE_CRITERIA -> DESIGN -> TASKS.",
   "TASKS are the last entity in the chain; FR is refused while REQUIREMENTS.md is still the scaffold.",
   "Readiness ladder: L0 scaffold, L1 requirements, L2 criteria and design, L3 assembled documents (requirements index, NFR, schema, cross-spec link).",
-  "A task is created only on a specification that reached L3 and names at least one requirement from the same specification.",
+  "L0-L3 measure structure only; they do not establish that a reviewer accepted the meaning or quality of any entity.",
+  "A task is created only on a specification that reached L3 and names at least one resolved local or fully qualified external requirement; each dependency needs current owner-approved BDD coverage and semantic review.",
   "Write User Stories and Use Cases in the two canonical Gherkin files. Each use case Rule declares its story. Draft scenarios need Given/When/Then. @featureN and @AC-N.M trace locally; use @ref:<spec-slug>:<FR-N|NFR-CATEGORY-N|AC-N.M> for another specification. @spec-ready requires FR/AC trace and owner-approved coverage.",
   "Creating or changing the requirements or coverageScope of a task requires current owner-approved BDD examples. Raw insertion of a task heading in TASKS.md is refused.",
   "The preview and the write report the same blockers and the same fix calls.",
@@ -303,7 +304,8 @@ export function taskAdmissionFixSteps(spec, readiness) {
     const sha = readiness.documents?.[operation.document];
     if (typeof sha !== "string") return [];
     const { requestId: unused, ...rest } = step.arguments;
-    const args = { ...rest, dryRun: true, operations: [{ ...operation, expectedSha: sha }] };
+    const args = { ...rest, reason: `Draft template requiring domain review: ${rest.reason}`,
+      dryRun: true, operations: [{ ...operation, expectedSha: sha }] };
     return [{ ...step, arguments: { requestId: fixRequestId(args), ...args } }];
   });
 }
