@@ -112,7 +112,7 @@ describe("Codex spec guard", () => {
       const refused = guard().decide(unbound("mcp__spec_registry__spec_catalog", { view: "inventory" }));
       assert.equal(refused.block, true);
       assert.match(refused.reason, /^PROJECT_REQUIRED: /u);
-      assert.match(refused.reason, /spec_repo \{"action":"bind"/u);
+      assert.match(refused.reason, /spec_repo \{"action":"bindings"\}/u);
       assert.equal(guard().decide(unbound("Bash", { command: "node --version" })).block, false);
     } finally {
       rmSync(bare, { recursive: true, force: true });

@@ -1,17 +1,17 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "6d5db24b87653fcea59b0ec6e3351c010bf617fe67e0fbfa7691e07b4ad87580",
+  "aggregateSha256": "be75e607c74f3f3c2c56eb0188d021c4144b7df5afab221b27740db6d8dac79c",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
       "bytes": 733,
-      "sha256": "6cab9f8b6d40913e373bd24191c35a2a311a10efde690985ef75ffe750c868e0"
+      "sha256": "433462902e323fb196b939e997652865814f58aa4312185021263c63319e78c8"
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 91745,
-      "sha256": "ac9bd278897871981aae026fa9889490dfd846dbb7cf6f41b3f00ba3376cbc7e"
+      "bytes": 92343,
+      "sha256": "453db1d3005873d851f441acb065514896e8807e45972b6815bf928c3226d549"
     },
     {
       "path": "LICENSE",
@@ -56,12 +56,12 @@
     {
       "path": "package.json",
       "bytes": 8208,
-      "sha256": "715397e5de5e5bbc425eb9e836518fb9eeddf43c877cd740d34f36e4b68acd43"
+      "sha256": "1abcbe9f80b066cfd87c149d6b0d21f3fbd3ed3cb77d53c293610d39245e911c"
     },
     {
       "path": "plugins/omp-spec-kit/.claude-plugin/plugin.json",
       "bytes": 402,
-      "sha256": "72db1cab598b9eb713da3f9a055390824625aa0c693e1082727bfddf4cad69f5"
+      "sha256": "7bd429c4cf11da42fa00206b6af019092ae4a1dea3582d194cde11e516600917"
     },
     {
       "path": "plugins/omp-spec-kit/.mcp.json",
@@ -101,7 +101,7 @@
     {
       "path": "plugins/omp-spec-kit/package.json",
       "bytes": 647,
-      "sha256": "6693681f918648fce7c7400d81be7bac29192b166557eb7757ad7281a57edf7b"
+      "sha256": "ad834df24ba43630bf2886badb9305d4abd9122caa7576918b6080b2d75cb8d2"
     },
     {
       "path": "plugins/omp-spec-kit/skills/engineering-anti-bike/SKILL.md",
@@ -521,7 +521,7 @@
     {
       "path": "src/adapters/plugin-version.js",
       "bytes": 112,
-      "sha256": "06d8d81ae887f442746e1c14051097b38c9897f912a49cfad8253407b334a3a1"
+      "sha256": "0eff311c3f54fa8027bc1e9cf26b3dea7ac2648052608f88b2e61f6f073c41de"
     },
     {
       "path": "src/adapters/query-service.js",
@@ -615,8 +615,8 @@
     },
     {
       "path": "src/enforcement/project-binding.js",
-      "bytes": 3248,
-      "sha256": "ff74c36467ab8f28cacc16c802044da5b90ee8c5f89de54f6358935fd67a3530"
+      "bytes": 6267,
+      "sha256": "3a53cf35d637b562b877defff2a6a260c3a999576b358284ea63e36f87db8b7f"
     },
     {
       "path": "src/enforcement/resolve-targets.js",
@@ -625,8 +625,8 @@
     },
     {
       "path": "src/enforcement/setup-warning.js",
-      "bytes": 4976,
-      "sha256": "fd9156ef9ed8289f680f933ceaf5435b68ded956445ec24183416c3116cc4c49"
+      "bytes": 4611,
+      "sha256": "068c5a93267d8f64c79e70600f2c5729fe271d2f9a96889b706b74f078af9dcd"
     },
     {
       "path": "src/gate/automatic-adapter.js",
@@ -1026,7 +1026,7 @@
     {
       "path": "src/v0.1/extension.js",
       "bytes": 1133,
-      "sha256": "ba086f0593f38042fd3bc98675689f8595ec4e1392b6a329f096af14907f1b0b"
+      "sha256": "41b30c43f7694f57408c03dff9e7e9f87fa5c2571fc6bf019bc8e464e50daa62"
     },
     {
       "path": "tests/.rev-tmp/board.mjs",
@@ -1110,8 +1110,8 @@
     },
     {
       "path": "tests/claude/hook.test.mjs",
-      "bytes": 27687,
-      "sha256": "6b164a1eb3db4e7c11090146c9da280c065806189cfac259bd5d68f71572988e"
+      "bytes": 27693,
+      "sha256": "61f56d37273013147b2c25663d62988897ee73cf4e1f3d2312098378d2c4efa6"
     },
     {
       "path": "tests/claude/mcp-launch.test.mjs",
@@ -1140,8 +1140,8 @@
     },
     {
       "path": "tests/codex/hook.test.mjs",
-      "bytes": 12106,
-      "sha256": "ffe4415a9ab97e88da619ccbe4a896c7e9631c4b185b5d43f1558f07f1d2938a"
+      "bytes": 12112,
+      "sha256": "bd6f80d0daad80131a352aeced1e02c7ca0a45f5e93c70325363dbbcf9d16d65"
     },
     {
       "path": "tests/corpus-storage-rule.test.mjs",
@@ -2075,8 +2075,8 @@
     },
     {
       "path": "tests/hosts/omp-project-injection.test.mjs",
-      "bytes": 7157,
-      "sha256": "bd572b39bcc442c0cd296755c65431d8cfb5e0a72460814a9ed15e8efa5d13d3"
+      "bytes": 7163,
+      "sha256": "52ab37117f1edee853d61f77772c07f1dbf58759dc66cf08bb3a1267b254c845"
     },
     {
       "path": "tests/hosts/skills.test.mjs",
@@ -2510,8 +2510,8 @@
     },
     {
       "path": "tests/unit/service/setup-warning.test.mjs",
-      "bytes": 6064,
-      "sha256": "1c2477df795976b2f1a9cbc61d157ed1e991b6d916c8e8cf68dc287d4c9aae59"
+      "bytes": 10251,
+      "sha256": "b6f760c8dda82b4f71ca7b695ab03a859991ccb136b68e455b3b3fd119a31981"
     },
     {
       "path": "tests/unit/service/spec-app-dashboard.test.mjs",

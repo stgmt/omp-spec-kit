@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
+import { deriveProjectFromGitRemote, projectIdentityFromRemote, projectRequiredMessage } from "../../../src/enforcement/project-binding.js";
 import { registerSetupWarning, setupWarning } from "../../../src/enforcement/setup-warning.js";
 
 const tempDirs = [];
@@ -40,7 +42,7 @@ describe("setup warning", () => {
     });
     assert.match(warning, /SPEC_SETUP_REQUIRED/u);
     assert.match(warning, /no project selection record/u);
-    assert.match(warning, /spec_repo \{"action":"bind"/u);
+    assert.ok(warning.includes('spec_repo {"action":"bindings"}'));
   });
 
   it("warns when only the .mcp.json entry exists and no project record does", () => {
@@ -149,5 +151,83 @@ describe("setup warning", () => {
     const pi = { on: (name, handler) => handlers.set(name, handler) };
     registerSetupWarning(pi, { root: tempDir("spec-setup-omp2-"), env: {}, configured: false });
     assert.doesNotThrow(() => handlers.get("session_start")());
+  });
+});
+
+function gitRepo(prefix) {
+  const root = tempDir(prefix);
+  execFileSync("git", ["-C", root, "init", "-q"], { stdio: "ignore" });
+  return root;
+}
+
+describe("binding record advice", () => {
+  it("names the identity implied by the origin remote instead of prescribing a bind call", () => {
+    const root = gitRepo("spec-setup-remote-");
+    execFileSync("git", ["-C", root, "remote", "add", "origin", "https://github.com/stgmt/tokenplan.git"], { stdio: "ignore" });
+    const warning = setupWarning({
+      root,
+      env: { OMP_SPEC_REGISTRY_URL: "http://127.0.0.1:8650/mcp", OMP_SPEC_REGISTRY_TOKEN: "t" },
+    });
+    assert.match(warning, /"project":"stgmt\/tokenplan"/u);
+    assert.match(warning, /already listed as active/u);
+    assert.match(warning, /spec_repo \{"action":"bindings"\}/u);
+  });
+
+  it("keeps the tokenless first step when no remote can be read", () => {
+    const warning = setupWarning({ root: tempDir("spec-setup-noremote-"), env: {}, configured: true });
+    assert.match(warning, /Check spec_repo \{"action":"bindings"\} first/u);
+    assert.match(warning, /bind with a fine-grained PAT only when the project is absent/u);
+  });
+
+  it("parses https, ssh and scp-style remotes", () => {
+    assert.equal(projectIdentityFromRemote("https://github.com/stgmt/tokenplan.git"), "stgmt/tokenplan");
+    assert.equal(projectIdentityFromRemote("https://github.com/stgmt/tokenplan"), "stgmt/tokenplan");
+    assert.equal(projectIdentityFromRemote("git@github.com:stgmt/tokenplan.git"), "stgmt/tokenplan");
+    assert.equal(projectIdentityFromRemote("ssh://git@github.com/stgmt/tokenplan"), "stgmt/tokenplan");
+    assert.equal(projectIdentityFromRemote("C:\\repos\\tokenplan"), null);
+    assert.equal(projectIdentityFromRemote("https://github.com/onlyowner"), null);
+    assert.equal(projectIdentityFromRemote(""), null);
+  });
+
+  it("returns null for scheme-shaped remotes the URL parser rejects", () => {
+    assert.equal(projectIdentityFromRemote("http://"), null);
+    assert.equal(projectIdentityFromRemote("https://"), null);
+  });
+
+  it("refuses local and mirror schemes that name no registry project", () => {
+    assert.equal(projectIdentityFromRemote("file:///srv/git/tokenplan.git"), null);
+    assert.equal(projectIdentityFromRemote("file:///E:/repos/team/tokenplan.git"), null);
+    assert.equal(projectIdentityFromRemote("git://github.com/stgmt/tokenplan.git"), null);
+    assert.equal(projectIdentityFromRemote("http://github.com/stgmt/tokenplan.git"), null);
+  });
+
+  it("skips git entirely for an empty workspace root", () => {
+    assert.equal(deriveProjectFromGitRemote(""), null);
+    assert.equal(deriveProjectFromGitRemote(undefined), null);
+  });
+
+  it("omits the record advice when the record exists but the endpoint does not", () => {
+    const root = tempDir("spec-setup-record-only-");
+    writeRecord(root);
+    const warning = setupWarning({ root, env: {}, configured: false });
+    assert.match(warning, /not configured for this host/u);
+    assert.ok(!warning.includes('spec_repo {"action":"bindings"}'), "no record advice for a bound workspace");
+  });
+
+  it("keeps the refusal intact when the origin remote is unparsable", () => {
+    const root = gitRepo("spec-setup-badremote-");
+    execFileSync("git", ["-C", root, "remote", "add", "origin", "http://"], { stdio: "ignore" });
+    const message = projectRequiredMessage(root);
+    assert.match(message, /^PROJECT_REQUIRED: /u);
+    assert.match(message, /owner\/project/u);
+  });
+
+  it("carries the same tokenless first step into the PROJECT_REQUIRED refusal", () => {
+    const root = gitRepo("spec-setup-refusal-");
+    execFileSync("git", ["-C", root, "remote", "add", "origin", "git@github.com:stgmt/tokenplan.git"], { stdio: "ignore" });
+    const message = projectRequiredMessage(root);
+    assert.match(message, /^PROJECT_REQUIRED: /u);
+    assert.match(message, /"project":"stgmt\/tokenplan"/u);
+    assert.match(message, /no token or bind call is needed/u);
   });
 });

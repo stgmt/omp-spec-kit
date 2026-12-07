@@ -10,6 +10,10 @@ All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 ### Added
 - **DeepSeek Harness support ships inside `omp-spec-kit`.** The main package carries a generated `dsh/` layer and declares `dsh.bundle.patch` with `engines.dsh`, so installing or updating `omp-spec-kit` as a DSH profile bundle delivers the nine MCP tools, the `.specs` gate, project binding, runtime skills, and `/spec-kit-doctor`. Runtime skills are registered in each agent scope, so user-level copies do not shadow them. The `omp-spec-kit-dsh` package remains a deprecated compatibility wrapper.
 
+## 3.8.3 — 2026-12-02
+### Fixed
+- **The setup warning now names the project the origin remote implies before prescribing a registry bind.** A workspace without `.omp-spec-kit/project.json` was told to run `spec_repo {"action":"bind"}` with a fine-grained PAT even when the project was already registered and bound. The advice now derives `owner/project` from `git remote get-url origin` (https/ssh/scp only) and sends the caller to `spec_repo {"action":"bindings"}` first; a bind call is prescribed only when the project is absent there. The `PROJECT_REQUIRED` refusal carries the same advice.
+
 ## 3.8.2 — 2026-11-27
 ### Fixed
 - **The live delivery contour now seeds and reconciles a canonical Gherkin pair for every bound project.** The beta and gamma seeds had no `<slug>-user-stories.feature` / `<slug>-use-cases.feature`, so their layouts were `incomplete` and the service projection refused the whole board with `board projection must be complete and unpaged`. The seeder now reconciles existing branches instead of declaring them `UP_TO_DATE`, so warm local stacks get the pair too. No projection semantics changed.
