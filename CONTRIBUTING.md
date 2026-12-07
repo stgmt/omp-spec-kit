@@ -21,7 +21,7 @@ A contribution should explain:
 - security, persistence, and compatibility impact;
 - why the change belongs inside the single `omp-spec-kit` plugin boundary.
 
-The plugin ships through `.claude-plugin/marketplace.json` and `plugins/omp-spec-kit`; keep one catalog and one payload, and run `npm run build` after any payload change. Do not add a second plugin, extension control plane, or copied dev-pomogator runtime.
+The plugin ships through `.claude-plugin/marketplace.json` and `plugins/omp-spec-kit`; keep one catalog and one payload, and run `npm run build` after any payload change. Do not add a second plugin, extension control plane, or copied dev-pomogator runtime. The DeepSeek Harness adapter is part of this one payload: `plugins/omp-spec-kit/dsh/` is generated from `src/` and the bundled skills, verified byte-for-byte, and mounted only as a DSH profile bundle (`dsh.bundle.patch`). The `hosts/dsh/omp-spec-kit-dsh` package is a deprecated compatibility wrapper for pre-merge profiles, not a second catalog or payload.
 
 ## Local verification
 

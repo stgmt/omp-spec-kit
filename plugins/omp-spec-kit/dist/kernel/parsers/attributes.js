@@ -1,50 +1,45 @@
 // Kind-specific closed attribute extraction for definition bodies.
-// Pure text heuristics over normalized body text; unknown values become null
-// or empty arrays, never invented structure.
+// Pure text heuristics over normalized body text; unknown values remain null,
+// an explicit "unknown", or empty arrays, never invented structure.
 
 import { TASK_REVIEW_VALUES, TASK_STATUS_NORMALIZATION } from "../types.js";
 import { criterionParent } from "../identity.js";
+
+const FIELD_RE = /^[ ]{0,3}(?:\*\*)?\s*([A-Za-z][A-Za-z0-9 ]{0,40}?)\s*(?:\*\*)?\s*:\s*(?:\*\*)?(.*)$/u;
+const BULLET_RE = /^[ ]{0,3}[-*][ \t]+(.*)$/u;
+
+// One grammar for attribute extraction and indexed reference spans. Offsets
+// are relative to the original line, never to a trimmed copy.
+export function classifyFieldLine(line) {
+  const bullet = BULLET_RE.exec(line);
+  if (bullet) {
+    const content = bullet[1], base = line.length - content.length;
+    const leading = content.length - content.trimStart().length;
+    const trimmed = content.trim();
+    const field = content.trimStart().startsWith("**") ? FIELD_RE.exec(trimmed) : null;
+    if (field && field[2] !== undefined) return { kind: "field", name: field[1].trim(), value: field[2],
+      valueStart: base + leading + field[0].length - field[2].length };
+    return { kind: "bullet", value: content, valueStart: base };
+  }
+  const field = FIELD_RE.exec(line);
+  if (field && field[2] !== undefined) return { kind: "field", name: field[1].trim(), value: field[2],
+    valueStart: field[0].length - field[2].length };
+  return { kind: line.trim() === "" ? "blank" : "other" };
+}
 
 // Parse `**Field:** value` style lines plus their immediately following bullet
 // lists. Keys keep authored casing; lookup is exact.
 export function parseFields(bodyText) {
   const fields = new Map();
-  const lines = bodyText.split("\n");
   let current = null;
-  const FIELD_RE = /^[ ]{0,3}(?:\*\*)?\s*([A-Za-z][A-Za-z0-9 ]{0,40}?)\s*(?:\*\*)?\s*:\s*(?:\*\*)?(.*)$/u;
-  const BULLET_RE = /^[ ]{0,3}[-*][ \t]+(.*)$/u;
-  // A bullet that is itself a strong field (`- **Status:** todo`) is a field,
-  // not a bullet of the previous one — the corpus authors TASK fields that
-  // way. The bullet content goes through the same FIELD_RE so every authored
-  // field shape parses identically inside and outside a bullet.
-  for (const line of lines) {
-    const bullet = BULLET_RE.exec(line);
-    if (bullet) {
-      const bulletField = bullet[1].trimStart().startsWith("**")
-        ? FIELD_RE.exec(bullet[1].trim())
-        : null;
-      if (bulletField && bulletField[2] !== undefined) {
-        const entry = { value: bulletField[2].trim(), bullets: [] };
-        const key = bulletField[1].trim();
-        if (!fields.has(key)) fields.set(key, entry);
-        current = entry;
-        continue;
-      }
-      if (current !== null) {
-        current.bullets.push(bullet[1].trim());
-        continue;
-      }
-    }
-    const field = FIELD_RE.exec(line);
-    if (field && field[2] !== undefined) {
-      const entry = { value: field[2].trim(), bullets: [] };
-      const key = field[1].trim();
-      if (!fields.has(key)) fields.set(key, entry);
+  for (const line of bodyText.split("\n")) {
+    const parsed = classifyFieldLine(line);
+    if (parsed.kind === "field") {
+      const entry = { value: parsed.value.trim(), bullets: [] };
+      if (!fields.has(parsed.name)) fields.set(parsed.name, entry);
       current = entry;
-      continue;
-    }
-    if (line.trim() === "") continue;
-    current = null;
+    } else if (parsed.kind === "bullet" && current !== null) current.bullets.push(parsed.value.trim());
+    else if (parsed.kind !== "blank") current = null;
   }
   return fields;
 }
@@ -147,13 +142,17 @@ export function extractAttributes(documentKind, role, localId, title, bodyText, 
       };
     }
     case "FILE_CHANGE": {
-      const rawAction = (fieldValue(fields, "Action") ?? "").toLowerCase();
-      const action = ["create", "edit", "delete"].includes(rawAction) ? rawAction : "create";
-      // FC actions are planning statements; absence of an explicit Planned
-      // field means planned (matching the canonical corpus form).
+      const rawAction = (fieldValue(fields, "Action") ?? "").trim().toLowerCase();
+      // Historical documents also use, for example, "create (planned)".
+      // Only that explicit suffix is evidence of planning; an absent or
+      // unrecognised value must not become a claimed create or actual change.
+      const plannedSuffix = /\(planned(?:\s+for\s+[^()]*)?\)\s*$/u.test(rawAction);
+      const actionText = rawAction.replace(/\s*\(planned(?:\s+for\s+[^()]*)?\)\s*$/u, "").trim();
+      const action = ["create", "edit", "delete"].includes(actionText) ? actionText : "unknown";
       const plannedExplicit = fieldValue(fields, "Planned");
-      const planned =
-        plannedExplicit === null ? true : /^(true|yes|planned)$/iu.test(plannedExplicit);
+      const planned = plannedExplicit === null ? (plannedSuffix ? true : null)
+        : /^(true|yes|planned)$/iu.test(plannedExplicit) ? true
+          : /^(false|no|actual)$/iu.test(plannedExplicit) ? false : null;
       const paths = new Set();
       for (const pathEntry of fieldList(fields, "Paths", "Path")) paths.add(pathEntry);
       for (const tablePath of tablePaths) paths.add(tablePath.pathText);
@@ -162,7 +161,7 @@ export function extractAttributes(documentKind, role, localId, title, bodyText, 
     case "FIXTURE": {
       const rawType = (fieldValue(fields, "fixtureType", "Fixture Type", "Type") ?? "").toLowerCase();
       return {
-        fixtureType: rawType === "real" ? "real" : "synthetic",
+        fixtureType: ["real", "synthetic"].includes(rawType) ? rawType : "unknown",
         provenanceRef: fieldValue(
           fields,
           "sourcePathOrUrl",

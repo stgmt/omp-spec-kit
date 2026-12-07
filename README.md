@@ -36,6 +36,20 @@ Requires Claude Code 2.1.292 or newer. In a Claude Code session:
 
 The plugin connects Claude Code to the configured MCP registry and registers a `PreToolUse` hook. The hook blocks direct reads and writes of `.specs` and directs authors to the MCP tools. The hook is a barrier, not a sandbox: the Bash-level checks are regex based and do not catch every way a shell command can reach a file.
 
+### DeepSeek Harness
+
+DeepSeek Harness (DSH `0.2.2-rc.5` or newer) is served by the same `omp-spec-kit` package. The package carries a `dsh/` layer and declares `dsh.bundle.patch`, so installing or updating `omp-spec-kit` as a DSH profile bundle delivers the `@deepseek-ai/dsh-mcp-client` row, the `tools/pre-execute` gate, user-level project binding, runtime skills, and diagnostics together.
+
+```sh
+npm run build (or npm run build:dsh)
+npm pack plugins/omp-spec-kit
+dsh plugin --profile <name> add /absolute/path/omp-spec-kit-<version>.tgz
+```
+
+In the Desktop app, use **Plugins → Add plugin** with the absolute tarball path; the `desktop` profile is owned by Electron and is not installed through the CLI. The old `omp-spec-kit-dsh` package remains only as a compatibility wrapper for existing profiles; do not install both. Configure `OMP_SPEC_REGISTRY_URL` and `OMP_SPEC_REGISTRY_TOKEN` in the credential store (or the host environment), run `/spec-kit-bind owner/project` in the workspace, and use `/spec-kit-doctor` when tools or credentials are missing. Bindings live in `~/.agents/omp-spec-kit/projects.json`; the repository receives no binding file. The gate is a barrier, not a sandbox, and the server-side hash-checked `spec_patch` remains the authority.
+
+The integration plan and decisions are in [`docs/plans/dsh-integration.md`](docs/plans/dsh-integration.md).
+
 ## Two surfaces, one product
 
 The plugin connects the host to the configured registry. The registry uses the kernel to read and validate the selected project’s specification corpus through nine core MCP tools.

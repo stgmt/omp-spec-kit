@@ -1,0 +1,142 @@
+{
+  "schema": "omp-spec-kit-dsh-bundle@1",
+  "source": "hosts/dsh/omp-spec-kit-dsh",
+  "generatedBy": "scripts/build-dsh-bundle.mjs",
+  "files": {
+    "cordis.patch.yml": {
+      "sha256": "36688cfd8f99544d1515938bb1354bc6daba4205336351a9da71139770bee466"
+    },
+    "lib/binding.js": {
+      "sha256": "8f064a5a39a82cbfbece31ce81075c33098af4509657de55e612cf6cde5e058f"
+    },
+    "lib/context.js": {
+      "sha256": "2e6e4fbb8351810acd8b91505c4536a5d1b6a6165b7811290f53e70b32a7f3ab"
+    },
+    "lib/credentials.js": {
+      "sha256": "0b01d9bc8fb24962f608bee778869fb11ee5d2209b177a886670a7ce58a23822"
+    },
+    "lib/doctor.js": {
+      "sha256": "32aff19e6aea7b4bd5dba2cc3845c3217ecd4729bd9a139eef13379050a8aeb7"
+    },
+    "lib/gate.js": {
+      "sha256": "a0af36d029e2723b26d5cbad61cf86077fede6cda0b7a74d26787e82b842f061"
+    },
+    "lib/index.js": {
+      "sha256": "7ed67216180788534f476cdc9514684c2859fb8c54e170ff6e7e931659d23e51"
+    },
+    "lib/normalize.js": {
+      "sha256": "2c23c3cac15eeb0c4a87c7c0486580c2c22f01b3d9adcd7ef082c94f0596cf2a"
+    },
+    "lib/session.js": {
+      "sha256": "a09cd5895afd2480f979eb6c483448643c15156f90cbf3d4d97feaed1c8b77fd"
+    },
+    "lib/skills.js": {
+      "sha256": "d82e6f440727c4bd13fef19a3577e1ac26f122f7bb6479d86d06c1db01abbd46"
+    },
+    "lib/tool-names.js": {
+      "sha256": "026215fbf5be1b610fcc05ee230a2aced5a40baefa5cf6dd20fdb07609240db9"
+    },
+    "skills/engineering-anti-bike/SKILL.md": {
+      "sha256": "0b108ab4870187c036e5c75f913d0aa1a1d69bca7f4995645146301128f42547"
+    },
+    "skills/spec-elicitation/SKILL.md": {
+      "sha256": "2a5cfbb8a01ee53f3605ae6af21744e387a8b44beb56572c120d2e4feca7962e"
+    },
+    "skills/spec-inventory/SKILL.md": {
+      "sha256": "25c3f5808affc370b31b763034044a7e9cac6f54510ceda16787ef5088df6bfb"
+    },
+    "upstream/adapters/tool-contracts.js": {
+      "sha256": "90240a29aff0bdb84c2189b65a48739a7dcb1e46c4ba9b28d6b1ff4aea7ada3e"
+    },
+    "upstream/authoring/elicitation-guard.js": {
+      "sha256": "4c86660e730306356037b5afbbfc8a96fa7033a1d0f70ca0fc7e66de40b3061c"
+    },
+    "upstream/authoring/transactions.js": {
+      "sha256": "f9c0607d5cbc2af458a00bc9fd0813d184e97707078845b268a0ecc1a6068d8c"
+    },
+    "upstream/enforcement/classifier.js": {
+      "sha256": "a9a724308c8054dcb0f603dd72db0d20fc9eeaebd5e7271829c9d1c20ad7289c"
+    },
+    "upstream/enforcement/project-binding.js": {
+      "sha256": "165cb7a57f30e34e497a57c8e2d42b4abc72a84b94add613dc11d9dd8e35244d"
+    },
+    "upstream/enforcement/resolve-targets.js": {
+      "sha256": "4a04cd3b09d286384fd6d85493d08b33f6c49a3310fe2ccd246279de1fd6fc60"
+    },
+    "upstream/enforcement/user-config.js": {
+      "sha256": "ac38b54d8d5145a9cfff7ead0f59e4c587f67469c2f02e3cb4819e2e9ad9e583"
+    },
+    "upstream/kernel/adapters/fs.js": {
+      "sha256": "5f33dcf1d1fb8795069286fe3a51502d471e5d4193a95aaea3b88cce7f988ff0"
+    },
+    "upstream/kernel/diagnostics.js": {
+      "sha256": "04c3778d0bcdaae9eccc277ef33004bf0012fdbe2357589452450481c1ec1687"
+    },
+    "upstream/kernel/graph/build.js": {
+      "sha256": "80e920b1d58ef2326f4464fdd44273e02f7b7e05a4af41a9d2f9e069355ebb14"
+    },
+    "upstream/kernel/graph/invariants.js": {
+      "sha256": "bbcde11d9bad8c2d2a751a6a0c972d1aed4e9a64d028258181040d4cd03db04b"
+    },
+    "upstream/kernel/graph/resolve-edges.js": {
+      "sha256": "a55204d2f8646e5aa19ce63a935c2e514ee197fdd3f943bb98d087d3c8468d3e"
+    },
+    "upstream/kernel/identity.js": {
+      "sha256": "b1f0eafeb0648ac9f70c8acc04af6a7e4ed56823e57c6053031b608777f64285"
+    },
+    "upstream/kernel/index.js": {
+      "sha256": "266b44e88d48bb282db75394e541b96f7e9ed9172cac814a6bfd5f599a989ac6"
+    },
+    "upstream/kernel/limits.js": {
+      "sha256": "2d5c84c2b0e71a6bb033d535bed325df93d519715858563f3abe06c279afa981"
+    },
+    "upstream/kernel/normalize.js": {
+      "sha256": "dcf259789cdbc0f11abe7e11bdfdf1fa564a4a29e947d147d0edf785e9b58979"
+    },
+    "upstream/kernel/parsers/attributes.js": {
+      "sha256": "a6cf7e71326cf5601c922551dbbb88b236d69d06afd6ab1aa489dd4b533d579a"
+    },
+    "upstream/kernel/parsers/gherkin.js": {
+      "sha256": "c8e2da65fb1c649abe52c48c7b9ea7f768c1efbec24e96d3acc8d6a220734dd9"
+    },
+    "upstream/kernel/parsers/markdown.js": {
+      "sha256": "97ca5e12633f8652a257394e7054240ab3dc67ef0cb3df023120716d156b3aa1"
+    },
+    "upstream/kernel/parsers/md-blocks.js": {
+      "sha256": "48227bd34638fb48443da3f6baaccec0ce67952f9ca014e4a0be660686710749"
+    },
+    "upstream/kernel/parsers/md-inline.js": {
+      "sha256": "5ed8c30c1d78e1390451fce76bbc1c7b4e2ead293d4f4c6b4e66660fc615c476"
+    },
+    "upstream/kernel/project-id.js": {
+      "sha256": "9102317f6fa10936ee969647dc6f38dee2de71f0ea60521b3a9733942d0423c2"
+    },
+    "upstream/kernel/query/cursor.js": {
+      "sha256": "6149e4ad947bc49544d59f78a04b55c410145245ba369b323ce221be29675942"
+    },
+    "upstream/kernel/query/layout.js": {
+      "sha256": "9b25a1de4f1c18aa20f457e8d1d70f13e0a389b342dfec00ec6bc73754c77eb9"
+    },
+    "upstream/kernel/query/service.js": {
+      "sha256": "ca163e912ac0367f90b3452fd2e1eaa9ffef5e1ed2800df6840cacd5fb837f4c"
+    },
+    "upstream/kernel/readiness.js": {
+      "sha256": "9500578f569ebbdb587431bfaf3c4a5396f3446736cf772be54c58bcad2cf66a"
+    },
+    "upstream/kernel/repository-identity.js": {
+      "sha256": "dbb6a1186fca653d985e0fe06f3db327d87e7075c0d1b7b17684346bf294fb07"
+    },
+    "upstream/kernel/types.js": {
+      "sha256": "c3c91a605030923d910b09638d5296acaa9f4b8a1eab15d7f4795cc5cb5f2fc8"
+    },
+    "upstream/kernel/vendor/gherkin.js": {
+      "sha256": "66de0e711122980d067b1b2656864895ade1ab5a8f880549346d33c1669ebce0"
+    },
+    "upstream/kernel/vendor/markdown-it.js": {
+      "sha256": "a2283e9347fcaaf3a61125b64531c85dcdfce9ac20937dc929e468b67054eb94"
+    },
+    "upstream/manifest.json": {
+      "sha256": "af66f990d0526cb1857775476f22fd596b34c56021b51f489da4d973d95e82f5"
+    }
+  }
+}

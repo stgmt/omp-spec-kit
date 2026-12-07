@@ -1,6 +1,6 @@
 {
   "name": "omp-spec-kit",
-  "version": "3.8.2",
+  "version": "4.0.1",
   "description": "Safe, reviewable specification queries and authoring for the active OMP project.",
   "homepage": "https://github.com/stgmt/omp-spec-kit",
   "repository": {
@@ -18,14 +18,28 @@
     "package.json",
     "dist/",
     "hooks/",
-    "skills/"
+    "skills/",
+    "dsh/"
   ],
   "engines": {
-    "omp": "18.0.11"
+    "omp": "18.0.11",
+    "dsh": ">=0.2.2-rc.5"
   },
   "omp": {
     "extensions": [
       "./dist/extension.js"
     ]
+  },
+  "exports": {
+    "./dsh/gate": "./dsh/lib/gate.js",
+    "./dsh/session": "./dsh/lib/session.js",
+    "./dsh/skills": "./dsh/lib/skills.js",
+    "./dsh/doctor": "./dsh/lib/doctor.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./dsh/cordis.patch.yml"
+    }
   }
 }

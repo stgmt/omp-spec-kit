@@ -1,0 +1,46 @@
+{
+  "name": "omp-spec-kit-dsh",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness bundle for omp-spec-kit: nine spec MCP tools, a .specs access gate, user-level project binding, and runtime guidance skills.",
+  "homepage": "https://github.com/stgmt/omp-spec-kit",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/stgmt/omp-spec-kit.git",
+    "directory": "hosts/dsh/omp-spec-kit-dsh"
+  },
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.2-rc.5"
+  },
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./gate": "./lib/gate.js",
+    "./session": "./lib/session.js",
+    "./skills": "./lib/skills.js",
+    "./doctor": "./lib/doctor.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/",
+    "upstream/",
+    "skills/",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "omp-spec-kit",
+    "mcp",
+    "specifications"
+  ]
+}
