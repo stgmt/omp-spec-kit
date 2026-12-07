@@ -83,13 +83,13 @@ A canonical spec branch contains only `.spec-kit.json` and `.specs/<slug>/**`; w
 
 ### Project selection per session
 
-A session's project comes from the repository it is actually in, never from a global variable, a request header or a value cached at install time. Each workspace carries one record:
+A session's project comes from the repository it is actually in, never from a global variable, a request header or a value cached at install time. The one writable store is the user-level `omp-spec-kit/config.json` (Windows `%APPDATA%\omp-spec-kit\config.json`, macOS `~/Library/Application Support/...`, Linux `$XDG_CONFIG_HOME/...`). Its `repositories` object is keyed by the canonical Git origin:
 
 ```json
-{ "schema": "omp-spec-kit/project-binding@1", "project": "owner/project" }
+{ "repositories": { "github.com/owner/project": { "project": "owner/project" } } }
 ```
 
-at `<workspace>/.omp-spec-kit/project.json` (git-ignored). Write it with the installer, which requires an explicit project and has no default:
+Write it with the installer. It requires an explicit project unless the workspace Git origin already has a binding; there is no implicit default:
 
 ```sh
 node scripts/install-host.mjs --host claude --url http://127.0.0.1:8650/mcp --project owner/project
@@ -98,7 +98,7 @@ node scripts/install-host.mjs --host opencode --url http://127.0.0.1:8650/mcp --
 node scripts/install-host.mjs --host omp --project owner/project
 ```
 
-Every host reads that record at call time for its own session workspace and attaches the project to each registry spec call; an explicit `project` argument on a call still wins for that call only. Two sessions in different repositories run concurrently on their own projects; moving one session to another workspace changes only its next calls — no restart, no reconnect. A spec call in a workspace with no record is refused with `PROJECT_REQUIRED` (and the preflight/setup warning names `spec_repo {"action":"bind",…}`), while ordinary bash/read/edit calls are untouched.
+Installation, the first host call and DSH session creation migrate a legacy `<workspace>/.omp-spec-kit/project.json` into this store and then delete it; a conflicting existing binding is reported, not overwritten. Every host reads the same user config at call time and attaches the project to each registry spec call; an explicit `project` argument on a call still wins for that call only. Two sessions in different repositories run concurrently on their own projects; moving one session to another workspace changes only its next calls — no restart, no reconnect. A spec call in a workspace with neither a Git origin nor a binding is refused with `PROJECT_REQUIRED` and installer/`spec-kit-bind` instructions, while ordinary bash/read/edit calls are untouched.
 
 ### Keeping the hosts current
 

@@ -1,11 +1,25 @@
 import { randomUUID } from "node:crypto";
-import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { canonicalGitRepository } from "../kernel/repository-identity.js";
 import { isValidProjectId } from "../kernel/project-id.js";
 
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const LOCK_SUFFIX = ".lock";
+const LOCK_TIMEOUT_MS = 5000;
+const LOCK_STALE_MS = 10000;
+const LOCK_RETRY_MS = 25;
 
 export function userConfigPath({ env = process.env, platform = process.platform, home = homedir() } = {}) {
   const base = platform === "win32"
@@ -73,5 +87,53 @@ export function writeUserConfig(config, options = {}) {
     renameSync(temporary, destination);
   } finally {
     try { unlinkSync(temporary); } catch (error) { if (error.code !== "ENOENT") throw error; }
+  }
+}
+
+function sleepSync(milliseconds) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, milliseconds);
+}
+
+function acquireLock(destination, options = {}) {
+  const timeoutMs = options.timeoutMs ?? LOCK_TIMEOUT_MS;
+  const staleMs = options.staleMs ?? LOCK_STALE_MS;
+  const directory = path.dirname(destination);
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const lock = destination + LOCK_SUFFIX;
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      const fd = openSync(lock, "wx", 0o600);
+      writeFileSync(fd, String(process.pid));
+      closeSync(fd);
+      return () => {
+        try { unlinkSync(lock); } catch (error) { if (error.code !== "ENOENT") throw error; }
+      };
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      try {
+        if (Date.now() - statSync(lock).mtimeMs > staleMs) unlinkSync(lock);
+      } catch (staleError) {
+        if (staleError.code !== "ENOENT") throw staleError;
+      }
+      if (Date.now() >= deadline) throw new Error(`USER_CONFIG_LOCK_TIMEOUT: ${lock}`);
+      sleepSync(LOCK_RETRY_MS);
+    }
+  }
+}
+
+/** Locked read-modify-write for all writers of the one user configuration. */
+export function updateUserConfig(mutator, options = {}) {
+  if (typeof mutator !== "function") throw new TypeError("updateUserConfig requires a mutator");
+  const destination = userConfigPath(options);
+  assertSafeConfigPath(destination);
+  const release = acquireLock(destination, options);
+  try {
+    const current = readUserConfig(options);
+    const next = mutator(current) ?? current;
+    writeUserConfig(next, options);
+    return next;
+  } finally {
+    release();
   }
 }

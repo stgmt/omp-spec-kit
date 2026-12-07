@@ -2,7 +2,7 @@
   "schema": "omp-spec-kit-dsh-upstream@1",
   "source": "omp-spec-kit",
   "generatedBy": "scripts/build-dsh-bundle.mjs",
-  "upstreamVersion": "4.0.1",
+  "upstreamVersion": "4.0.2",
   "files": {
     "adapters/tool-contracts.js": {
       "sha256": "90240a29aff0bdb84c2189b65a48739a7dcb1e46c4ba9b28d6b1ff4aea7ada3e"
@@ -17,13 +17,13 @@
       "sha256": "a9a724308c8054dcb0f603dd72db0d20fc9eeaebd5e7271829c9d1c20ad7289c"
     },
     "enforcement/project-binding.js": {
-      "sha256": "1bc26247885bd7f02d8c8f695883d2d8845998828c881bfbc3d5c545473f29bd"
+      "sha256": "025d0273790022e801c7ed3e91dfe55c40ac0a66a5b3a2a0cde8fe45c912b7ad"
     },
     "enforcement/resolve-targets.js": {
       "sha256": "4a04cd3b09d286384fd6d85493d08b33f6c49a3310fe2ccd246279de1fd6fc60"
     },
     "enforcement/user-config.js": {
-      "sha256": "ac38b54d8d5145a9cfff7ead0f59e4c587f67469c2f02e3cb4819e2e9ad9e583"
+      "sha256": "144091f2edc07fd1a5f7cb0266626f3bd4eb0065323ed3aadabaa3db8699595a"
     },
     "kernel/adapters/fs.js": {
       "sha256": "5f33dcf1d1fb8795069286fe3a51502d471e5d4193a95aaea3b88cce7f988ff0"

@@ -1,5 +1,5 @@
 import { classifyToolCall } from "./classifier.js";
-import { projectRequiredMessage, readProjectBinding } from "./project-binding.js";
+import { projectRequiredMessage, resolveWorkspaceProject } from "./project-binding.js";
 
 /**
  * Create the fail-closed OMP tool_call handler for specification paths.
@@ -9,14 +9,10 @@ import { projectRequiredMessage, readProjectBinding } from "./project-binding.js
  *
  * What this adds is the session project. A spec MCP call either states its own
  * `project` (an explicit per-call selection, left alone) or receives the
- * project recorded for the workspace this session is in
- * (`.omp-spec-kit/project.json` under `ctx.cwd`), injected through
- * `ToolCallEventResult.input` — the replacement execution input both the agent
- * loop (`agent-session.ts:#beforeToolCall`) and nested `write xd://` dispatches
- * (`extensions/wrapper.ts`) apply before the approval gate.
- *
- * A spec call in a workspace with no record is refused with `PROJECT_REQUIRED`,
- * the dispatch vocabulary already used by `src/service/dispatch.js`.
+ * project mapped to this workspace's Git origin in the user-level
+ * `omp-spec-kit/config.json`, or the origin itself for registry selection,
+ * injected through `ToolCallEventResult.input`. A repo-local
+ * `.omp-spec-kit/project.json` is migrated and deleted, never used for routing.
  */
 export function createSpecEnforcementHandler(options = {}) {
   return (event, ctx) => {
@@ -25,13 +21,20 @@ export function createSpecEnforcementHandler(options = {}) {
     if (decision.action === "block") return { block: true, reason: decision.reason };
     if (decision.touchesSpecs !== true) return undefined;
 
-    const explicit = event?.input?.project;
-    if (typeof explicit === "string" && explicit.trim() !== "") return undefined;
-    if (explicit !== undefined && explicit !== null) return undefined;
+    const explicitProject = event?.input?.project;
+    if (typeof explicitProject === "string" && explicitProject.trim() !== "") return undefined;
+    if (explicitProject !== undefined && explicitProject !== null) return undefined;
+    if (typeof event?.input?.gitRepository === "string" && event.input.gitRepository.trim() !== "") return undefined;
 
-    const binding = readProjectBinding(root);
-    if (binding === null) return { block: true, reason: projectRequiredMessage(root) };
-    return { input: { ...(event.input ?? {}), project: binding.project } };
+    const context = resolveWorkspaceProject(event?.input ?? {}, root, decision.logicalName ?? event?.toolName);
+    if (!context.ok) return { block: true, reason: context.reason ?? projectRequiredMessage(root) };
+    return {
+      input: {
+        ...(event.input ?? {}),
+        ...(context.project ? { project: context.project } : {}),
+        ...(!context.project && context.gitRepository ? { gitRepository: context.gitRepository } : {}),
+      },
+    };
   };
 }
 

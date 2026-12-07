@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
@@ -30,7 +31,7 @@ describe("installer arguments", () => {
 });
 
 describe("Claude repair forwards the project scope", () => {
-  const environmentKeys = ["HOME", "USERPROFILE", "PI_CONFIG_DIR", "PATH"];
+  const environmentKeys = ["HOME", "USERPROFILE", "PI_CONFIG_DIR", "PATH", "APPDATA", "XDG_CONFIG_HOME"];
   const originalEnvironment = Object.fromEntries(environmentKeys.map((key) => [key, process.env[key]]));
 
   function fakeClaude(root) {
@@ -59,6 +60,10 @@ describe("Claude repair forwards the project scope", () => {
     const root = scratchRoot("claude-repair");
     const workspace = path.join(root, "workspace");
     mkdirSync(workspace, { recursive: true });
+    execFileSync("git", ["-C", workspace, "init", "-q"], { stdio: "ignore" });
+    execFileSync("git", ["-C", workspace, "remote", "add", "origin", "https://github.com/acme/widgets.git"], { stdio: "ignore" });
+    process.env.APPDATA = path.join(root, "appdata");
+    process.env.XDG_CONFIG_HOME = path.join(root, "config");
     if (recordOnly) {
       mkdirSync(path.join(workspace, ".omp-spec-kit"), { recursive: true });
       writeFileSync(path.join(workspace, ".omp-spec-kit", "project.json"), '{"schema":"omp-spec-kit/project-binding@1","project":"acme/widgets"}\n');
@@ -85,10 +90,14 @@ describe("Claude repair forwards the project scope", () => {
   });
 
   it("passes an explicit --project through the Claude repair installer", async () => {
-    const { workspace, lines } = await repairWith({ explicitProject: true, recordOnly: false });
+    const { root, workspace, lines } = await repairWith({ explicitProject: true, recordOnly: false });
     assert.ok(lines.some((line) => line.includes("repaired claude:")), lines.join("\n"));
-    const record = JSON.parse(readFileSync(path.join(workspace, ".omp-spec-kit", "project.json"), "utf8"));
-    assert.equal(record.project, "acme/widgets", lines.join("\n"));
+    const configFile = process.platform === "win32"
+      ? path.join(root, "appdata", "omp-spec-kit", "config.json")
+      : path.join(root, "config", "omp-spec-kit", "config.json");
+    const config = JSON.parse(readFileSync(configFile, "utf8"));
+    assert.equal(config.repositories["github.com/acme/widgets"].project, "acme/widgets", lines.join("\n"));
+    assert.equal(existsSync(path.join(workspace, ".omp-spec-kit", "project.json")), false);
   });
 
   it("resolves the project from the workspace record when --project is absent", async () => {

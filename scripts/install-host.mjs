@@ -7,21 +7,20 @@
  *   node scripts/install-host.mjs --host opencode --url ... --project owner/project (delegates)
  *   node scripts/install-host.mjs --host omp     --url ... --project owner/project [--config <mcp.json>]
  *
- * `--project` is REQUIRED and has no fallback: the workspace record it writes
- * is the only thing that tells a session which project it belongs to. It is an
- * `owner/project` registry identity, never a filesystem path; auth stays in the
- * environment (`OMP_SPEC_REGISTRY_TOKEN`) exactly as before.
- *
- * The record lives at `<workspace>/.omp-spec-kit/project.json` and every host
- * reads it at call time, so switching a session's workspace switches its
- * project without restarting the MCP server.
+ * `--project` is required unless the workspace Git origin already has a user
+ * binding. The installer writes the
+ * canonical repository -> project mapping to the user-level
+ * `omp-spec-kit/config.json`, keyed by the workspace's Git origin. It never
+ * writes a repo-local record, and it removes a pre-4.0.2 legacy record after a
+ * successful migration. Auth stays in the environment (`OMP_SPEC_REGISTRY_TOKEN`).
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isProjectIdentity, writeProjectBinding } from "../src/enforcement/project-binding.js";
+import { bindProjectToUserConfig, gitRepositoryForWorkspace, isProjectIdentity, migrateLegacyProjectBinding } from "../src/enforcement/project-binding.js";
+import { readUserConfig } from "../src/enforcement/user-config.js";
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HOSTS = new Set(["claude", "codex", "opencode", "omp"]);
@@ -42,10 +41,10 @@ export function parseHostArgs(argv, env = process.env) {
   const url = valueAfter(argv, "url") ?? env.OMP_SPEC_REGISTRY_URL ?? null;
   const token = valueAfter(argv, "token") ?? env.OMP_SPEC_REGISTRY_TOKEN ?? null;
   const project = valueAfter(argv, "project");
-  if (typeof project !== "string" || project.trim() === "") {
-    throw new Error("--project owner/project is required: a session cannot infer its project from the endpoint");
+  if (project !== null && project.trim() === "") {
+    throw new Error("--project must not be empty");
   }
-  if (!isProjectIdentity(project)) {
+  if (project !== null && !isProjectIdentity(project)) {
     throw new Error(`--project must be an owner/project registry identity, received ${JSON.stringify(project)}`);
   }
   const config = valueAfter(argv, "config");
@@ -56,7 +55,7 @@ export function parseHostArgs(argv, env = process.env) {
   if (host === "claude" && valueAfter(argv, "token") !== null) {
     throw new Error("--token is not written to Claude config; set OMP_SPEC_REGISTRY_TOKEN in the environment instead");
   }
-  return { host, url, token: typeof token === "string" ? token.trim() : token, project: project.trim(), config, workspace };
+  return { host, url, token: typeof token === "string" ? token.trim() : token, project: typeof project === "string" ? project.trim() : null, config, workspace };
 }
 
 export function mergeClaudeMcpConfig({ configPath, url }) {
@@ -108,7 +107,7 @@ export function mergeOmpMcpConfig({ configPath, url }) {
     type: "http",
     url,
     // No secret in the file: the token stays in the environment and the
-    // removed `X-Spec-Project` header is never written back.
+    // removed project header is never written back.
     headers: { Authorization: "Bearer ${OMP_SPEC_REGISTRY_TOKEN}" },
   };
   mkdirSync(path.dirname(target), { recursive: true });
@@ -150,23 +149,30 @@ function delegate(script, argv) {
 async function main() {
   const argv = process.argv.slice(2);
   const parsed = parseHostArgs(argv);
-  const record = writeProjectBinding(parsed.workspace, parsed.project);
+  const repository = gitRepositoryForWorkspace(parsed.workspace);
+  if (repository !== null) migrateLegacyProjectBinding(parsed.workspace, { thorough: true });
+  const configuredProject = repository === null ? null : readUserConfig().repositories?.[repository]?.project ?? null;
+  const project = parsed.project ?? configuredProject;
+  if (project === null) {
+    fail("--project owner/project is required: no explicit value and no user-config binding for this workspace's Git origin");
+  }
+  const delegated = parsed.host === "codex" || parsed.host === "opencode";
+  const delegatedArgs = delegated && parsed.project === null ? [...argv, "--project", project] : argv;
+  const record = delegated ? null : bindProjectToUserConfig(parsed.workspace, project);
   if (parsed.host === "claude") {
     const target = parsed.config ?? path.join(parsed.workspace, ".mcp.json");
     mergeClaudeMcpConfig({ configPath: target, url: parsed.url });
     console.log(`Claude MCP config written: ${path.resolve(target)}`);
     console.log("Set OMP_SPEC_REGISTRY_TOKEN in the environment; the config references it and contains no secret.");
-    console.log(`Project record written: ${record}`);
+    console.log(`Project config written: ${record.configPath} (${record.repository} -> ${record.project})`);
     return;
   }
   if (parsed.host === "codex") {
-    delegate("install-codex-guard.mjs", argv);
-    console.log(`Project record written: ${record}`);
+    delegate("install-codex-guard.mjs", delegatedArgs);
     return;
   }
   if (parsed.host === "opencode") {
-    delegate("install-opencode-guard.mjs", argv);
-    console.log(`Project record written: ${record}`);
+    delegate("install-opencode-guard.mjs", delegatedArgs);
     return;
   }
   if (parsed.host === "omp") {
@@ -178,7 +184,7 @@ async function main() {
     mergeOmpMcpConfig({ configPath: target, url: parsed.url ?? process.env.OMP_SPEC_REGISTRY_URL });
     console.log(`OMP MCP config written: ${path.resolve(target)}`);
     console.log("Set OMP_SPEC_REGISTRY_TOKEN in the environment; the config references it and contains no secret.");
-    console.log(`Project record written: ${record}`);
+    console.log(`Project config written: ${record.configPath} (${record.repository} -> ${record.project})`);
     console.log("The packaged plugin still needs linking through OMP's PluginManager for the spec access gate.");
     return;
   }

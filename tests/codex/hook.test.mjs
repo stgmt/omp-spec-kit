@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -13,9 +13,12 @@ const classifierUrl = pathToFileURL(path.join(repositoryRoot, "src", "enforcemen
 const { createCodexGuard, emitDecision, readCodexServer } = await import(hookUrl);
 const { codexConfigured, warningForPayload } = await import(sessionstartUrl);
 const { classifyToolCall } = await import(classifierUrl);
+const { bindProjectToUserConfig } = await import(pathToFileURL(path.join(repositoryRoot, "src", "enforcement", "project-binding.js")).href);
 
 let projectDir;
 let codexHome;
+let userConfigRoot;
+const previousEnv = { APPDATA: process.env.APPDATA, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
 
 function writeConfig(home, table) {
   mkdirSync(path.join(home, ".codex"), { recursive: true });
@@ -23,17 +26,17 @@ function writeConfig(home, table) {
 }
 
 before(() => {
+  userConfigRoot = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-codex-config-"));
+  process.env.APPDATA = userConfigRoot;
+  process.env.XDG_CONFIG_HOME = userConfigRoot;
   projectDir = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-codex-"));
+  execFileSync("git", ["-C", projectDir, "init", "-q"], { stdio: "ignore" });
+  execFileSync("git", ["-C", projectDir, "remote", "add", "origin", "https://github.com/stgmt/alpha.git"], { stdio: "ignore" });
+  bindProjectToUserConfig(projectDir, "stgmt/alpha", { env: process.env, platform: process.platform, home: userConfigRoot });
   mkdirSync(path.join(projectDir, ".specs", "foo"), { recursive: true });
   mkdirSync(path.join(projectDir, "src"), { recursive: true });
   writeFileSync(path.join(projectDir, ".specs", "foo", "foo.md"), "# Foo\n");
   writeFileSync(path.join(projectDir, "src", "app.js"), "export const x = 1;\n");
-  mkdirSync(path.join(projectDir, ".omp-spec-kit"), { recursive: true });
-  writeFileSync(
-    path.join(projectDir, ".omp-spec-kit", "project.json"),
-    JSON.stringify({ schema: "omp-spec-kit/project-binding@1", project: "stgmt/alpha" }),
-  );
-
   codexHome = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-codex-home-"));
   writeConfig(codexHome, 'url = "http://127.0.0.1:8650/mcp"\nbearer_token_env_var = "OMP_SPEC_REGISTRY_TOKEN"');
   writeFileSync(
@@ -45,6 +48,11 @@ before(() => {
 after(() => {
   rmSync(projectDir, { recursive: true, force: true });
   rmSync(codexHome, { recursive: true, force: true });
+  rmSync(userConfigRoot, { recursive: true, force: true });
+  if (previousEnv.APPDATA === undefined) delete process.env.APPDATA;
+  else process.env.APPDATA = previousEnv.APPDATA;
+  if (previousEnv.XDG_CONFIG_HOME === undefined) delete process.env.XDG_CONFIG_HOME;
+  else process.env.XDG_CONFIG_HOME = previousEnv.XDG_CONFIG_HOME;
 });
 
 function guard(home = codexHome) {
@@ -112,7 +120,7 @@ describe("Codex spec guard", () => {
       const refused = guard().decide(unbound("mcp__spec_registry__spec_catalog", { view: "inventory" }));
       assert.equal(refused.block, true);
       assert.match(refused.reason, /^PROJECT_REQUIRED: /u);
-      assert.match(refused.reason, /spec_repo \{"action":"bindings"\}/u);
+      assert.match(refused.reason, /no usable Git origin|user configuration/u);
       assert.equal(guard().decide(unbound("Bash", { command: "node --version" })).block, false);
     } finally {
       rmSync(bare, { recursive: true, force: true });
@@ -162,11 +170,11 @@ describe("Codex spec guard", () => {
 
   it("reports the setup warning only when the Codex registry is not configured", () => {
     assert.equal(codexConfigured({ home: codexHome }), true);
-    assert.equal(warningForPayload({ cwd: projectDir }, { home: codexHome, env: {} }), "");
+    assert.equal(warningForPayload({ cwd: projectDir }, { home: codexHome, env: process.env }), "");
     const emptyHome = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-codex-empty-"));
     try {
       assert.equal(codexConfigured({ home: emptyHome }), false);
-      const warning = warningForPayload({ cwd: projectDir }, { home: emptyHome, env: {} });
+      const warning = warningForPayload({ cwd: projectDir }, { home: emptyHome, env: process.env });
       assert.match(warning, /SPEC_SETUP_REQUIRED/u);
       assert.match(warning, /not configured for this host/u);
     } finally {
