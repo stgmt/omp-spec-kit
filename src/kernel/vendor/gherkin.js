@@ -49,7 +49,7 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// E:/repos/omp-spec-kit/node_modules/@cucumber/gherkin/dist/AstNode.js
+// node_modules/@cucumber/gherkin/dist/AstNode.js
 var AstNode = class {
   ruleType;
   // biome-ignore lint/suspicious/noExplicitAny: keys and values are heterogeneous AST entries
@@ -80,7 +80,7 @@ var AstNode = class {
   }
 };
 
-// E:/repos/omp-spec-kit/node_modules/@cucumber/gherkin/dist/Errors.js
+// node_modules/@cucumber/gherkin/dist/Errors.js
 var GherkinException = class extends Error {
   errors;
   location;
@@ -130,7 +130,7 @@ var NoSuchLanguageException = class _NoSuchLanguageException extends GherkinExce
   }
 };
 
-// E:/repos/omp-spec-kit/node_modules/@cucumber/gherkin/dist/TokenExceptions.js
+// node_modules/@cucumber/gherkin/dist/TokenExceptions.js
 var UnexpectedTokenException = class _UnexpectedTokenException extends GherkinException {
   static create(token, expectedTokenTypes) {
     const message = `expected: ${expectedTokenTypes.join(", ")}, got '${token.getTokenValue().trim()}'`;
@@ -152,7 +152,7 @@ function tokenLocation(token) {
   } : token.location;
 }
 
-// E:/repos/omp-spec-kit/node_modules/@cucumber/gherkin/dist/TokenScanner.js
+// node_modules/@cucumber/gherkin/dist/TokenScanner.js
 var TokenScanner = class {
   makeToken;
   lineNumber = 0;
@@ -173,13 +173,13 @@ var TokenScanner = class {
   }
 };
 
-// E:/repos/omp-spec-kit/node_modules/@cucumber/gherkin/dist/countSymbols.js
+// node_modules/@cucumber/gherkin/dist/countSymbols.js
 var regexAstralSymbols = /[\uD800-\uDBFF][\uDC00-\uDFFF]/g;
 function countSymbols(s) {
   return s.replace(regexAstralSymbols, "_").length;
 }
 
-// E:/repos/omp-spec-kit/node_modules/@cucumber/gherkin/dist/GherkinLine.js
+// node_modules/@cucumber/gherkin/dist/GherkinLine.js
 var GherkinLine = class {
   lineText;
   lineNumber;
@@ -257,7 +257,7 @@ var GherkinLine = class {
   }
 };
 
-// E:/repos/omp-spec-kit/node_modules/@cucumber/gherkin/dist/Parser.js
+// node_modules/@cucumber/gherkin/dist/Parser.js
 var Token = class {
   line;
   location;
@@ -4244,7 +4244,7 @@ var Parser = class {
   }
 };
 
-// E:/repos/omp-spec-kit/node_modules/@cucumber/gherkin/dist/AstBuilder.js
+// node_modules/@cucumber/gherkin/dist/AstBuilder.js
 var AstBuilder = class {
   stack;
   comments;
@@ -4529,7 +4529,7 @@ var AstBuilder = class {
   }
 };
 
-// E:/repos/omp-spec-kit/node_modules/@cucumber/messages/dist/messages.js
+// node_modules/@cucumber/messages/dist/messages.js
 var AttachmentContentEncoding;
 (function(AttachmentContentEncoding2) {
   AttachmentContentEncoding2["IDENTITY"] = "IDENTITY";
@@ -4580,7 +4580,7 @@ var TestStepResultStatus;
   TestStepResultStatus2["FAILED"] = "FAILED";
 })(TestStepResultStatus || (TestStepResultStatus = {}));
 
-// E:/repos/omp-spec-kit/node_modules/@cucumber/messages/dist/IdGenerator.js
+// node_modules/@cucumber/messages/dist/IdGenerator.js
 var IdGenerator_exports = {};
 __export(IdGenerator_exports, {
   incrementing: () => incrementing,
@@ -4594,12 +4594,12 @@ function incrementing() {
   return () => (next++).toString();
 }
 
-// E:/repos/omp-spec-kit/node_modules/@cucumber/gherkin/dist/compareStepKeywords.js
+// node_modules/@cucumber/gherkin/dist/compareStepKeywords.js
 function compareStepKeywords(a, b) {
   return b.length - a.length;
 }
 
-// E:/repos/omp-spec-kit/node_modules/@cucumber/gherkin/dist/gherkin-languages.json
+// node_modules/@cucumber/gherkin/dist/gherkin-languages.json
 var gherkin_languages_default = {
   af: {
     and: [
@@ -8500,7 +8500,7 @@ var gherkin_languages_default = {
   }
 };
 
-// E:/repos/omp-spec-kit/node_modules/@cucumber/gherkin/dist/GherkinClassicTokenMatcher.js
+// node_modules/@cucumber/gherkin/dist/GherkinClassicTokenMatcher.js
 var DIALECT_DICT = gherkin_languages_default;
 var LANGUAGE_PATTERN = /^\s*#\s*language\s*:\s*([a-zA-Z\-_]+)\s*$/;
 function addKeywordTypeMappings(h, keywords, keywordType) {
@@ -8706,14 +8706,14 @@ var GherkinClassicTokenMatcher = class {
   }
 };
 
-// E:/repos/omp-spec-kit/node_modules/@cucumber/gherkin/dist/GherkinInMarkdownTokenMatcher.js
+// node_modules/@cucumber/gherkin/dist/GherkinInMarkdownTokenMatcher.js
 var KeywordPrefix;
 (function(KeywordPrefix2) {
   KeywordPrefix2["BULLET"] = "^(\\s*[*+-]\\s*)";
   KeywordPrefix2["HEADER"] = "^(#{1,6}\\s)";
 })(KeywordPrefix || (KeywordPrefix = {}));
 
-// E:/repos/omp-spec-kit/node_modules/@cucumber/gherkin/dist/pickles/compile.js
+// node_modules/@cucumber/gherkin/dist/pickles/compile.js
 var pickleStepTypeFromKeyword = {
   [StepKeywordType.UNKNOWN]: PickleStepType.UNKNOWN,
   [StepKeywordType.CONTEXT]: PickleStepType.CONTEXT,

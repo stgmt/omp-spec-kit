@@ -130,13 +130,13 @@
       "sha256": "c3c91a605030923d910b09638d5296acaa9f4b8a1eab15d7f4795cc5cb5f2fc8"
     },
     "upstream/kernel/vendor/gherkin.js": {
-      "sha256": "ec9484f9a9a07e85d23274e15772b74d5db2b5c71edc31085d52b5b37aad4b0d"
+      "sha256": "66de0e711122980d067b1b2656864895ade1ab5a8f880549346d33c1669ebce0"
     },
     "upstream/kernel/vendor/markdown-it.js": {
-      "sha256": "e07bd10f12f0eda1baf6866629f75bd56478f7de176cd611cc6125f855857e54"
+      "sha256": "a2283e9347fcaaf3a61125b64531c85dcdfce9ac20937dc929e468b67054eb94"
     },
     "upstream/manifest.json": {
-      "sha256": "77a696773e9fd3e3c85db861a9f952a8f73cc4fe2c6f89ee491fbcad94b6fc75"
+      "sha256": "81bd6029e6e160aee2923555c6f006d3bbddfc1a68a0bce12b593684d0a6aea0"
     }
   }
 }
