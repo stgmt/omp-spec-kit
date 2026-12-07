@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "35b9b748df9890fe61c98ed66d1a665540528b20e952b46db22c544d02355276",
+  "aggregateSha256": "e752ad3623e0656427e9e858ec1359c632f440135eb6d9779836bed54c3a7f93",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -2730,8 +2730,8 @@
     },
     {
       "path": "tests/step-definitions/youtrack-spec-delivery.steps.mjs",
-      "bytes": 36376,
-      "sha256": "f4b53433a48a1ac9fdf0007c4f146e2e7a70b24740a0cc687a635921e58ef076"
+      "bytes": 36850,
+      "sha256": "35c96307d06186dc8d41c82c6586a124701731ce9f2dea1eba998f09240fb42a"
     },
     {
       "path": "tests/support/world.mjs",

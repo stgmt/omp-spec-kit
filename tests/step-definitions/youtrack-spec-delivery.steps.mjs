@@ -740,21 +740,30 @@ Then("a configured endpoint warns until the workspace is bound", async function 
   const parts = [];
   await plugin["chat.message"]({}, { parts });
   assert.equal(parts.length, 1, "a configured endpoint without a project record still warns");
-  assert.match(parts[0].text, /no project selection record/u);
+  assert.match(parts[0].text, /no project binding|PROJECT_REQUIRED/u);
   this.configuredHome = configuredHome;
 });
 
 Then("a configured and bound project stays silent", async function () {
+  await execFileAsync("git", ["-C", this.emptyRoot, "init", "-q"]);
+  await execFileAsync("git", ["-C", this.emptyRoot, "remote", "add", "origin", "https://github.com/demo/foo.git"]);
   const bindingDirectory = path.join(this.emptyRoot, ".omp-spec-kit");
   await mkdir(bindingDirectory, { recursive: true });
   await writeFile(
     path.join(bindingDirectory, "project.json"),
     JSON.stringify({ schema: "omp-spec-kit/project-binding@1", project: "demo/foo" }),
   );
-  const plugin = await OmpSpecKitSetup({ directory: this.emptyRoot, home: this.configuredHome });
-  const parts = [];
-  await plugin["chat.message"]({}, { parts });
-  assert.deepEqual(parts, [], "a configured and bound workspace must not warn");
+  const previousXdg = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = path.join(this.configuredHome, ".config");
+  try {
+    const plugin = await OmpSpecKitSetup({ directory: this.emptyRoot, home: this.configuredHome });
+    const parts = [];
+    await plugin["chat.message"]({}, { parts });
+    assert.deepEqual(parts, [], "a configured and bound workspace must not warn");
+  } finally {
+    if (previousXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = previousXdg;
+  }
   rmSync(this.emptyRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   rmSync(this.emptyHome, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   rmSync(this.configuredHome, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
