@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "c2fdfcb20697cef3295afce0084e2e1af8d7aa0e18e3239818d29b58694f9313",
+  "aggregateSha256": "ef2442662edf4a6338ac4b4682880dbd73a7e06c5cc4f756bb3af41b33953871",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -136,7 +136,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/manifest.json",
       "bytes": 5914,
-      "sha256": "af05892152a77e4cf6c6c5982a3a994afc104b538d21fcd6bd35288f4d61a28c"
+      "sha256": "600e7a9c414cca744e30b468e134f5fb9086bc988e35b432c17f897427bab105"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/skills/engineering-anti-bike/SKILL.md",
@@ -155,8 +155,8 @@
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/adapters/tool-contracts.js",
-      "bytes": 62309,
-      "sha256": "90240a29aff0bdb84c2189b65a48739a7dcb1e46c4ba9b28d6b1ff4aea7ada3e"
+      "bytes": 62449,
+      "sha256": "b386153d8a58e782a1021f696b3931772521d8f85a520a82b68c1fb02ee1be36"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/authoring/elicitation-guard.js",
@@ -306,7 +306,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/manifest.json",
       "bytes": 3883,
-      "sha256": "dab0e1fc43a9027f0c87af265c0d0e40e902024935301c8859a49fc6825f5837"
+      "sha256": "b51aa9f740ebfa08b804ae256988e3959e940f455fb9ed591543e975e69a0e2c"
     },
     {
       "path": "plugins/omp-spec-kit/hooks/hooks.json",
