@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "2edee35caae00166fc5b31c1fad74c3c5deb8ec6d34f082effc79fac59942f62",
+  "aggregateSha256": "5c2664a6e3d46d260927312c156c2fd7f765d1193ab32cc2dc8b34a2d1871f60",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -10,8 +10,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 53178,
-      "sha256": "b3d5029fd61359ea77b457fa4ba250032ff78309b053456791653f8967a4b0cc"
+      "bytes": 53765,
+      "sha256": "8271af52158dbb80e984bc3f28915620329fa41b4b5aae88ed0c36545eb95626"
     },
     {
       "path": "LICENSE",
@@ -55,8 +55,8 @@
     },
     {
       "path": "package.json",
-      "bytes": 8579,
-      "sha256": "399407a06a1b565eacd4692e942c704547d13cda670ec72f455fbda16d3fe662"
+      "bytes": 8625,
+      "sha256": "c10875be39db16ef548a40919711defa19e5000dc854a5c98a25466f5e77d6d4"
     },
     {
       "path": "plugins/omp-spec-kit/.claude-plugin/plugin.json",
@@ -2359,6 +2359,11 @@
       "sha256": "0ca5e840368fa2fb7aa8ee6adbde180cfe9a8db8354556d38442efe418acf6ac"
     },
     {
+      "path": "tests/helpers/isolate-user-env.mjs",
+      "bytes": 781,
+      "sha256": "23a2a464f99c01cd6f1fe7f4eedae98e49b91501444ec8c9cba145d9158d1bc5"
+    },
+    {
       "path": "tests/helpers/kernel-world.mjs",
       "bytes": 10448,
       "sha256": "8fc5dbef2e8673d3759f896fbde199f22816ebc018eedfd11a1f1c5c656bc2ae"
@@ -2755,8 +2760,8 @@
     },
     {
       "path": "tests/test-harness.test.mjs",
-      "bytes": 1168,
-      "sha256": "7b40a922c6cfbf773b5678e3bc3748527085a72e660b91592c772b65c99bcde3"
+      "bytes": 3407,
+      "sha256": "9efbe1ee60ac4ff306f122e95c9355d0b765f179ad073135b18a6de0ee7e3e43"
     },
     {
       "path": "tests/unit/service/board-card-keys.test.mjs",
@@ -2860,8 +2865,8 @@
     },
     {
       "path": "tests/unit/service/setup-warning.test.mjs",
-      "bytes": 6997,
-      "sha256": "0226899cade548b617a197d9cf2b4d847833bc95693de8bfe7225c6941beb159"
+      "bytes": 7065,
+      "sha256": "5f549405d7907c553bef190ef5ac1d138cfa7f0ada0f8060d8f22b80238f333f"
     },
     {
       "path": "tests/unit/service/spec-app-dashboard.test.mjs",
