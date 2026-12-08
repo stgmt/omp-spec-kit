@@ -14,7 +14,7 @@ import { changedReadyCoverageFindings, changedTaskCoverageFindings, coverageRegi
 import { introducedDefinitionFindings } from "../authoring/definition-integrity.js";
 import { readRepositorySpecs } from "../kernel/adapters/fs.js";
 import { buildKernelGraph } from "../kernel/graph/build.js";
-import { canonicalDocumentFilename, GHERKIN_DOCUMENT_KINDS, isLegacySpecificationDocument } from "../kernel/types.js";
+import { canonicalDocumentFilename, canonicalDocumentKind, GHERKIN_DOCUMENT_KINDS, isLegacySpecificationDocument } from "../kernel/types.js";
 import { gherkinPairFindings, parseGherkinDocument } from "../kernel/parsers/gherkin.js";
 
 const SPEC_BINDING_FILE = ".spec-kit.json";
@@ -81,7 +81,7 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
     }
   }
 
-  async function createCanonical({ project, spec, requestId, login, skeleton = true, role = null, demo = false }) {
+  async function createCanonical({ project, spec, requestId, login, skeleton = true, role = null, demo = false, specFiles = null }) {
     const mount = await mounts.ensureRepo(project);
     const branch = specBranchName(spec);
     // A branch with this name means the slug is taken repository-wide, even
@@ -112,6 +112,18 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
         const specDir = path.join(dir, ".specs", spec);
         await mkdir(specDir, { recursive: true });
         await writeFile(path.join(specDir, "README.md"), `# ${spec}\n\nStatus: DRAFT\n`);
+      }
+      // A validated createSpec scaffold is published as the branch's initial
+      // commit, so a refused apply never leaves an empty branch behind.
+      if (specFiles !== null) {
+        const specDir = path.join(dir, ".specs", spec);
+        await mkdir(specDir, { recursive: true });
+        for (const file of specFiles) {
+          if (!canonicalDocumentKind(file.document, spec) || !Buffer.isBuffer(file.bytes)) {
+            throw new Error("invalid validated scaffold file");
+          }
+          await writeFile(path.join(specDir, file.document), file.bytes);
+        }
       }
       await mount.git.run(["-C", dir, "add", "-A"], { cwd: mount.cwd });
       await mount.git.run([
@@ -744,8 +756,8 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
 
   return {
     /** Used by the spec_patch write path when createSpec targets a new slug. */
-    async ensureCanonical({ project, spec, requestId, login, demo = false }) {
-      return createCanonical({ project, spec, requestId, login, skeleton: false, demo });
+    async ensureCanonical(request) {
+      return createCanonical({ ...request, skeleton: false });
     },
     async run({ args, project, requestId, login, force = false, role = null }) {
       const parsed = parseArgs(args);

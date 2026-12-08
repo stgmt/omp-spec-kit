@@ -46,7 +46,7 @@
       "sha256": "25c3f5808affc370b31b763034044a7e9cac6f54510ceda16787ef5088df6bfb"
     },
     "upstream/adapters/tool-contracts.js": {
-      "sha256": "b386153d8a58e782a1021f696b3931772521d8f85a520a82b68c1fb02ee1be36"
+      "sha256": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21"
     },
     "upstream/authoring/elicitation-guard.js": {
       "sha256": "4c86660e730306356037b5afbbfc8a96fa7033a1d0f70ca0fc7e66de40b3061c"
@@ -136,7 +136,7 @@
       "sha256": "a2283e9347fcaaf3a61125b64531c85dcdfce9ac20937dc929e468b67054eb94"
     },
     "upstream/manifest.json": {
-      "sha256": "b51aa9f740ebfa08b804ae256988e3959e940f455fb9ed591543e975e69a0e2c"
+      "sha256": "aaaec64b4700d067d9b37daa44e45a332d01187c08a8def561b8788bc5910679"
     }
   }
 }

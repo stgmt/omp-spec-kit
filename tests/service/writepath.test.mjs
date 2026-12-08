@@ -417,33 +417,33 @@ describe("write path over POST /mcp (live-verified identity)", () => {
     }
   });
 
-  it("creates a canonical branch when createSpec targets a new slug", async () => {
+  it("publishes the createSpec scaffold only after the first write is allowed", async () => {
     const { bare, url, tokens } = await setup();
-    const result = await callTool(url, tokens.alice, "spec_patch", {
+    const args = {
       intent: "createSpec",
       spec: "created-spec",
       title: "Created Spec",
       reason: "branch bootstrap",
       dryRun: false,
       requestId: "create-spec-1",
-    });
-    const retried = result.isError
-      ? await callTool(url, tokens.alice, "spec_patch", {
-          intent: "createSpec",
-          spec: "created-spec",
-          title: "Created Spec",
-          reason: "branch bootstrap",
-          dryRun: false,
-          requestId: "create-spec-2",
-        })
-      : result;
-    if (retried.isError) assert.fail(JSON.stringify(retried.structuredContent ?? {}).slice(0, 1500));
-    assert.equal(retried.isError, false, JSON.stringify(retried.structuredContent ?? {}).slice(0, 1500));
-    assert.equal(retried.structuredContent.data.outcome, "APPLIED");
+    };
+    // The first creation of canonical Markdown is refused by the elicitation
+    // guard. That refusal must not leave a remote branch behind.
+    const first = await callTool(url, tokens.alice, "spec_patch", args);
+    assert.equal(first.structuredContent.ok, true);
+    assert.equal(first.structuredContent.data.outcome, "REFUSED");
+    assert.equal(first.structuredContent.data.error.code, "ELICITATION_REQUIRED");
+    await assert.rejects(git(bare, ["rev-parse", "--verify", "refs/heads/spec-created-spec"]), /fatal|unknown revision|Needed a single revision/iu);
+
+    const second = await callTool(url, tokens.alice, "spec_patch", { ...args, requestId: "create-spec-2" });
+    if (second.isError) assert.fail(JSON.stringify(second.structuredContent ?? {}).slice(0, 1500));
+    assert.equal(second.structuredContent.data.outcome, "APPLIED");
     assert.equal(await git(bare, ["rev-parse", "--verify", "refs/heads/spec-created-spec"]).then(() => true), true);
     const metadata = JSON.parse(await git(bare, ["show", "spec-created-spec:.spec-kit.json"]));
     assert.equal(metadata.project, "stgmt/alpha");
     assert.equal(metadata.spec, "created-spec");
+    assert.match(await git(bare, ["show", "spec-created-spec:.specs/created-spec/README.md"]), /# Created Spec/u);
+    assert.match(await git(bare, ["show", "spec-created-spec:.specs/created-spec/REQUIREMENTS.md"]), /Status: DRAFT/u);
   });
 
   it("reports a push failure as retryable and keeps the commit on the clone", async () => {

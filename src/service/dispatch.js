@@ -11,6 +11,7 @@ import {
   normalizeToolArguments,
 } from "../adapters/tool-contracts.js";
 import { withServedProject } from "../adapters/query-service.js";
+import { canonicalGitRepository } from "../kernel/repository-identity.js";
 import { requireScope } from "./scope.js";
 
 const SUPPORTED_SCHEMA_VERSIONS = new Set([undefined, "spec-kernel@1", KERNEL_SCHEMA_VERSION]);
@@ -175,8 +176,14 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
       return { envelope: invalidRequest(operation, requestId, "requestId must be a string or null", { parameter: "requestId", expected: "string|null", receivedType: typeof requestId }) };
     }
 
-    const { project: rawProject, identity: _retiredIdentity, force, schemaVersion, requestId: _requestId, ...restArgs } = raw;
+    const { project: rawProject, gitRepository, identity: _retiredIdentity, force, schemaVersion, requestId: _requestId, ...restArgs } = raw;
     void _retiredIdentity;
+    if (rawProject !== undefined && (typeof rawProject !== "string" || rawProject.trim() === "")) {
+      return { envelope: invalidRequest(operation, requestId, "project must be a non-empty string", { parameter: "project", expected: "owner/project", receivedType: typeof rawProject }) };
+    }
+    if (gitRepository !== undefined && (typeof gitRepository !== "string" || (canonicalGitRepository(`https://${gitRepository}`) !== gitRepository && canonicalGitRepository(`ssh://${gitRepository}`) !== gitRepository))) {
+      return { envelope: invalidRequest(operation, requestId, "gitRepository must be a canonical credential-free Git repository identity", { parameter: "gitRepository", expected: "host[:port]/full/path", receivedType: typeof gitRepository }) };
+    }
     // declaredWorktree routes by a local filesystem path, which only the local
     // stdio/test transport can honor. Accepting it here would silently serve a
     // different corpus than the caller asked for.
@@ -225,23 +232,47 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
     let resolved;
     let bypassScope = selfServiceRegistration;
     if (selfServiceRegistration) {
+      if (gitRepository !== undefined) {
+        return { envelope: invalidRequest(operation, requestId, "gitRepository cannot be used when registering a project", { parameter: "gitRepository" }) };
+      }
       if (typeof rawProject !== "string" || rawProject.trim().length === 0) {
         return { envelope: invalidRequest(operation, requestId, "project is required to register it", { parameter: "project", expected: "owner/project" }) };
       }
       resolved = { project: rawProject.trim(), source: "explicit" };
     } else {
-      resolved = resolveProject({ scope, rawProject, operation, requestId, listing });
+      if (gitRepository !== undefined && !(typeof rawProject === "string" && rawProject.trim().length > 0)) {
+        const matches = scope.projects.filter((project) => {
+          const binding = mounts.bindingFor?.(project);
+          return binding && canonicalGitRepository(binding.repoUrl) === gitRepository;
+        });
+        if (matches.length !== 1) {
+          return {
+            envelope: errorEnvelope(operation, requestId, matches.length === 0 ? "GIT_REPOSITORY_NOT_FOUND" : "GIT_REPOSITORY_AMBIGUOUS", matches.length === 0
+              ? "no active repository binding in the caller's scope matches gitRepository"
+              : "multiple active repository bindings in the caller's scope match gitRepository", { parameter: "gitRepository" }),
+          };
+        }
+        resolved = { project: matches[0], source: "gitRepository" };
+      } else {
+        resolved = resolveProject({ scope, rawProject, operation, requestId, listing });
+      }
       if (resolved.error) {
         // Preflight is the doctor: an owner asking about a project outside its
         // scope must get the diagnosis (registered? bound? which credential is
         // missing) instead of a bare refusal, because that answer is what
         // tells them to register it. The caller is already verified and holds
         // the owner role; the handler below never leaves the store.
-        const ownerPreflight = contract.operation === "mcpPreflight" && ctx?.role === "owner"
+        const ownerPreflight = gitRepository === undefined && contract.operation === "mcpPreflight" && ctx?.role === "owner"
           && typeof rawProject === "string" && rawProject.trim().length > 0;
         if (!ownerPreflight) return { envelope: resolved.error };
         resolved = { project: rawProject.trim(), source: "explicit" };
         bypassScope = true;
+      }
+      if (gitRepository !== undefined && rawProject !== undefined) {
+        const binding = mounts.bindingFor?.(resolved.project);
+        if (!binding || canonicalGitRepository(binding.repoUrl) !== gitRepository) {
+          return { envelope: errorEnvelope(operation, requestId, "GIT_REPOSITORY_NOT_FOUND", "no active repository binding in the caller's scope matches gitRepository and project", { parameter: "gitRepository" }) };
+        }
       }
     }
 

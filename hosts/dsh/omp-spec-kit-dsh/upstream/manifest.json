@@ -2,10 +2,10 @@
   "schema": "omp-spec-kit-dsh-upstream@1",
   "source": "omp-spec-kit",
   "generatedBy": "scripts/build-dsh-bundle.mjs",
-  "upstreamVersion": "4.0.2",
+  "upstreamVersion": "4.0.3",
   "files": {
     "adapters/tool-contracts.js": {
-      "sha256": "b386153d8a58e782a1021f696b3931772521d8f85a520a82b68c1fb02ee1be36"
+      "sha256": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21"
     },
     "authoring/elicitation-guard.js": {
       "sha256": "4c86660e730306356037b5afbbfc8a96fa7033a1d0f70ca0fc7e66de40b3061c"

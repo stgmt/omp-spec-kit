@@ -307,7 +307,9 @@ async function handleMessage(message) {
           // ignored (the hosted transport selects by project instead).
           const declaredRoot = args.project !== undefined
             ? { ok: false, code: "PROJECT_CONTEXT_UNSUPPORTED", message: "project selection belongs to the hosted transport; this local transport selects a corpus with declaredWorktree (absolute worktree path)", parameter: "project", expected: "declaredWorktree (absolute path)" }
-            : args.topic !== undefined
+            : args.gitRepository !== undefined
+              ? { ok: false, code: "GIT_REPOSITORY_ROUTING_UNSUPPORTED", message: "gitRepository selection belongs to the hosted transport; this local transport selects a corpus with declaredWorktree", parameter: "gitRepository", expected: "declaredWorktree (absolute path)" }
+              : args.topic !== undefined
               ? { ok: false, code: "TOPIC_CONTEXT_UNSUPPORTED", message: "topic selection belongs to the hosted transport; select a local worktree with declaredWorktree instead", parameter: "topic", expected: "declaredWorktree (absolute path)" }
             : args.declaredWorktree === undefined || args.declaredWorktree === null
               ? null

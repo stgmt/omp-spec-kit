@@ -1,50 +1,13 @@
 import { cp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { commitMessage } from "./git.js";
+import { serviceErrorEnvelope as errorEnvelope } from "./dispatch.js";
 import { reconcileClone } from "./sync.js";
 import { validateSpecBinding } from "./spec-binding.js";
 import { canonicalJson, sha256, specificationDirectoryDigest } from "../authoring/transactions.js";
+import { canonicalDocumentKind } from "../kernel/types.js";
 import { decodeHostedSnapshot, materializeBranchRoot, repositoryBindingId } from "./migration-snapshot.js";
 import { publishTagName, createOwnedPublicationTag, pushBranchAndPublicationTag, removeOwnedPublicationTag, protectPublicationTag, removePublicationProtection, publicationProtectionRef } from "./publish.js";
-
-function errorEnvelope(operation, requestId, code, message, extra = {}) {
-  return {
-    schemaVersion: "spec-kernel@2",
-    requestId: requestId ?? null,
-    operation,
-    ok: false,
-    graph: null,
-    page: null,
-    data: null,
-    error: {
-      code,
-      message,
-      operation,
-      parameter: null,
-      receivedType: null,
-      receivedSummary: null,
-      expected: null,
-      limitName: null,
-      limitValue: null,
-      observedValue: null,
-      specSlug: null,
-      localId: null,
-      canonicalId: null,
-      path: null,
-      anchor: null,
-      headingOccurrenceId: null,
-      linkOccurrenceId: null,
-      rewriteKey: null,
-      candidates: [],
-      diagnosticIds: [],
-      retryable: false,
-      causeCode: null,
-      ...extra,
-    },
-    diagnostics: [],
-    provenance: null,
-  };
-}
 
 function shortHash(hash) {
   return typeof hash === "string" && hash.length > 0 ? hash.slice(0, 12) : "patch";
@@ -154,7 +117,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
       if (migration && (typeof requestId !== "string" || /[\r\n\u0000]/u.test(requestId))) {
         return { envelope: errorEnvelope("specPatch", requestId, "INVALID_REQUEST", "migration requestId must be a single line", { parameter: "requestId", specSlug: spec }) };
       }
-      if (topic !== null && ["archiveSpec", "approveBddCoverage"].includes(args.intent)) {
+      if (topic !== null && ["archiveSpec", "approveBddCoverage", "createSpec"].includes(args.intent)) {
         return { envelope: errorEnvelope("specPatch", requestId, "INVALID_REQUEST", `${args.intent} must use the canonical branch`, { parameter: "topic", specSlug: spec }) };
       }
       const holder = ctx.identity.login;
@@ -210,14 +173,16 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
       }
 
       let worktree = null;
+      let createPending = false;
       if (spec !== null) {
         try {
           worktree = await mounts.worktreeFor(project, spec, { topic, strict: migration || topic !== null, preserveChanges: true });
         } catch (error) {
           if (error?.code === "SPEC_BRANCH_MISSING" && args.intent === "createSpec" && branchManager) {
-            const created = await branchManager.ensureCanonical({ project, spec, requestId, login: holder });
-            if (!created.ok && created.error?.code !== "SPEC_EXISTS") return { envelope: created };
-            worktree = await mounts.worktreeFor(project, spec, { preserveChanges: true });
+            // Apply the scaffold to the read root first; create the remote
+            // branch only after a fully APPLIED result. A refused first create
+            // therefore leaves no empty branch behind.
+            createPending = true;
           } else {
             return {
               envelope: errorEnvelope("specPatch", requestId, error?.code ?? "INTERNAL_ERROR", String(error?.message ?? error), {
@@ -348,6 +313,42 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
           : fix);
       }
       if (!(envelope.ok && envelope.data?.outcome === "APPLIED")) return { envelope };
+      if (createPending) {
+        const prefix = `.specs/${spec}/`;
+        const entries = envelope.data.receipt?.changedDocuments;
+        const specFiles = [];
+        try {
+          if (!Array.isArray(entries) || entries.length === 0) throw new Error("validated scaffold receipt is empty");
+          for (const entry of entries) {
+            if (typeof entry.path !== "string" || !entry.path.startsWith(prefix)) throw new Error("invalid scaffold receipt path");
+            const document = entry.path.slice(prefix.length);
+            if (!canonicalDocumentKind(document, spec)) throw new Error("invalid scaffold document");
+            const bytes = await readFile(path.join(root, ".specs", spec, document));
+            if (sha256(bytes) !== entry.afterSha256) throw new Error("validated scaffold changed before publication");
+            specFiles.push({ document, bytes });
+          }
+        } catch (error) {
+          queryService.forgetApplied?.(requestId);
+          await mounts.refreshProject?.(project).catch((refreshError) => logger(`refresh after invalid scaffold failed for ${project}/${spec}: ${refreshError.message}`));
+          return { envelope: errorEnvelope("specPatch", requestId, "INTERNAL_ERROR", `the isolated scaffold could not be published: ${error.message}`, { causeCode: "SCAFFOLD_CREATE_FAILED", retryable: true, specSlug: spec }) };
+        }
+        let created;
+        try {
+          created = await branchManager.ensureCanonical({ project, spec, requestId, login: holder, specFiles });
+        } catch (error) {
+          created = { ok: false, error: { code: error?.code ?? "SCAFFOLD_PUBLISH_FAILED" } };
+        }
+        if (!created.ok) {
+          queryService.forgetApplied?.(requestId);
+          await mounts.refreshProject?.(project).catch((refreshError) => logger(`refresh after failed create failed for ${project}/${spec}: ${refreshError.message}`));
+          return { envelope: errorEnvelope("specPatch", requestId, "CONFLICT", "specification branch could not be created after the scaffold was validated", { causeCode: created.error?.code ?? null, retryable: true, specSlug: spec }) };
+        }
+        await mounts.refreshProject?.(project).catch((refreshError) => logger(`refresh after create failed for ${project}/${spec}: ${refreshError.message}`));
+        await publish?.publishSpec?.(project, spec).catch((publishError) => logger(`publish after create failed for ${project}/${spec}: ${publishError.message}`));
+        projection?.syncNow();
+        logger(`created ${project}/${spec} with ${specFiles.length} scaffold documents`);
+        return { envelope };
+      }
       if (worktree === null) return { envelope };
       const { git, cwd, branch } = worktree;
       let committedHead = null;
