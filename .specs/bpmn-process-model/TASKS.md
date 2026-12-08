@@ -22,3 +22,10 @@ Status: DRAFT
 - **Requirements:** FR-5
 - **Coverage scope:** fr-5
 - **Done When:** Done when each Branch declaration becomes a BRANCH node with the canonical id <slug>:UC-<n>#<branch-id>, an undeclared branch yields BROKEN_REFERENCE, a duplicate branch id yields DUPLICATE_DEFINITION, and steps keep their inline form.
+
+## TASK-4 — omp:trace contract and reference validation
+
+- **Status:** todo
+- **Requirements:** FR-3
+- **Coverage scope:** fr-3
+- **Done When:** Done when REFS and COVERS links resolve by identifier, the round-trip contract test preserves both links and their attributes, and malformed, unqualified, broken, and duplicate links each report their code without producing TESTED_BY.
