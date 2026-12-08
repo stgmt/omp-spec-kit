@@ -1,0 +1,9 @@
+{
+  "schema": "omp-spec-kit/spec-binding@1",
+  "project": "stgmt/omp-spec-kit",
+  "spec": "repro-scaffold-probe",
+  "repo": "https://github.com/stgmt/omp-spec-kit.git",
+  "branch": "spec-repro-scaffold-probe",
+  "createdAt": "2026-12-08T00:24:06.592Z",
+  "owner": "stgmt"
+}
