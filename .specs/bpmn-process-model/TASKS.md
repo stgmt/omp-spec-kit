@@ -78,3 +78,10 @@ Status: DRAFT
 - **Requirements:** FR-11
 - **Coverage scope:** fr-11
 - **Done When:** Done when the decision document is a canonical text document, its decisions become DECISION nodes with hit policy and rule rows, a gateway trace resolves to one decision, and missing, duplicated, or hit-policy-less entries report their codes.
+
+## TASK-12 — Transformation pattern catalogue bound to the project glossary
+
+- **Status:** todo
+- **Requirements:** FR-12
+- **Coverage scope:** fr-12
+- **Done When:** Done when the skill ships each pattern with source construct, preconditions, and template, states that the catalogue is non-exhaustive and the output is a candidate, normalises labels through the project glossary operations, and reports an absent term as a warning.
