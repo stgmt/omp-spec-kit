@@ -31,11 +31,24 @@ Status: DRAFT
 - Enforcement is opt-in per specification, so the existing corpus keeps its current shape.
 - Delivery covers the document, parser, trace validation, MCP read, template, viewer, DI completeness with layout, and an authoring skill.
 
+## Related work
+
+BPMN and Gherkin have been linked before, and claiming otherwise would be false. What exists is generation, not traceability:
+
+- Mateus, Silveira, Araújo, "A Systematic Approach to Derive User Stories and Gherkin Scenarios from BPMN Models", BMSD 2023, doi 10.1007/978-3-031-36757-1_15.
+- The same authors, "Pattern-Based Automation of User Stories and Gherkin Scenarios from BPMN Models for Agile Requirement", Applied Sciences 15(17):9434, 2025, doi 10.3390/app15179434: transformation patterns and templates, a tool, validated by qualitative expert evaluation.
+- Riskiana et al., "FlowForge: A Prototype for Generating User Stories and Gherkin Test Cases from BPMN with DMN Integration and Pattern Matching", IJoICT 2025, doi 10.21108/ijoict.v10i2.1015: claims full path coverage inside a model and reports incomplete cross-pool verification and a restricted pattern library.
+- "Approach to Generating Functional Test Cases from BPMN Process Diagrams", REW 2022, doi 10.1109/rew56159.2022.00042.
+- The reverse direction exists too: "Automatic generation of business process models from user stories", 2023, doi 10.11591/ijece.v13i1.pp809-822, and Visual Narrator, 2017, doi 10.1007/s00766-017-0270-1.
+
+Packaged tooling is absent: the npm registry has no BPMN-to-Gherkin package, and a GitHub search for `bpmn+cucumber` returns two demo repositories, not a traceability tool. Generation therefore stays out of scope for this release: the goal is a stable link from a model element to an approved example, not a draft generator. The pattern catalogs in the 2025 papers are usable input for the authoring skill of FR-9, and a draft generator remains a deferred candidate.
+
 ## Rejected alternatives
 
 - `@bpmnkit/core` as the single core: strong preservation, but a young package with a builder that cannot carry extension elements and no DI in builder output.
 - A custom XML parser with no BPMN library: the notation semantics, DI, and rule set would all become our maintenance burden.
 - Trace tags duplicated in Gherkin: two sources of truth, and the Gherkin parser would have to grow a second grammar for links.
+- Generating Gherkin from BPMN paths in this release: studied and prototyped elsewhere, but a generator is not a validated link and its evaluation is qualitative.
 - A mandatory readiness rung for every specification: it would force a migration of all existing specifications for no proven benefit.
 
 ## Unknowns
