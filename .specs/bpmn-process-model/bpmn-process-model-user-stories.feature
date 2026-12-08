@@ -123,3 +123,18 @@ Feature: BPMN process model
       Given the skill catalogue and a project glossary
       When the author derives a candidate story from a process element
       Then the catalogue names the source construct, preconditions, and template and an absent term is a warning
+
+  @story:US-5
+  Rule: A compiler turns the model into candidate examples
+    Actor: Specification author
+    Goal: Get candidate stories and scenarios from the model and the decisions behind it
+    Benefit: Nothing is retyped from a picture and every candidate can be checked against the baseline
+    Covers: FR-13
+    Outcome: compile | Every enumerated path yields at most one reviewable candidate
+    ScenarioRef: compile | SCEN-bpmn-compile-candidates
+
+    @feature13 @AC-13.1 @id:SCEN-bpmn-compile-candidates
+    Scenario: A path with its decision row becomes a candidate
+      Given a process with a decision gateway whose table has three rows
+      When the compiler enumerates the paths and resolves each gateway
+      Then each covered path yields one candidate and an uncovered row is reported instead of guessed

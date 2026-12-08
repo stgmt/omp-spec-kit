@@ -71,3 +71,20 @@ Feature: BPMN process model
     Branch: unknown-term | normalise | a label is absent from the glossary | report a warning and keep the candidate | end
     ScenarioRef: bound | SCEN-bpmn-dmn-decisions
     ScenarioRef: normalised | SCEN-bpmn-pattern-catalogue
+
+  @case:UC-5 @story:US-5
+  Rule: Compile the model into candidates
+    Actor: Specification author
+    Boundary: The process document, the decision document, the baseline specification, and the glossary
+    Trigger: The author asks for candidates after the model changed
+    Precondition: The process parses, every gateway names a decision, and the baseline defines the referenced identifiers
+    Success: Each path yields at most one candidate, no identifier is invented, and a second run changes nothing
+    Step: normalise | Normalise labels through the project glossary
+    Step: enumerate | Enumerate paths from start to end and refuse cycles
+    Step: resolve | Resolve each gateway through its decision table
+    Step: map | Map each path to a declared branch of the use case
+    Step: phrase | Phrase each element with the pattern catalogue
+    Branch: compiled | phrase | every path has a row and a branch | return the candidates as a reviewable diff | end
+    Branch: gap | resolve | a row or a branch is missing | report the gap and stop that path | end
+    Branch: drift | enumerate | a re-run would change approved text | report the drift | end
+    ScenarioRef: compiled | SCEN-bpmn-compile-candidates
