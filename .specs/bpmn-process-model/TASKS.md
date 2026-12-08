@@ -92,3 +92,10 @@ Status: DRAFT
 - **Requirements:** FR-13
 - **Coverage scope:** fr-13
 - **Done When:** Done when the compiler reads the process, the decisions, the baseline specification, and the glossary, emits candidate story and use-case blocks plus scenarios with explicit Given/When/Then, reuses declared branches by id, reports uncovered rows and unmapped paths, invents no identifier, writes nothing to .specs, and a second run over unchanged inputs produces an empty diff.
+
+## TASK-14 — Pipeline stages with guards and stage rules
+
+- **Status:** todo
+- **Requirements:** FR-14
+- **Coverage scope:** fr-14
+- **Done When:** Done when spec_inspect returns the stage, its artifacts and its rule set, an out-of-order write is refused with PIPELINE_OUT_OF_ORDER naming the prerequisite, and the check changes neither readiness nor validation.
