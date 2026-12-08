@@ -99,3 +99,10 @@ Status: DRAFT
 - **Requirements:** FR-14
 - **Coverage scope:** fr-14
 - **Done When:** Done when spec_inspect returns the stage, its artifacts and its rule set, an out-of-order write is refused with PIPELINE_OUT_OF_ORDER naming the prerequisite, and the check changes neither readiness nor validation.
+
+## TASK-15 — Interview-first authoring with recorded answers
+
+- **Status:** todo
+- **Requirements:** FR-15
+- **Coverage scope:** fr-15
+- **Done When:** Done when a brief or glossary value is produced only from a recorded interview answer, an unanswered field reports BRIEF_UNANSWERED, no default is substituted, and writes go through spec_patch without the user editing files.
