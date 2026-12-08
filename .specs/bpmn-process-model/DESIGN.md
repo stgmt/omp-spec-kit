@@ -45,3 +45,13 @@ The corpus is built from canonical document names, and a file whose name is not 
 - A graph test for `BPMN_TRACE` edges in both directions and for `BRANCH` ids from the Gherkin pair.
 - A scaffold test for the template, its geometry, and byte-identical regeneration.
 - The licence report and a viewer test that asserts the watermark node is present and not overlapped.
+
+## Decision model (DMN)
+
+- Document kind `DMN_DECISIONS`, fixed name `<slug>-decisions.dmn`, and `.dmn` added to `TEXT_EXTENSIONS` so the document service serves XML instead of base64.
+- Parser: `src/kernel/parsers/dmn.js`, built on `dmn-moddle@12.3.0` (MIT, bpmn.io, DMN 1.3). It reads `dmn:definitions` → `dmn:decision` → `dmn:decisionTable` and returns one `DECISION_TABLE` definition per decision.
+- Local ids are `DMN-<n>` in document order. `DEC-<n>` stays reserved for DESIGN decisions: reusing it would make every `<slug>:DEC-1` reference ambiguous and the resolver would answer `AMBIGUOUS_TARGET`. This is why FR-11 was corrected before implementation.
+- Node attributes: `name`, `hitPolicy` (explicit, or the inherited default `UNIQUE`), `rules` (row count), `inputs`, `outputs`, and `decisionId` (the XML `id`, kept for round-trip identity). A table without an explicit hit policy yields `DMN_HIT_POLICY_MISSING`.
+- Hardening mirrors the BPMN parser: doctype, external entity, or external schema yields `DMN_UNSAFE_XML`; the 2 MiB and 5000-element caps apply; no network access. Engine namespaces (`camunda`, `kie`, `zeebe`) yield `DMN_ENGINE_EXTENSION` at warning severity, and their elements are preserved as raw XML.
+- The scaffold never writes a `.dmn` stub: `createSpec` iterates `DOCUMENT_KINDS`, and a name-derived stub whose body is a Markdown heading is not a DMN document. XML kinds are skipped until their own template task lands.
+- Prior art: `edjenguelemutsi-hub/bpmn2dmn` (MIT) extracts a decision requirements diagram from BPMN with six patterns, stable ids such as `Decision_T3`, a trace element on every node, and eight invariants. It is not adopted: it generates decisions from gateways, while this specification only needs a place to keep an authored decision table plus a validated link from the model to it.
