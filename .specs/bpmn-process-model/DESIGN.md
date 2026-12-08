@@ -55,3 +55,46 @@ The corpus is built from canonical document names, and a file whose name is not 
 - Hardening mirrors the BPMN parser: doctype, external entity, or external schema yields `DMN_UNSAFE_XML`; the 2 MiB and 5000-element caps apply; no network access. Engine namespaces (`camunda`, `kie`, `zeebe`) yield `DMN_ENGINE_EXTENSION` at warning severity, and their elements are preserved as raw XML.
 - The scaffold never writes a `.dmn` stub: `createSpec` iterates `DOCUMENT_KINDS`, and a name-derived stub whose body is a Markdown heading is not a DMN document. XML kinds are skipped until their own template task lands.
 - Prior art: `edjenguelemutsi-hub/bpmn2dmn` (MIT) extracts a decision requirements diagram from BPMN with six patterns, stable ids such as `Decision_T3`, a trace element on every node, and eight invariants. It is not adopted: it generates decisions from gateways, while this specification only needs a place to keep an authored decision table plus a validated link from the model to it.
+
+## One pipeline: process, decisions, examples
+
+Three artifacts, one source of truth each, and links only in one direction that the graph derives back:
+
+1. **BPMN owns order** — who acts, in what sequence, where the work splits and joins.
+2. **DMN owns decisions** — the condition behind a gateway lives in a decision table and nowhere else. The gateway names the table (`DMN-<n>`), so a reader goes from the branch to the rule that chose it.
+3. **Gherkin owns examples** — approved scenarios. An example is never inferred: the owner approves it, and the approval is what makes it authoritative.
+4. **The XML trace owns links** — a flow node or a flow names the requirement, criterion, story, branch or scenario it serves; the graph derives the reverse direction, so a requirement lists the elements that name it.
+
+### How compilation reads them
+
+Compilation is a reader of the three artifacts, never a fourth source:
+
+1. Enumerate paths from a start event to an end event, honouring gateways and refusing to run through cycles.
+2. At each gateway, read the named decision table: its rows supply the conditions and outcomes that select the branch.
+3. Along the path, phrase each element with the pattern catalogue, normalising labels through the project glossary.
+4. Emit a **candidate** scenario per path: `Given` the state before the branch, `When` the triggering event, `Then` the observable outcome, with the path's element ids kept as anchors.
+5. A candidate becomes an example only after approval; an unapproved candidate is invisible to coverage and cannot make a requirement look covered.
+
+### Worked example
+
+Process: `Запрос → Проверить баланс пула → XOR «Ёмкость есть?»`; the `no` branch is `Включить троттлинг → Отправить warning → Запрос отложен`. The gateway carries `<omp:trace ref="spec:DMN-1" kind="REFS"/>`, its `no` flow carries `ref="spec:UC-1#throttled"`, and the warning task carries `ref="spec:FR-7"`.
+
+Decision table `DMN-1` (hit policy `FIRST`): capacity above zero → `available`; capacity exhausted and inside the window → `queued`; capacity exhausted and outside the window → `throttle`.
+
+Compilation reads the table, selects the `throttle` row for the third path, and produces the candidate:
+
+```gherkin
+Scenario: A request with exhausted capacity is throttled
+  Given the pool has no free capacity and the throttle window has passed
+  When the client sends a request
+  Then the request is not routed, throttling starts for two minutes, and a warning is sent
+```
+
+The `Then` clause names what the path's final elements promise, the `Given` cites the rule that chose the branch, and the anchors `UC-1#throttled` and `FR-7` keep the example attached to the specification it belongs to.
+
+### What the pipeline refuses to do
+
+- Execute a decision or claim that a test ran.
+- Invent a condition that no table row states: an uncovered combination stays a question for the owner.
+- Treat a generated sentence as approved coverage.
+- Emit a main-success scenario by guesswork: the rule set decides which paths exist, and a missing rule is reported, not filled.
