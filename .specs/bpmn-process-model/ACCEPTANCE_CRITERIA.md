@@ -94,10 +94,33 @@
 **Then** the skill lists each pattern with its source construct, preconditions, and target template, it states that the catalogue is non-exhaustive and the result is a candidate, label normalisation reads the project glossary through the glossary operations, a forbidden term is reported, and an absent term yields `GLOSSARY_TERM_MISSING` as a warning.
 
 ## AC-13.1: Compilation
-
 **Given** a process with a decision gateway whose table has three rows, a specification that already declares `UC-1` with two branches and `FR-2`, and a glossary
 **When** the compiler runs over that model
 **Then** each enumerated path yields at most one candidate with explicit `Given`, `When`, `Then`, the branch declarations are reused by their existing ids rather than re-declared, an uncovered row yields `COMPILE_UNCOVERED_DECISION`, a path without a branch yields `COMPILE_UNMAPPED_BRANCH`, no new requirement or criterion definition is written, and a second run over unchanged inputs produces an empty diff.
+
+## AC-14.1: Pipeline stages
+
+**Given** a specification at the `process` stage and a write that belongs to `decisions`
+**When** `spec_inspect(check="pipeline")` runs and the write is attempted
+**Then** the check names the current stage, its required artifacts, and its rule set; the write is refused with `PIPELINE_OUT_OF_ORDER` naming the missing prerequisite; and neither readiness nor the validation verdict changes.
+
+## AC-15.1: Interview authoring
+
+**Given** an empty brief and a user session
+**When** the agent collects the brief
+**Then** it asks one blocking question at a time, records each answer as evidence with its source, writes only through `spec_patch`, reports `BRIEF_UNANSWERED` for a value without an answer, substitutes no default, and never asks the user to edit a specification file directly.
+
+## AC-16.1: YAML glossary
+
+**Given** a glossary with two terms that relate through `broader` and `narrower`
+**When** a model label or a scenario step uses a term outside the file, a forbidden form, or a broken relation
+**Then** the missing term yields a warning, the forbidden form in a step yields an error, the broken relation is rejected, and no Markdown glossary is introduced.
+
+## AC-17.1: Process brief
+
+**Given** a specification that declares the model required and has no brief
+**When** the model is drafted
+**Then** the draft is refused with `BRIEF_FIELD_MISSING` for an unnamed actor, decision, or data object, and a brief field without an interview source is reported as `BRIEF_UNANSWERED`.
 
 ## AC-NFR-COMPATIBILITY-2.1: DMN subset
 

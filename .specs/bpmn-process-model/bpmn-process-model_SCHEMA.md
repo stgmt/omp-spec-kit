@@ -18,3 +18,38 @@ The document is `.specs/<slug>/<slug>-process.bpmn`, one per specification, plai
 ## SCHEMA-4: Diagnostics
 
 Error: `BPMN_MALFORMED`, `BPMN_UNSAFE_XML`, `BPMN_FLAG_INVALID`, `BPMN_DOCUMENT_MISSING`, `BPMN_EXEMPTION_UNJUSTIFIED`, `BPMN_TRACE_DUPLICATE`, `BPMN_LAYOUT_FAILED`. Warning: `BPMN_DI_INCOMPLETE`, `BPMN_FLAG_MISSING`, `BPMN_ENGINE_EXTENSION`. Existing codes are reused for reference failures: `MALFORMED_REFERENCE`, `UNQUALIFIED_CROSS_SPEC_REFERENCE`, `BROKEN_REFERENCE`, `DUPLICATE_DEFINITION`, `FILE_TOO_LARGE`, `CORPUS_LIMIT_EXCEEDED`.
+
+## SCHEMA-5: Glossary document
+
+`GLOSSARY.yaml`, `schema: omp-spec-kit/glossary@1`. Top level: `schema` and `terms`. `terms` is a mapping whose key is the canonical term and whose value carries `definition` (required, nonempty), `synonyms` (list), `forbidden` (list), and the optional relations `broader`, `narrower`, `related` (lists). Every relation target SHALL be a key of `terms`. A term used in a BPMN label or a scenario step and absent from this mapping is `GLOSSARY_TERM_MISSING`; a forbidden form inside a scenario step is `GLOSSARY_FORBIDDEN_TERM` at error severity. The graph semantics are SKOS-like but the serialisation is YAML: no RDF dependency, and the file diffs cleanly in review.
+
+## SCHEMA-6: Process brief document
+
+`PROCESS_BRIEF.yaml`, `schema: omp-spec-kit/process-brief@1`. Sections: `actors`, `triggers`, `outcomes`, `decisions`, `entities`, `exceptions`, `thresholdOwners`. Each entry carries `id` (kebab), `answer` (nonempty), and `source` naming the interview record that produced it. A `decisions` entry also names its table as `decision: DMN-<n>`, and a `thresholdOwners` entry names the decision and the owning role. A section that the model needs but the brief lacks is `BRIEF_FIELD_MISSING`.
+
+## SCHEMA-7: Pipeline stages
+
+| Stage | Required artifacts | Rule set handed to the agent |
+|---|---|---|
+| `brief` | `PROCESS_BRIEF.yaml` with answers and sources | ask one blocking question at a time; record the answer; no defaults |
+| `schema` | `<slug>_SCHEMA.md` and the brief `entities` | every entity named in the brief appears in the schema |
+| `process` | `<slug>-process.bpmn` with DI and traces | descriptive subset, one start and one end per process, verb-object task names, no crossing edges |
+| `decisions` | `<slug>-decisions.dmn` with hit policies | one table per decision point, explicit hit policy, rows ordered by precedence |
+| `trace` | `omp:trace` links from elements to FR/AC/US/UC/BRANCH | ids only, no labels; every link resolves in the same specification |
+| `compile` | candidates from FR-13 | reuse declared branches, invent no identifier, emit a diff |
+| `done` | approved examples and tasks | nothing further to author |
+
+## SCHEMA-8: Where each model input comes from
+
+| Data | Source today | If absent |
+|---|---|---|
+| Actors | `Actor:` in `USER_STORIES` and `USE_CASES` | ask in the interview and record in `actors` |
+| Triggers | `Trigger:` in `USE_CASES` | ask and record in `triggers` |
+| Steps | `Step:` in `USE_CASES` | ask and record |
+| Branches | `Branch:` in `USE_CASES` | ask and record |
+| Conditions and thresholds | `Precondition` plus refusal wording in `FR.md` | a decision row; the owner is named in `thresholdOwners` |
+| Outcomes | `Success:` and scenario `Then` | ask and record in `outcomes` |
+| Data entities | `<slug>_SCHEMA.md` | ask and record in `entities` |
+| Exceptions | refusal codes and `AC` of rejected paths | ask and record in `exceptions` |
+| Metrics and as-is baseline | none in the corpus | out of compiler scope; stays a human analysis |
+| Terms | `GLOSSARY.yaml` | interview fills it before any label is normalised |

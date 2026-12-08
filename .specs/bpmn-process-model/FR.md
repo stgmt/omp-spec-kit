@@ -83,3 +83,27 @@ The compiler SHALL reference only identifiers that already exist in the same spe
 The output SHALL be deterministic and idempotent: the same inputs produce byte-identical candidates, and a re-run over an unchanged specification produces an empty diff. The compiler SHALL NOT write specification bytes: it SHALL return a proposal through `spec_patch` for the owner to review and approve, and an unapproved candidate SHALL NOT count as coverage.
 
 **Acceptance:** [AC-13.1](ACCEPTANCE_CRITERIA.md#ac-131-compilation)
+
+## FR-14: Guide the author through ordered pipeline stages
+
+`spec_inspect(check="pipeline")` SHALL return, for one specification, the current stage among `brief`, `schema`, `process`, `decisions`, `trace`, `compile` and `done`, the artifacts that stage requires, and the exact rule set for it. A write that belongs to a later stage SHALL be refused with `PIPELINE_OUT_OF_ORDER` naming the missing prerequisite, and a stage SHALL advance only when its artifacts validate. The check SHALL be read-only and SHALL NOT change readiness, validation, or the task surface.
+
+**Acceptance:** [AC-14.1](ACCEPTANCE_CRITERIA.md#ac-141-pipeline-stages)
+
+## FR-15: Author through an interview, never by hand
+
+A specification that owns a brief or a glossary SHALL be filled through an agent interview: the agent asks one blocking question at a time, records the answer as evidence in the brief or glossary, and writes only through `spec_patch`. A value without a recorded answer SHALL be reported as `BRIEF_UNANSWERED`, and an agent SHALL NOT substitute a default for a missing answer. The user SHALL NOT be required to edit specification files directly.
+
+**Acceptance:** [AC-15.1](ACCEPTANCE_CRITERIA.md#ac-151-interview-authoring)
+
+## FR-16: Keep the glossary in YAML with graph relations
+
+Every specification MAY own `.specs/<slug>/GLOSSARY.yaml` with `schema: omp-spec-kit/glossary@1`: terms keyed by canonical form, each with a required definition, optional synonyms and forbidden forms, and optional `broader`, `narrower` and `related` relations that MUST resolve to other terms in the same file. A model label or scenario step using a term outside the file SHALL yield `GLOSSARY_TERM_MISSING` at warning severity, and a forbidden form in a scenario step SHALL yield `GLOSSARY_FORBIDDEN_TERM` at error severity. No Markdown glossary SHALL be introduced by this specification.
+
+**Acceptance:** [AC-16.1](ACCEPTANCE_CRITERIA.md#ac-161-yaml-glossary)
+
+## FR-17: Require a process brief before a required model
+
+A specification that declares `Process-Model: required` SHALL own `.specs/<slug>/PROCESS_BRIEF.yaml` naming actors, triggers, outcomes, decision points (each naming its decision table), data entities, exceptions, and threshold owners. Each field SHALL carry an `answer` and a `source` naming the interview record. The compiler SHALL read the brief before the model and SHALL refuse to draft a lane, a decision, or a data object that the brief does not name, reporting `BRIEF_FIELD_MISSING`.
+
+**Acceptance:** [AC-17.1](ACCEPTANCE_CRITERIA.md#ac-171-process-brief)
