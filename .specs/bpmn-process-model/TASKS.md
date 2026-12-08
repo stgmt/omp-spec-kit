@@ -64,3 +64,10 @@ Status: DRAFT
 - **Requirements:** FR-9
 - **Coverage scope:** fr-9
 - **Done When:** Done when the skill is registered from the installed package, names only mcp__omp-spec-kit__ tools, states scope, naming, subset, trace, geometry, and exemption rules, and leaves no copy in the user tree after an upgrade.
+
+## TASK-10 — Read-only BPMN viewer with the watermark intact
+
+- **Status:** todo
+- **Requirements:** FR-10
+- **Coverage scope:** fr-10
+- **Done When:** Done when the viewer renders read-only through bpmn-js, the bpmn.io watermark stays visible and unobstructed, the document bytes do not change, and an unsafe or malformed document shows the diagnostic text.
