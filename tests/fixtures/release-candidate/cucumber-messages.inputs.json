@@ -1,17 +1,17 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "5c2664a6e3d46d260927312c156c2fd7f765d1193ab32cc2dc8b34a2d1871f60",
+  "aggregateSha256": "c9cc3f7a1bdb86a61d07024e42894b00a642d8dcd95b264595aaf915da5dbc88",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
       "bytes": 733,
-      "sha256": "52f95bc89b8b25a9daa1e12aa454563efc666b64822037f7e8157ba49fcb724b"
+      "sha256": "360e317820f7b5d7c1fde2b48107adf7b15db12913719bcc6482e2e3ca342d1c"
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 53765,
-      "sha256": "8271af52158dbb80e984bc3f28915620329fa41b4b5aae88ed0c36545eb95626"
+      "bytes": 53775,
+      "sha256": "0cc2c69ca0bb95cdac81a47e9a11eea518aedb8fd22e8eaf75e4e9f51324d7d8"
     },
     {
       "path": "LICENSE",
@@ -51,17 +51,17 @@
     {
       "path": "package-lock.json",
       "bytes": 158299,
-      "sha256": "8e16169327d64d09d946c2006b21d8c897c3d0c41b5a285e8caffab08568c024"
+      "sha256": "9e4c90489e4a0f17a1f59dbef905714414b067bae1e7ecd6aa8ce1c390048101"
     },
     {
       "path": "package.json",
       "bytes": 8625,
-      "sha256": "c10875be39db16ef548a40919711defa19e5000dc854a5c98a25466f5e77d6d4"
+      "sha256": "7799311abff8e3f86cc37eb3908f5a15b0333e66f5c27ff9d2a08dac3c3f34c4"
     },
     {
       "path": "plugins/omp-spec-kit/.claude-plugin/plugin.json",
       "bytes": 402,
-      "sha256": "163d77b1eb638bf52820a1cdf6df803fe0d191a159f61425c0856f0c28c3b883"
+      "sha256": "75e856d3c3419a46f809dbdf25a8d938e1d18394c83968062122f7fb48efbfff"
     },
     {
       "path": "plugins/omp-spec-kit/.mcp.json",
@@ -136,7 +136,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/manifest.json",
       "bytes": 5914,
-      "sha256": "ad644ae3ce9fef9cc1c654bfb86d82cf512899040083e6ef33ef2c0a3330a6db"
+      "sha256": "6bed7951f26e1f0fc02f2b760185a5d6fba7272d9bafd5258303ce89966b7a78"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/skills/engineering-anti-bike/SKILL.md",
@@ -306,7 +306,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/manifest.json",
       "bytes": 3883,
-      "sha256": "aaaec64b4700d067d9b37daa44e45a332d01187c08a8def561b8788bc5910679"
+      "sha256": "7dc74b5187915fab7d58f4c7ad9d5d74c455f0eb29e1eff9bf99a236c3da24bf"
     },
     {
       "path": "plugins/omp-spec-kit/hooks/hooks.json",
@@ -331,7 +331,7 @@
     {
       "path": "plugins/omp-spec-kit/package.json",
       "bytes": 993,
-      "sha256": "731bbea97b4461a176be3d9a07f567299a66f3813f43b92a66379d19a769d203"
+      "sha256": "50abb0407e98a666d07409c1172ef75c641f210ac48ac24dacd1a20cb2d3e8e0"
     },
     {
       "path": "plugins/omp-spec-kit/skills/engineering-anti-bike/SKILL.md",
@@ -771,7 +771,7 @@
     {
       "path": "src/adapters/plugin-version.js",
       "bytes": 112,
-      "sha256": "8f78441f16e6f823a15fd7b7081bf990f9201756e79dae5e3a04a9e77540f0d6"
+      "sha256": "262601650b4c5762c2e1fe102998f1564fb78a4f22f7696b857d39b1c7f5f296"
     },
     {
       "path": "src/adapters/query-service.js",
@@ -1291,7 +1291,7 @@
     {
       "path": "src/v0.1/extension.js",
       "bytes": 1133,
-      "sha256": "2346c85018add84932b70286c116de56fb84af9b8200dd79dcf0c55af324b03e"
+      "sha256": "52cdbc3d3367c00f8759fe53bcec46c0a1943b078a2374978830b94bf21af1fb"
     },
     {
       "path": "tests/.rev-tmp/board.mjs",
@@ -1490,8 +1490,8 @@
     },
     {
       "path": "tests/dsh/package.test.mjs",
-      "bytes": 4520,
-      "sha256": "411ba616269a7040d032ebdcc4971846842f473bf63ef8ca0d81988628fb0387"
+      "bytes": 4694,
+      "sha256": "9db7d76c610ca326c1af9cd5386abfeba1e81f099ac212232dc6d971095707e4"
     },
     {
       "path": "tests/dsh/session.test.mjs",

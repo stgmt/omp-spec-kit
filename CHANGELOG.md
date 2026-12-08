@@ -2,7 +2,7 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
-## Unreleased
+## 4.0.4 — 2026-12-08
 
 ### Fixed
 - **The unit suite no longer reads the developer's real user configuration.** `npm run test:unit` now imports `tests/helpers/isolate-user-env.mjs`, which points `HOME`, `USERPROFILE`, `APPDATA` and `XDG_CONFIG_HOME` at a fresh temporary directory before test modules load. The `setup-warning` case that passed an explicit endpoint environment without a home used the machine's real `omp-spec-kit/config.json`, so a developer with a `stgmt/tokenplan` binding saw a false failure while CI stayed green. Product behavior is unchanged; this is test isolation only.
