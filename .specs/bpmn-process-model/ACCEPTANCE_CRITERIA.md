@@ -166,7 +166,7 @@
         "FR-11"
       ],
       "rule": "US-4",
-      "approvedSourceSha256": "84bde51733d226679be5ff9a90620c1c8e44613b58e2bdabb24051ad25b8b2a6",
+      "approvedSourceSha256": "5ff97e0d7f6acab7f7590b00b9ea1ebec870572f37dd688a3f5e109aea3a0bbd",
       "approvedExamples": [
         {
           "ref": "SCEN-bpmn-dmn-decisions",
