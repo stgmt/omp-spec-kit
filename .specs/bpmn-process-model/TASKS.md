@@ -50,3 +50,10 @@ Status: DRAFT
 - **Requirements:** FR-7
 - **Coverage scope:** fr-7
 - **Done When:** Done when the check reports a missing or duplicated flag as a warning, a malformed flag, missing document, incomplete geometry, or empty exemption reason as errors, and an absent line leaves readiness and the validation verdict unchanged.
+
+## TASK-8 — Scaffold template with generated geometry
+
+- **Status:** todo
+- **Requirements:** FR-8
+- **Coverage scope:** fr-8
+- **Done When:** Done when createSpec stores the template with incoming and outgoing references, bpmn-auto-layout fills one shape per flow node and one edge with waypoints per flow, and regenerating an unchanged model is byte-identical.
