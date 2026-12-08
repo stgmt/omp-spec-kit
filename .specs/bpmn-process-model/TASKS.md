@@ -113,3 +113,10 @@ Status: DRAFT
 - **Requirements:** FR-16
 - **Coverage scope:** fr-16
 - **Done When:** Done when GLOSSARY.yaml validates against the schema, every broader, narrower and related target resolves, a missing term is a warning, a forbidden form in a step is an error, and no Markdown glossary is introduced.
+
+## TASK-17 — Process brief required before a model
+
+- **Status:** todo
+- **Requirements:** FR-17
+- **Coverage scope:** fr-17
+- **Done When:** Done when PROCESS_BRIEF.yaml validates, every field carries an answer and source, the compiler refuses to draft an actor, decision, or entity the brief does not name, and an unanswered field is reported.
