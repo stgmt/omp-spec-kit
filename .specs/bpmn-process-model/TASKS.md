@@ -106,3 +106,10 @@ Status: DRAFT
 - **Requirements:** FR-15
 - **Coverage scope:** fr-15
 - **Done When:** Done when a brief or glossary value is produced only from a recorded interview answer, an unanswered field reports BRIEF_UNANSWERED, no default is substituted, and writes go through spec_patch without the user editing files.
+
+## TASK-16 — YAML glossary with graph relations
+
+- **Status:** todo
+- **Requirements:** FR-16
+- **Coverage scope:** fr-16
+- **Done When:** Done when GLOSSARY.yaml validates against the schema, every broader, narrower and related target resolves, a missing term is a warning, a forbidden form in a step is an error, and no Markdown glossary is introduced.
