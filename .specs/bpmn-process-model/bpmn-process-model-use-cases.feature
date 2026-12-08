@@ -1,1 +1,55 @@
-Feature: bpmn-process-model
+Feature: BPMN process model
+
+  @case:UC-1 @story:US-1
+  Rule: Author and store a canonical process model
+    Actor: Specification author
+    Boundary: The specification directory, the scaffold, and the BPMN library
+    Trigger: The author creates a specification or updates its process
+    Precondition: The specification exists and its trace targets are defined
+    Success: The stored model parses, has complete geometry, and its links resolve
+    Step: create | Create the process document from the canonical template
+    Step: extend | Add flow nodes, gateways, and sequence flows with stable identifiers
+    Step: trace | Attach a trace link to a requirement, a scenario, or a branch
+    Step: check | Run the parse, trace, and diagram checks
+    Branch: accepted | check | every link resolves and every diagram entry exists | store the document | end
+    Branch: rejected | check | a link or a diagram entry is missing | return the diagnostics with element identifiers | end
+    ScenarioRef: accepted | SCEN-bpmn-canonical-document
+    ScenarioRef: rejected | SCEN-bpmn-rejected-link
+
+    @feature3 @AC-3.1 @id:SCEN-bpmn-rejected-link
+    Scenario: A model with a dangling link is not stored
+      Given a process element whose trace names a requirement that does not exist
+      When the author asks to store the model
+      Then the check returns a broken reference naming the element and the target
+
+  @case:UC-2 @story:US-2
+  Rule: Follow a trace link from the model back to the specification
+    Actor: Specification reviewer
+    Boundary: The corpus graph and the trace extension inside the model
+    Trigger: The reviewer opens a requirement or a process element
+    Precondition: The model parses and carries at least one trace link
+    Success: The link resolves to one target and the reverse path names the element
+    Step: open | Read the process document and its trace extension
+    Step: follow | Follow a trace link to the requirement, scenario, or branch it names
+    Step: report | Report inbound model references when the target is read
+    Branch: resolved | follow | the target exists in the same specification | show the element identifier and its kind | end
+    Branch: unresolved | follow | the target is missing, unqualified, or malformed | refuse with the reference diagnostic | end
+    ScenarioRef: resolved | SCEN-bpmn-reverse-traceability
+    ScenarioRef: unresolved | SCEN-bpmn-branch-anchor
+
+  @case:UC-3 @story:US-3
+  Rule: Consume the model without a modeling tool
+    Actor: Agent or reader
+    Boundary: The specification tools and the read-only viewer
+    Trigger: The user asks about the process or opens the document
+    Precondition: The specification owns a process document or declares an exemption
+    Success: The process, its elements, and its links are readable and the obligation is reported
+    Step: read | Read the document as text through the specification tools
+    Step: query | List elements, flows, and inbound references
+    Step: enforce | Run the opt-in process model check
+    Step: render | Render the document in the read-only viewer
+    Branch: readable | read | the document is canonical and parses | return the XML and its elements | end
+    Branch: unreadable | read | the document is unsafe or malformed | return a diagnostic instead of an attachment | end
+    Branch: flagged | enforce | the specification declares the model required | report a missing document or incomplete geometry | end
+    ScenarioRef: readable | SCEN-bpmn-read-surface
+    ScenarioRef: flagged | SCEN-bpmn-opt-in-enforcement
