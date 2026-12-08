@@ -158,6 +158,23 @@
         }
       ]
     },
+    "decisions": {
+      "criteria": [
+        "AC-11.1"
+      ],
+      "outcome": "decisions",
+      "requirements": [
+        "FR-11"
+      ],
+      "rule": "US-4",
+      "approvedSourceSha256": "84bde51733d226679be5ff9a90620c1c8e44613b58e2bdabb24051ad25b8b2a6",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-dmn-decisions",
+          "sha256": "6f383481d4cd0ed32a6b8eb347fee86c342b1de6455e191aa42a5e33cf635adc"
+        }
+      ]
+    },
     "enforcement": {
       "criteria": [
         "AC-7.1"
@@ -172,6 +189,23 @@
         {
           "ref": "SCEN-bpmn-opt-in-enforcement",
           "sha256": "2b6839047316cd95068d6b11aba01ca4cc6e342574000ba73c52449aaa898828"
+        }
+      ]
+    },
+    "phrasing": {
+      "criteria": [
+        "AC-12.1"
+      ],
+      "outcome": "phrasing",
+      "requirements": [
+        "FR-12"
+      ],
+      "rule": "US-4",
+      "approvedSourceSha256": "3358d1ef92e1730d4a02a1ceb9d28f5c956f06faa16193a7a99724162d304ff2",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-pattern-catalogue",
+          "sha256": "fc8fbdb7c42d46c851bb839cfdd2cce99267d2417c618ae6541d4135ec7e9ea1"
         }
       ]
     },
@@ -293,6 +327,22 @@
       ],
       "requirements": [
         "FR-10"
+      ]
+    },
+    "fr-11": {
+      "outcomes": [
+        "decisions"
+      ],
+      "requirements": [
+        "FR-11"
+      ]
+    },
+    "fr-12": {
+      "outcomes": [
+        "phrasing"
+      ],
+      "requirements": [
+        "FR-12"
       ]
     },
     "fr-2": {
