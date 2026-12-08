@@ -1,0 +1,9 @@
+{
+  "schema": "omp-spec-kit/spec-binding@1",
+  "project": "stgmt/omp-spec-kit",
+  "spec": "bpmn-process-model",
+  "repo": "https://github.com/stgmt/omp-spec-kit.git",
+  "branch": "spec-bpmn-process-model",
+  "createdAt": "2026-12-08T17:52:57.234Z",
+  "owner": "stgmt"
+}
