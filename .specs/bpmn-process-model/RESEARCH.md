@@ -6,7 +6,8 @@ Status: DRAFT
 
 1. `docs/reviews/2026-12-03-diagrams-traceability-research.md` — notation boundaries, OMG conformance levels, naming guidance, and the initial tool comparison. It states its own status: a research note, not an approved specification.
 2. `docs/reviews/2026-12-08-bpmn-stack-probe.md` — live probes on Windows with Node v24.17.0 and npm 11.13.0: `bpmn-moddle@10.4.0`, `bpmnlint@12.2.0`, `bpmn-js@18.33.1`, `@bpmnkit/core@1.18.4`, `bpmn-auto-layout@1.3.0`, `bpmn-js-differ@4.0.0`, `camunda-bpmn-moddle@8.0.2`.
-3. Current contracts in this repository: `src/kernel/types.js`, `src/adapters/document-service.js`, `src/kernel/graph/build.js`, `src/kernel/parsers/gherkin.js`, `src/kernel/readiness.js`, `src/authoring/bdd-coverage.js`.
+3. `docs/reviews/2026-12-08-bpmn-to-gherkin-related-work.md` — full-text reading of Mateus et al. 2025 (Applied Sciences, CC-BY) and FlowForge 2025 (IJoICT, CC-BY): the 13-pattern catalog, the tool layers, DMN, and the measured limits of both generators.
+4. Current contracts in this repository: `src/kernel/types.js`, `src/adapters/document-service.js`, `src/kernel/graph/build.js`, `src/kernel/parsers/gherkin.js`, `src/kernel/readiness.js`, `src/authoring/bdd-coverage.js`.
 
 ## Facts from the code
 
@@ -35,20 +36,20 @@ Status: DRAFT
 
 BPMN and Gherkin have been linked before, and claiming otherwise would be false. What exists is generation, not traceability:
 
-- Mateus, Silveira, Araújo, "A Systematic Approach to Derive User Stories and Gherkin Scenarios from BPMN Models", BMSD 2023, doi 10.1007/978-3-031-36757-1_15.
-- The same authors, "Pattern-Based Automation of User Stories and Gherkin Scenarios from BPMN Models for Agile Requirement", Applied Sciences 15(17):9434, 2025, doi 10.3390/app15179434: transformation patterns and templates, a tool, validated by qualitative expert evaluation.
-- Riskiana et al., "FlowForge: A Prototype for Generating User Stories and Gherkin Test Cases from BPMN with DMN Integration and Pattern Matching", IJoICT 2025, doi 10.21108/ijoict.v10i2.1015: claims full path coverage inside a model and reports incomplete cross-pool verification and a restricted pattern library.
+- Mateus, Silveira, Araújo, "A Systematic Approach to Derive User Stories and Gherkin Scenarios from BPMN Models", BMSD 2023, doi 10.1007/978-3-031-36757-1_15. Closed access; the same authors published the extended form below.
+- The same authors, "Pattern-Based Automation of User Stories and Gherkin Scenarios from BPMN Models for Agile Requirement", Applied Sciences 15(17):9434, 2025, doi 10.3390/app15179434: 13 transformation patterns, JSON pattern repository, glossary, and a four-layer BPMN.io tool. Read in full for `2026-12-08-bpmn-to-gherkin-related-work.md`. It generates Gherkin only for alternative and exceptional paths and states that main success flows are not covered; evaluation is four models and five experts, qualitative.
+- Riskiana et al., "FlowForge: A Prototype for Generating User Stories and Gherkin Test Cases from BPMN with DMN Integration and Pattern Matching", IJoICT 2025, doi 10.21108/ijoict.v10i2.1015: a different group that cites Mateus as prior work, adds DMN extraction and depth-first path enumeration, and reports 98.25% element completeness with 87.5% path accuracy, plus undetected loops, distorted cross-pool paths, and an unresolved InclusiveGateway default path.
 - "Approach to Generating Functional Test Cases from BPMN Process Diagrams", REW 2022, doi 10.1109/rew56159.2022.00042.
 - The reverse direction exists too: "Automatic generation of business process models from user stories", 2023, doi 10.11591/ijece.v13i1.pp809-822, and Visual Narrator, 2017, doi 10.1007/s00766-017-0270-1.
 
-Packaged tooling is absent: the npm registry has no BPMN-to-Gherkin package, and a GitHub search for `bpmn+cucumber` returns two demo repositories, not a traceability tool. Generation therefore stays out of scope for this release: the goal is a stable link from a model element to an approved example, not a draft generator. The pattern catalogs in the 2025 papers are usable input for the authoring skill of FR-9, and a draft generator remains a deferred candidate.
+Packaged tooling is absent: the npm registry has no BPMN-to-Gherkin and no BPMN path-enumeration package; `bpmn-engine` and `neo-bpmn-engine` execute models, and jBPT analyses them in Java under LGPL-3.0. Generation therefore stays out of scope for this release: the goal is a stable link from a model element to an approved example, not a draft generator. The 13-pattern catalog and the glossary idea are usable input for the authoring skill of FR-9, and a draft generator remains a deferred candidate whose own published accuracy is below what the approval gate requires.
 
 ## Rejected alternatives
 
 - `@bpmnkit/core` as the single core: strong preservation, but a young package with a builder that cannot carry extension elements and no DI in builder output.
 - A custom XML parser with no BPMN library: the notation semantics, DI, and rule set would all become our maintenance burden.
 - Trace tags duplicated in Gherkin: two sources of truth, and the Gherkin parser would have to grow a second grammar for links.
-- Generating Gherkin from BPMN paths in this release: studied and prototyped elsewhere, but a generator is not a validated link and its evaluation is qualitative.
+- Generating Gherkin from BPMN paths in this release: studied and prototyped elsewhere, but a generator is not a validated link and its published path accuracy is 87.5%.
 - A mandatory readiness rung for every specification: it would force a migration of all existing specifications for no proven benefit.
 
 ## Unknowns
