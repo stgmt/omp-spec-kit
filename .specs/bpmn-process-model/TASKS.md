@@ -43,3 +43,10 @@ Status: DRAFT
 - **Requirements:** FR-6
 - **Coverage scope:** fr-6
 - **Done When:** Done when spec_documents lists and returns the document as text, spec_entities returns BPMN_ELEMENT nodes with type, name, endpoints and trace count, spec_graph returns the edges, and the tool surface still has nine tools.
+
+## TASK-7 — Opt-in bpmnCoverage inspect check
+
+- **Status:** todo
+- **Requirements:** FR-7
+- **Coverage scope:** fr-7
+- **Done When:** Done when the check reports a missing or duplicated flag as a warning, a malformed flag, missing document, incomplete geometry, or empty exemption reason as errors, and an absent line leaves readiness and the validation verdict unchanged.
