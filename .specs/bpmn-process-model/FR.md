@@ -1,3 +1,61 @@
-# bpmn-process-model
+# Functional Requirements
 
-Status: DRAFT
+## FR-1: Own one canonical process document
+
+Every specification MAY own exactly one canonical BPMN process document at `.specs/<slug>/<slug>-process.bpmn`. The document SHALL be a `BPMN_PROCESS` corpus document, SHALL be treated as text (`.bpmn` joins `TEXT_EXTENSIONS`), and SHALL be readable and writable through the specification tools. A read through the attachment route SHALL be refused with the existing text-document contract, and a second process file with any other name SHALL NOT become a corpus document. A specification without a process document SHALL remain valid.
+
+**Acceptance:** [AC-1.1](ACCEPTANCE_CRITERIA.md#ac-11-canonical-process-document)
+
+## FR-2: Project the model into the graph
+
+For every parsed process document the graph SHALL create one `BPMN_ELEMENT` node per flow node and per sequence flow, keyed by the BPMN `id`, carrying the element type, the display name, and the source and target of a flow. The builder SHALL emit `BPMN_MALFORMED` when the XML does not parse or a flow node lacks an `id`, and `BPMN_DI_INCOMPLETE` when a flow node has no `BPMNShape` or a sequence flow has no `BPMNEdge`. Diagram diagnostics SHALL be warnings, so a model without geometry remains readable; the opt-in check of FR-7 SHALL promote them to findings.
+
+**Acceptance:** [AC-2.1](ACCEPTANCE_CRITERIA.md#ac-21-graph-projection-and-diagram-completeness)
+
+## FR-3: Keep trace links in the XML and validate them
+
+Trace links SHALL be stored only inside `bpmn:extensionElements` as repeated `<omp:trace ref="..." kind="..."/>` in the `https://omp.dev/bpmn` namespace, with unprefixed attributes, a `ref` of `<spec-slug>:<LOCAL-ID>` or `#<bpmn-element-id>`, and a `kind` of `REFS` or `COVERS`. Resolution SHALL run through the existing reference pipeline, so a malformed target yields `MALFORMED_REFERENCE`, an unqualified cross-specification target yields `UNQUALIFIED_CROSS_SPEC_REFERENCE`, and a missing target yields `BROKEN_REFERENCE`; a duplicate link on one element SHALL yield `BPMN_TRACE_DUPLICATE`. A BPMN link SHALL NOT create a `TESTED_BY` edge and SHALL NOT claim test success.
+
+**Acceptance:** [AC-3.1](ACCEPTANCE_CRITERIA.md#ac-31-trace-contract-and-diagnostics)
+
+## FR-4: Show inbound references on the target
+
+Reading a requirement, acceptance criterion, story, use case, branch, or scenario SHALL expose every BPMN element that references it, with the element id, the element type, and the link kind, through a `BPMN_TRACE` edge from `BPMN_ELEMENT` to the target. The reverse view SHALL be derived from the XML on every build and SHALL NOT be stored in the target document. An unreferenced requirement SHALL NOT be reported as an error.
+
+**Acceptance:** [AC-4.1](ACCEPTANCE_CRITERIA.md#ac-41-reverse-traceability)
+
+## FR-5: Make Gherkin branches addressable
+
+The Gherkin parser SHALL expose each `Branch:` declaration of a use case as a `BRANCH` node with the canonical id `<slug>:UC-<n>#<branch-id>`, and SHALL accept that id as a trace target. A reference to an undeclared branch SHALL yield `BROKEN_REFERENCE`; a duplicate branch id inside one use case SHALL yield `DUPLICATE_DEFINITION`. The existing `Step` declarations SHALL keep their current inline form and SHALL NOT become nodes in this release.
+
+**Acceptance:** [AC-5.1](ACCEPTANCE_CRITERIA.md#ac-51-addressable-branches)
+
+## FR-6: Read the model through the existing tools
+
+`spec_documents(action="read")` SHALL return the process document as text, and `spec_documents(action="list")` SHALL list it under documents rather than attachments. `spec_entities(mode="find", kinds=["BPMN_ELEMENT"])` SHALL return the elements of one specification with their type, name, flow endpoints, and trace count, and `spec_graph(view="edges")` SHALL return the `BPMN_TRACE` edges. The tool surface SHALL remain the nine existing tools; no new tool SHALL be introduced for this feature.
+
+**Acceptance:** [AC-6.1](ACCEPTANCE_CRITERIA.md#ac-61-read-surface)
+
+## FR-7: Enforce the model only where it is declared
+
+The README of a specification SHALL carry at most one line `Process-Model: required` or `Process-Model: exempt — <reason>`; this specification itself uses the exempt form with a reason. `spec_inspect(check="bpmnCoverage")` SHALL report, for the requested scope: a missing or duplicated flag as `BPMN_FLAG_MISSING` (warning), a malformed flag as `BPMN_FLAG_INVALID` (error), `required` without a process document as `BPMN_DOCUMENT_MISSING` (error), `required` with incomplete geometry as `BPMN_DI_INCOMPLETE` (error), and an `exempt` flag whose reason is empty as `BPMN_EXEMPTION_UNJUSTIFIED` (error). No flag SHALL be reported as a warning only, so the existing corpus keeps its current readiness and validation verdicts.
+
+**Acceptance:** [AC-7.1](ACCEPTANCE_CRITERIA.md#ac-71-opt-in-enforcement)
+
+## FR-8: Ship a template and generate missing geometry
+
+`createSpec` SHALL write the process document from a canonical template containing one process, one start event, one user task, one exclusive gateway with a default and a conditional flow, two end events, and `bpmn:incoming`/`bpmn:outgoing` references on every flow node. Before the document is stored, missing geometry SHALL be generated with `bpmn-auto-layout`, so the stored template carries one `BPMNShape` per flow node and one `BPMNEdge` with waypoints per sequence flow. Regenerating geometry for an unchanged model SHALL produce byte-identical DI.
+
+**Acceptance:** [AC-8.1](ACCEPTANCE_CRITERIA.md#ac-81-template-and-generated-geometry)
+
+## FR-9: Register an authoring skill from the package
+
+The package SHALL register a `bpmn-process-model` skill at load time from its installed copy, with host-qualified tool names (`mcp__omp-spec-kit__<rawName>`), and SHALL NOT copy it into the user tree. The skill SHALL state when a model is warranted, the naming rules for tasks, events, and gateways, the descriptive BPMN 2.0.2 boundary, the trace contract, the geometry requirement, and the exemption wording. A package upgrade SHALL change the instructions without a stale copy remaining.
+
+**Acceptance:** [AC-9.1](ACCEPTANCE_CRITERIA.md#ac-91-authoring-skill)
+
+## FR-10: Render the model read-only
+
+The GUI SHALL render a process document through `bpmn-js` in read-only mode and SHALL keep the bpmn.io watermark visible and unobstructed. Rendering SHALL NOT write to the document and SHALL NOT regenerate geometry. A document that fails to parse or declares a doctype SHALL show the diagnostic message instead of an empty canvas.
+
+**Acceptance:** [AC-10.1](ACCEPTANCE_CRITERIA.md#ac-101-viewer-and-watermark)
