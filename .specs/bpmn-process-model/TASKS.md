@@ -71,3 +71,10 @@ Status: DRAFT
 - **Requirements:** FR-10
 - **Coverage scope:** fr-10
 - **Done When:** Done when the viewer renders read-only through bpmn-js, the bpmn.io watermark stays visible and unobstructed, the document bytes do not change, and an unsafe or malformed document shows the diagnostic text.
+
+## TASK-11 — Canonical DMN decision document bound to gateways
+
+- **Status:** todo
+- **Requirements:** FR-11
+- **Coverage scope:** fr-11
+- **Done When:** Done when the decision document is a canonical text document, its decisions become DECISION nodes with hit policy and rule rows, a gateway trace resolves to one decision, and missing, duplicated, or hit-policy-less entries report their codes.
