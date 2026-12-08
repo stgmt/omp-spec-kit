@@ -151,6 +151,23 @@
         }
       ]
     },
+    "brief": {
+      "criteria": [
+        "AC-17.1"
+      ],
+      "outcome": "brief",
+      "requirements": [
+        "FR-17"
+      ],
+      "rule": "US-7",
+      "approvedSourceSha256": "f636ec2c04e608bb920b9c7d6cd9fccc81f94fd2424a7d1059a44265d9f86aa2",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-process-brief",
+          "sha256": "0ce943147390fea6eb9f4e08ecae603129ce2008c8230a62e693de5d0f3fe50a"
+        }
+      ]
+    },
     "canonical": {
       "criteria": [
         "AC-1.1"
@@ -177,7 +194,7 @@
         "FR-13"
       ],
       "rule": "US-5",
-      "approvedSourceSha256": "fd362f55468ac9c9b923938d9774d4ad235984c21e76eb55d840865ddc7836b4",
+      "approvedSourceSha256": "5b8d01455bf109c92c9530caea497bcb0226ebfaef2b10cc0119e2cb2f0c64f3",
       "approvedExamples": [
         {
           "ref": "SCEN-bpmn-compile-candidates",
@@ -233,6 +250,40 @@
         {
           "ref": "SCEN-bpmn-opt-in-enforcement",
           "sha256": "2b6839047316cd95068d6b11aba01ca4cc6e342574000ba73c52449aaa898828"
+        }
+      ]
+    },
+    "glossary": {
+      "criteria": [
+        "AC-16.1"
+      ],
+      "outcome": "glossary",
+      "requirements": [
+        "FR-16"
+      ],
+      "rule": "US-7",
+      "approvedSourceSha256": "3329d472b182142ded347c7951b4b0ebd76e3e803ba44ca27c48cc2fc501b82d",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-yaml-glossary",
+          "sha256": "0ab2a1af89a5ee024ecff7df9625e297a19b67192461c4315f9fd64a20848a6e"
+        }
+      ]
+    },
+    "interview": {
+      "criteria": [
+        "AC-15.1"
+      ],
+      "outcome": "interview",
+      "requirements": [
+        "FR-15"
+      ],
+      "rule": "US-6",
+      "approvedSourceSha256": "8a308859cd4619627346427131ceff3e010211407b487601e1533c698371815a",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-interview-authoring",
+          "sha256": "7787c9e12ec3d23e0d577cc871d158bbcf96073b6e58e8d424e32a3b6ccebd76"
         }
       ]
     },
@@ -321,6 +372,23 @@
         }
       ]
     },
+    "staged": {
+      "criteria": [
+        "AC-14.1"
+      ],
+      "outcome": "staged",
+      "requirements": [
+        "FR-14"
+      ],
+      "rule": "US-6",
+      "approvedSourceSha256": "f11ba90b34768d6fb2bf6a661c552d404320dd9ce64e18640ddf9e47df6b1d0c",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-pipeline-stage",
+          "sha256": "d2f94d1717d33ea41cfa6b2dfdfcd59e5381e2dcd553275de352898a05308d17"
+        }
+      ]
+    },
     "template": {
       "criteria": [
         "AC-8.1"
@@ -395,6 +463,38 @@
       ],
       "requirements": [
         "FR-13"
+      ]
+    },
+    "fr-14": {
+      "outcomes": [
+        "staged"
+      ],
+      "requirements": [
+        "FR-14"
+      ]
+    },
+    "fr-15": {
+      "outcomes": [
+        "interview"
+      ],
+      "requirements": [
+        "FR-15"
+      ]
+    },
+    "fr-16": {
+      "outcomes": [
+        "glossary"
+      ],
+      "requirements": [
+        "FR-16"
+      ]
+    },
+    "fr-17": {
+      "outcomes": [
+        "brief"
+      ],
+      "requirements": [
+        "FR-17"
       ]
     },
     "fr-2": {
