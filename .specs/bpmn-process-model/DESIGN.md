@@ -98,3 +98,33 @@ The `Then` clause names what the path's final elements promise, the `Given` cite
 - Invent a condition that no table row states: an uncovered combination stays a question for the owner.
 - Treat a generated sentence as approved coverage.
 - Emit a main-success scenario by guesswork: the rule set decides which paths exist, and a missing rule is reported, not filled.
+
+## Compiler context
+
+The compiler is a reader with four inputs and one output. It needs the whole context below; anything missing is reported, never assumed.
+
+**Inputs.**
+
+1. The process document: flow nodes, sequence flows, and the `omp:trace` links on them.
+2. The decision document: one table per named decision, each with an explicit hit policy and ordered rows.
+3. The baseline specification: existing `FR-<n>`, `AC-<n>.<m>`, `US-<n>`, `UC-<n>`, declared `Branch` ids, and approved scenarios. It is read, never overwritten.
+4. The project glossary: canonical terms, definitions, and forbidden forms for label normalisation.
+
+**Output.** A proposal containing candidate Gherkin blocks and a review note. It is returned through `spec_patch`; the owner approves before anything becomes coverage.
+
+**Steps.**
+
+1. **Normalise labels** through the glossary; an absent term becomes `GLOSSARY_TERM_MISSING` and the candidate keeps the model wording.
+2. **Enumerate paths** from start to end, refusing to pass through a cycle and reporting the refusal.
+3. **Resolve each gateway** against its table: the row supplies the condition for `Given` and the outcome for the branch. No row, no candidate.
+4. **Map each path to a declared branch** of the existing use case; a path without a branch is reported rather than guessed.
+5. **Phrase each element** through the pattern catalogue: event or task to `When`, decision row to `Given`, terminal element to `Then`.
+6. **Attach references** only to identifiers that already exist; a gap becomes a question line in the draft.
+
+**Modes.** `bootstrap` proposes a whole pair for a specification that has none; `extend` proposes only candidates for paths that no approved scenario covers; `verify` compares the model with the approved specification and reports drift without proposing text. The three modes share one enumeration core, so their diffs are comparable.
+
+**Identity policy.** The compiler never mints `FR-`, `AC-`, `US-`, `UC-`, `SCEN-` or `Branch` ids. Branches come from the use case, scenarios get a proposed `SCEN-<slug>` that the owner accepts or renames, and requirements stay exactly as the baseline declares them.
+
+**Failure modes.** `COMPILE_UNCOVERED_DECISION` for an unrepresented row, `COMPILE_UNMAPPED_BRANCH` for a path with no branch, `COMPILE_CYCLE` for a loop that no rule bounds, `COMPILE_UNDECLARED_ID` for a link to something the baseline does not define, and `COMPILE_NOT_IDEMPOTENT` when a second run over unchanged inputs would change the output.
+
+**Determinism and review.** Candidate order follows path order, which follows a fixed traversal from the first start event, so two runs agree byte for byte. A draft is never applied silently: it arrives as a diff, and the same review gate that guards authoring guards it.

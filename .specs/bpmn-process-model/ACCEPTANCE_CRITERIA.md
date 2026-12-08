@@ -89,10 +89,15 @@
 **Then** the decision appears as a `DECISION_TABLE` node with its name, hit policy, and rule rows, the gateway link resolves to it, a missing decision yields `BROKEN_REFERENCE`, a table without a hit policy yields `DMN_HIT_POLICY_MISSING`, a duplicated `DMN-<n>` yields `DUPLICATE_DEFINITION`, and a condition repeated verbatim in a flow and in the table is reported as `DMN_CONDITION_DUPLICATED` at warning severity.
 
 ## AC-12.1: Pattern catalogue and glossary
-
 **Given** the package-owned skill and a project glossary
 **When** an author prepares a candidate story or scenario from a process element
 **Then** the skill lists each pattern with its source construct, preconditions, and target template, it states that the catalogue is non-exhaustive and the result is a candidate, label normalisation reads the project glossary through the glossary operations, a forbidden term is reported, and an absent term yields `GLOSSARY_TERM_MISSING` as a warning.
+
+## AC-13.1: Compilation
+
+**Given** a process with a decision gateway whose table has three rows, a specification that already declares `UC-1` with two branches and `FR-2`, and a glossary
+**When** the compiler runs over that model
+**Then** each enumerated path yields at most one candidate with explicit `Given`, `When`, `Then`, the branch declarations are reused by their existing ids rather than re-declared, an uncovered row yields `COMPILE_UNCOVERED_DECISION`, a path without a branch yields `COMPILE_UNMAPPED_BRANCH`, no new requirement or criterion definition is written, and a second run over unchanged inputs produces an empty diff.
 
 ## AC-NFR-COMPATIBILITY-2.1: DMN subset
 

@@ -71,3 +71,15 @@ Every specification MAY own exactly one canonical DMN decision document at `.spe
 The authoring skill of FR-9 SHALL carry the transformation pattern catalogue: each pattern SHALL declare a source construct, its preconditions, and a target template, and the catalogue SHALL state that it is non-exhaustive and that a template produces a candidate, not an approved example. Label normalisation SHALL use the existing project glossary through the glossary operations of the specification tools; a template SHALL NOT hard-code a label that the glossary forbids, and a term that is absent from the glossary SHALL be reported as `GLOSSARY_TERM_MISSING` at warning severity. No new glossary file SHALL be introduced by this specification.
 
 **Acceptance:** [AC-12.1](ACCEPTANCE_CRITERIA.md#ac-121-pattern-catalogue-and-glossary)
+
+## FR-13: Compile the model into candidate specification text
+
+The compiler SHALL read four inputs: the process document, the decision document, the current specification as the baseline, and the project glossary. It SHALL emit candidates in the canonical shapes only: user-story Rules with `Actor`, `Goal`, `Benefit`, `Covers`, declared `Outcome` entries and `ScenarioRef` links; use-case Rules with `Actor`, `Boundary`, `Trigger`, `Precondition`, `Success`, `Step` and `Branch` declarations; and scenarios with explicit `Given`, `When`, `Then`.
+
+Enumeration SHALL be path-based: every path from a start event to an end event becomes at most one candidate, and a gateway SHALL be resolved through the decision table it names. A combination that no table row covers SHALL be reported as `COMPILE_UNCOVERED_DECISION` and SHALL NOT be filled by guessing. An existing branch of the use case SHALL be reused by id instead of being re-declared, and a path that maps to no declared branch SHALL be reported as `COMPILE_UNMAPPED_BRANCH`.
+
+The compiler SHALL reference only identifiers that already exist in the same specification; it SHALL NEVER write a requirement, criterion, story or use-case definition. A missing requirement SHALL appear as a question in the draft body, not as an invented `FR-<n>`.
+
+The output SHALL be deterministic and idempotent: the same inputs produce byte-identical candidates, and a re-run over an unchanged specification produces an empty diff. The compiler SHALL NOT write specification bytes: it SHALL return a proposal through `spec_patch` for the owner to review and approve, and an unapproved candidate SHALL NOT count as coverage.
+
+**Acceptance:** [AC-13.1](ACCEPTANCE_CRITERIA.md#ac-131-compilation)
