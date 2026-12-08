@@ -84,10 +84,9 @@
 **Then** every runtime dependency reports MIT, ISC, or Apache-2.0 with its resolved version, `bpmn-js` is pinned to a verified major, and the watermark is neither removed nor overlapped by the build or the viewer.
 
 ## AC-11.1: Decision document
-
-**Given** a specification with `<slug>-decisions.dmn` and a gateway naming `DEC-1`
+**Given** a specification with `<slug>-decisions.dmn` and a gateway naming `DMN-1`
 **When** the corpus is built and the decision document is read
-**Then** the decision appears as a `DECISION` node with its name, hit policy, and rule rows, the gateway link resolves to it, a missing decision yields `BROKEN_REFERENCE`, a table without a hit policy yields `DMN_HIT_POLICY_MISSING`, a duplicated decision id yields `DUPLICATE_DEFINITION`, and a condition repeated verbatim in a flow and in the table is reported as `DMN_CONDITION_DUPLICATED` at warning severity.
+**Then** the decision appears as a `DECISION_TABLE` node with its name, hit policy, and rule rows, the gateway link resolves to it, a missing decision yields `BROKEN_REFERENCE`, a table without a hit policy yields `DMN_HIT_POLICY_MISSING`, a duplicated `DMN-<n>` yields `DUPLICATE_DEFINITION`, and a condition repeated verbatim in a flow and in the table is reported as `DMN_CONDITION_DUPLICATED` at warning severity.
 
 ## AC-12.1: Pattern catalogue and glossary
 
