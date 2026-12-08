@@ -53,3 +53,21 @@ Feature: BPMN process model
     Branch: flagged | enforce | the specification declares the model required | report a missing document or incomplete geometry | end
     ScenarioRef: readable | SCEN-bpmn-read-surface
     ScenarioRef: flagged | SCEN-bpmn-opt-in-enforcement
+
+  @case:UC-4 @story:US-4
+  Rule: Declare decisions and derive candidates from patterns
+    Actor: Specification author
+    Boundary: The decision document, the pattern catalogue, and the project glossary
+    Trigger: The author models a gateway whose condition matters or drafts a story from the process
+    Precondition: The process document parses and the gateway carries an identifier
+    Success: The condition lives in one decision table and each candidate names its pattern
+    Step: extract | Move the gateway condition into a decision table
+    Step: bind | Link the gateway to the decision through the trace extension
+    Step: derive | Derive a candidate story or scenario from a declared pattern
+    Step: normalise | Normalise labels through the project glossary
+    Branch: bound | bind | the decision exists and carries a hit policy | report the decision and its rules | end
+    Branch: unbound | bind | the decision is missing or the table has no hit policy | return the diagnostic | end
+    Branch: normalised | normalise | every label resolves in the glossary | accept the candidate for review | end
+    Branch: unknown-term | normalise | a label is absent from the glossary | report a warning and keep the candidate | end
+    ScenarioRef: bound | SCEN-bpmn-dmn-decisions
+    ScenarioRef: normalised | SCEN-bpmn-pattern-catalogue

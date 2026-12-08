@@ -100,3 +100,26 @@ Feature: BPMN process model
       Given a valid process document opened in the read-only viewer
       When the diagram is rendered
       Then the bpmn.io watermark stays visible and the document is unchanged
+
+  @story:US-4
+  Rule: Decisions and phrases are declared, not improvised
+    Actor: Specification author
+    Goal: Keep decision logic in one table and phrase candidates from a named pattern
+    Benefit: A condition or a sentence has one declared source and can be checked
+    Covers: FR-11, FR-12
+    Outcome: decisions | A gateway names one decision table instead of repeating the condition
+    Outcome: phrasing | A candidate sentence comes from a declared pattern and the glossary
+    ScenarioRef: decisions | SCEN-bpmn-dmn-decisions
+    ScenarioRef: phrasing | SCEN-bpmn-pattern-catalogue
+
+    @feature11 @AC-11.1 @id:SCEN-bpmn-dmn-decisions
+    Scenario: A gateway names its decision
+      Given a gateway whose trace names a decision in the decision document
+      When the corpus resolves the link and reads the decision table
+      Then the decision appears with its hit policy and rules and the link resolves to it
+
+    @feature12 @AC-12.1 @id:SCEN-bpmn-pattern-catalogue
+    Scenario: A candidate sentence comes from a declared pattern
+      Given the skill catalogue and a project glossary
+      When the author derives a candidate story from a process element
+      Then the catalogue names the source construct, preconditions, and template and an absent term is a warning
