@@ -83,3 +83,265 @@
 **Given** the dependency set and a packaged build
 **When** the licence report and the viewer are produced
 **Then** every runtime dependency reports MIT, ISC, or Apache-2.0 with its resolved version, `bpmn-js` is pinned to a verified major, and the watermark is neither removed nor overlapped by the build or the viewer.
+
+## BDD coverage
+
+```json
+{
+  "schema": "omp-spec-kit/bdd-coverage@1",
+  "outcomes": {
+    "branch": {
+      "criteria": [
+        "AC-5.1"
+      ],
+      "outcome": "branch",
+      "requirements": [
+        "FR-5"
+      ],
+      "rule": "US-2",
+      "approvedSourceSha256": "6efa6d3ccd2e0711ef64b34ad837d969a8e4adf164908ac9fd8429a59eacf870",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-branch-anchor",
+          "sha256": "2626e2db396cffda986e6f382864f9689a3a96148720c85e5980a8e12f6fff78"
+        }
+      ]
+    },
+    "canonical": {
+      "criteria": [
+        "AC-1.1"
+      ],
+      "outcome": "canonical",
+      "requirements": [
+        "FR-1"
+      ],
+      "rule": "US-1",
+      "approvedSourceSha256": "48d3bcf854d0a1cb425dc1654fce7cc4fdc9c3d713b204028e28de48421c4832",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-canonical-document",
+          "sha256": "2e45c88bc95830566b110e5b8ca2e078ff46b0b5e714b44d589f83e2ba0d8675"
+        }
+      ]
+    },
+    "contract": {
+      "criteria": [
+        "AC-3.1"
+      ],
+      "outcome": "contract",
+      "requirements": [
+        "FR-3"
+      ],
+      "rule": "US-2",
+      "approvedSourceSha256": "6767bccfe7aa2b5df1d9cc958e4fd5f920a0f5fa558ee150d86d917e4208fb8d",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-trace-contract",
+          "sha256": "ef1e72bbb210ebd37af70ece119813b3297b40538341a1fd2f57d651fdce97df"
+        }
+      ]
+    },
+    "enforcement": {
+      "criteria": [
+        "AC-7.1"
+      ],
+      "outcome": "enforcement",
+      "requirements": [
+        "FR-7"
+      ],
+      "rule": "US-3",
+      "approvedSourceSha256": "c37b7c5730f05708a6cfca9daf08fd0cfa3d9dae4c16d6d07aadbdffbc22c892",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-opt-in-enforcement",
+          "sha256": "2b6839047316cd95068d6b11aba01ca4cc6e342574000ba73c52449aaa898828"
+        }
+      ]
+    },
+    "projection": {
+      "criteria": [
+        "AC-2.1"
+      ],
+      "outcome": "projection",
+      "requirements": [
+        "FR-2"
+      ],
+      "rule": "US-1",
+      "approvedSourceSha256": "e4c988fcd95d07214d5acbe168b5682cafeb7e59902299009e254c85716a0a78",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-graph-projection",
+          "sha256": "af875593b3235ca779a73b16790d11fb0db0633abb0892b52e87e9b02a7b95cf"
+        }
+      ]
+    },
+    "read": {
+      "criteria": [
+        "AC-6.1"
+      ],
+      "outcome": "read",
+      "requirements": [
+        "FR-6"
+      ],
+      "rule": "US-3",
+      "approvedSourceSha256": "bc6578a747ad86e2bb2f8182ae58fbc8f52a12b7661775958bd0d365aa335cbc",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-read-surface",
+          "sha256": "6a3bdbcb26757827afe5e7a0b5308b54b4b8131eb8615883cccb11d664845a9a"
+        }
+      ]
+    },
+    "reverse": {
+      "criteria": [
+        "AC-4.1"
+      ],
+      "outcome": "reverse",
+      "requirements": [
+        "FR-4"
+      ],
+      "rule": "US-2",
+      "approvedSourceSha256": "886858f80f2defdce5f6a3d816fb6a82900e2663154c8c233a2815ff0e64f1fd",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-reverse-traceability",
+          "sha256": "3a9d8c1b9015b6407edeae4b1825ffb068578e8daa5e75f7a8f00f02bd39bf04"
+        }
+      ]
+    },
+    "skill": {
+      "criteria": [
+        "AC-9.1"
+      ],
+      "outcome": "skill",
+      "requirements": [
+        "FR-9"
+      ],
+      "rule": "US-3",
+      "approvedSourceSha256": "1e080f8da4e70cbb5362183c24e3404a2e185f64efa4f6d21041beb76d10e407",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-authoring-skill",
+          "sha256": "8c4e7f4a40dc132d176cd8d53b96093c494eaaa7c794ddff8ee9ce46eb5b8a55"
+        }
+      ]
+    },
+    "template": {
+      "criteria": [
+        "AC-8.1"
+      ],
+      "outcome": "template",
+      "requirements": [
+        "FR-8"
+      ],
+      "rule": "US-1",
+      "approvedSourceSha256": "c960fbb96eb3658fc090b18822091f9d525a78b1d5968cf68e5c8655d777a7bc",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-template-geometry",
+          "sha256": "db7a033a8fd8818e0105e9c61462428e6912694859f1012cfabd218a51dd98e9"
+        }
+      ]
+    },
+    "viewer": {
+      "criteria": [
+        "AC-10.1"
+      ],
+      "outcome": "viewer",
+      "requirements": [
+        "FR-10"
+      ],
+      "rule": "US-3",
+      "approvedSourceSha256": "f7e1e435424dae924f4263e9b9af0a9b3fc1f090f613675f0d396338d0fb2590",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-viewer-watermark",
+          "sha256": "b80a88565553e33afa5f38db6e50ef583b070f9f5f8a93c8257def6c095e5511"
+        }
+      ]
+    }
+  },
+  "scopes": {
+    "fr-1": {
+      "outcomes": [
+        "canonical"
+      ],
+      "requirements": [
+        "FR-1"
+      ]
+    },
+    "fr-10": {
+      "outcomes": [
+        "viewer"
+      ],
+      "requirements": [
+        "FR-10"
+      ]
+    },
+    "fr-2": {
+      "outcomes": [
+        "projection"
+      ],
+      "requirements": [
+        "FR-2"
+      ]
+    },
+    "fr-3": {
+      "outcomes": [
+        "contract"
+      ],
+      "requirements": [
+        "FR-3"
+      ]
+    },
+    "fr-4": {
+      "outcomes": [
+        "reverse"
+      ],
+      "requirements": [
+        "FR-4"
+      ]
+    },
+    "fr-5": {
+      "outcomes": [
+        "branch"
+      ],
+      "requirements": [
+        "FR-5"
+      ]
+    },
+    "fr-6": {
+      "outcomes": [
+        "read"
+      ],
+      "requirements": [
+        "FR-6"
+      ]
+    },
+    "fr-7": {
+      "outcomes": [
+        "enforcement"
+      ],
+      "requirements": [
+        "FR-7"
+      ]
+    },
+    "fr-8": {
+      "outcomes": [
+        "template"
+      ],
+      "requirements": [
+        "FR-8"
+      ]
+    },
+    "fr-9": {
+      "outcomes": [
+        "skill"
+      ],
+      "requirements": [
+        "FR-9"
+      ]
+    }
+  }
+}
+```
