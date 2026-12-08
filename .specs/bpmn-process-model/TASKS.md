@@ -85,3 +85,10 @@ Status: DRAFT
 - **Requirements:** FR-12
 - **Coverage scope:** fr-12
 - **Done When:** Done when the skill ships each pattern with source construct, preconditions, and template, states that the catalogue is non-exhaustive and the output is a candidate, normalises labels through the project glossary operations, and reports an absent term as a warning.
+
+## TASK-13 — Compile BPMN and DMN into candidate specification text
+
+- **Status:** todo
+- **Requirements:** FR-13
+- **Coverage scope:** fr-13
+- **Done When:** Done when the compiler reads the process, the decisions, the baseline specification, and the glossary, emits candidate story and use-case blocks plus scenarios with explicit Given/When/Then, reuses declared branches by id, reports uncovered rows and unmapped paths, invents no identifier, writes nothing to .specs, and a second run over unchanged inputs produces an empty diff.
