@@ -1,17 +1,17 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "ef2442662edf4a6338ac4b4682880dbd73a7e06c5cc4f756bb3af41b33953871",
+  "aggregateSha256": "2edee35caae00166fc5b31c1fad74c3c5deb8ec6d34f082effc79fac59942f62",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
       "bytes": 733,
-      "sha256": "7fef48c1e25af566b0285531d2b8ae19ffef2e8e11b3b2cce18b9d65a235af20"
+      "sha256": "52f95bc89b8b25a9daa1e12aa454563efc666b64822037f7e8157ba49fcb724b"
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 51735,
-      "sha256": "a8eee9aaf5fad96ddfe20841ec919da2fd40b69d5a71245f03141e1fcf410eef"
+      "bytes": 53178,
+      "sha256": "b3d5029fd61359ea77b457fa4ba250032ff78309b053456791653f8967a4b0cc"
     },
     {
       "path": "LICENSE",
@@ -51,17 +51,17 @@
     {
       "path": "package-lock.json",
       "bytes": 158299,
-      "sha256": "539a7448000ba34e68cb78779e4ab38020ec8dfd4b19e65ef3c4a0ccf6d9a9a3"
+      "sha256": "8e16169327d64d09d946c2006b21d8c897c3d0c41b5a285e8caffab08568c024"
     },
     {
       "path": "package.json",
-      "bytes": 8435,
-      "sha256": "09ef06720848bb8ae20a857e81c5fd209171ba985e7653143d5a882752224aa2"
+      "bytes": 8579,
+      "sha256": "399407a06a1b565eacd4692e942c704547d13cda670ec72f455fbda16d3fe662"
     },
     {
       "path": "plugins/omp-spec-kit/.claude-plugin/plugin.json",
       "bytes": 402,
-      "sha256": "7db7b649e8f768ac1d303f7941cd5ea34347a2e3a9257461a325c1d8d2800547"
+      "sha256": "163d77b1eb638bf52820a1cdf6df803fe0d191a159f61425c0856f0c28c3b883"
     },
     {
       "path": "plugins/omp-spec-kit/.mcp.json",
@@ -136,7 +136,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/manifest.json",
       "bytes": 5914,
-      "sha256": "600e7a9c414cca744e30b468e134f5fb9086bc988e35b432c17f897427bab105"
+      "sha256": "ad644ae3ce9fef9cc1c654bfb86d82cf512899040083e6ef33ef2c0a3330a6db"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/skills/engineering-anti-bike/SKILL.md",
@@ -155,8 +155,8 @@
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/adapters/tool-contracts.js",
-      "bytes": 62449,
-      "sha256": "b386153d8a58e782a1021f696b3931772521d8f85a520a82b68c1fb02ee1be36"
+      "bytes": 62685,
+      "sha256": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/authoring/elicitation-guard.js",
@@ -306,7 +306,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/manifest.json",
       "bytes": 3883,
-      "sha256": "b51aa9f740ebfa08b804ae256988e3959e940f455fb9ed591543e975e69a0e2c"
+      "sha256": "aaaec64b4700d067d9b37daa44e45a332d01187c08a8def561b8788bc5910679"
     },
     {
       "path": "plugins/omp-spec-kit/hooks/hooks.json",
@@ -331,7 +331,7 @@
     {
       "path": "plugins/omp-spec-kit/package.json",
       "bytes": 993,
-      "sha256": "14bcdca0c506a1afdd41bc1b92bf99326e4a6ffd712a6001bfb0a789b625621c"
+      "sha256": "731bbea97b4461a176be3d9a07f567299a66f3813f43b92a66379d19a769d203"
     },
     {
       "path": "plugins/omp-spec-kit/skills/engineering-anti-bike/SKILL.md",
@@ -545,8 +545,8 @@
     },
     {
       "path": "scripts/measure-mcp-tool-blast.mjs",
-      "bytes": 10499,
-      "sha256": "74b5752870513b3db213877cb56bdd8e1cff94b9881bb42a69938525e0c77fcd"
+      "bytes": 10529,
+      "sha256": "ea0d5cb7a7ac596e9dbdb74f6c249545c036a68d3ca401f85ca103a93b58472f"
     },
     {
       "path": "scripts/migrate-specs-to-branches.mjs",
@@ -771,7 +771,7 @@
     {
       "path": "src/adapters/plugin-version.js",
       "bytes": 112,
-      "sha256": "b7dca3f97a4ddcad3fa068c188369ae82ef31990006eca347fa5b52860acccfb"
+      "sha256": "8f78441f16e6f823a15fd7b7081bf990f9201756e79dae5e3a04a9e77540f0d6"
     },
     {
       "path": "src/adapters/query-service.js",
@@ -780,8 +780,8 @@
     },
     {
       "path": "src/adapters/tool-contracts.js",
-      "bytes": 62449,
-      "sha256": "b386153d8a58e782a1021f696b3931772521d8f85a520a82b68c1fb02ee1be36"
+      "bytes": 62685,
+      "sha256": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21"
     },
     {
       "path": "src/adapters/youtrack-links.js",
@@ -1075,8 +1075,8 @@
     },
     {
       "path": "src/mcp/server.js",
-      "bytes": 14058,
-      "sha256": "58bd804fdcb3bfc2293b21bf01e56d0ffec5a2144ea97e51ccc1a9652afa8b41"
+      "bytes": 14384,
+      "sha256": "a963d841bf927bbaf953b52c70f8db78d460eca80dd50f37168efe2e2600022b"
     },
     {
       "path": "src/service/auth.js",
@@ -1095,8 +1095,8 @@
     },
     {
       "path": "src/service/dispatch.js",
-      "bytes": 16457,
-      "sha256": "90e4bdeca7f6c9a8de3d8408c3df2ad86230f10f42a830efb77ef654109b3dd0"
+      "bytes": 18882,
+      "sha256": "fc0383b80fa26e51f19ef33f034830c608b5d504eff8b2d8cb6e6507a0158528"
     },
     {
       "path": "src/service/drift.js",
@@ -1230,8 +1230,8 @@
     },
     {
       "path": "src/service/spec-branches.js",
-      "bytes": 51354,
-      "sha256": "2985b6255c466e2d2b9d00505104571ae4121752e10f800bab1790d2d3ee54b4"
+      "bytes": 51917,
+      "sha256": "2b353f5f5c009ffab56ee92c150bebdc67ee156f78eff702558b82bfa941dbb5"
     },
     {
       "path": "src/service/spec-checkouts.js",
@@ -1265,13 +1265,13 @@
     },
     {
       "path": "src/service/versioned.js",
-      "bytes": 10868,
-      "sha256": "0eaf893a2dc5872777bdf788f05d5b036ba4131da9c58af8173f2a97a9271e5c"
+      "bytes": 10081,
+      "sha256": "ac3c55005ac5c327b39d2eab622de72926b8cc5cfa4f7fad50f0ce0f5b244eb1"
     },
     {
       "path": "src/service/writepath.js",
-      "bytes": 41129,
-      "sha256": "00ed76ed44db1143f8389b02fd2bac69b2fd1925d34b0edba0c57d6b831834ef"
+      "bytes": 43063,
+      "sha256": "c0e81d694f7e5a5141da41378732d1615ae5c76ca5256719ac6ada8ece5f1138"
     },
     {
       "path": "src/tools/endpoint-alloc.js",
@@ -1291,7 +1291,7 @@
     {
       "path": "src/v0.1/extension.js",
       "bytes": 1133,
-      "sha256": "01434509feb37ccc178740989e62b6550f40024d9b2db022ad09e1c947b93385"
+      "sha256": "2346c85018add84932b70286c116de56fb84af9b8200dd79dcf0c55af324b03e"
     },
     {
       "path": "tests/.rev-tmp/board.mjs",
@@ -1491,7 +1491,7 @@
     {
       "path": "tests/dsh/package.test.mjs",
       "bytes": 4520,
-      "sha256": "02f3d1630dc4f9898b21051fdf143c3d9ea80540afeff6a08a07310c299877c2"
+      "sha256": "411ba616269a7040d032ebdcc4971846842f473bf63ef8ca0d81988628fb0387"
     },
     {
       "path": "tests/dsh/session.test.mjs",
@@ -2534,6 +2534,16 @@
       "sha256": "841dc0e6a2b8c7946cfca477e2069259436f18a3c08106937f6fe23dab93dc9c"
     },
     {
+      "path": "tests/service/git-repository-dispatch.test.mjs",
+      "bytes": 6852,
+      "sha256": "b055de5c719cd1d8d63b3f6b6c7a7f09fb71979457250602860e01ec2968c2fa"
+    },
+    {
+      "path": "tests/service/git-repository-routing.test.mjs",
+      "bytes": 2602,
+      "sha256": "4ddab101407aa68cd7fd9b52a1a58cba3a0e58260268240f12c712c6a00c4618"
+    },
+    {
       "path": "tests/service/glossary-documents.test.mjs",
       "bytes": 3415,
       "sha256": "858291f43ed8ada8cb7dcc525bf9605b1c6d4c32cd9f8e29921accfba2058fa4"
@@ -2625,8 +2635,8 @@
     },
     {
       "path": "tests/service/writepath.test.mjs",
-      "bytes": 31740,
-      "sha256": "9a65deaaab34dae7d6964e0dca21f6836fe8eb0e1bf802f66726d32b2fc823ec"
+      "bytes": 32185,
+      "sha256": "5ace85fa2a33b1a2c77bc4861cd8820ee21afc818598e2c69b43a569e820d6bf"
     },
     {
       "path": "tests/spec-graph-sync/cli.test.js",
@@ -2762,6 +2772,11 @@
       "path": "tests/unit/service/codex-loader.test.mjs",
       "bytes": 4169,
       "sha256": "dfdc4d1dd9f58b31901dd8cb3c1587cd7a8e48194339e56eb1a72a115678cdf9"
+    },
+    {
+      "path": "tests/unit/service/create-scaffold-branch.test.mjs",
+      "bytes": 7365,
+      "sha256": "defd7e42f2d96d47933590b018168b9e89e86c0f6bf39c429280efaba9393c1b"
     },
     {
       "path": "tests/unit/service/git-auth.test.mjs",
