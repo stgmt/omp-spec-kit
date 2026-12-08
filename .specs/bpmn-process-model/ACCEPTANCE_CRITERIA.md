@@ -62,9 +62,9 @@
 
 ## AC-NFR-SECURITY-1.1: Hostile XML
 
-**Given** a document with a doctype, an external entity, or an external schema, and a document beyond the size or element cap
+**Given** a BPMN or DMN document with a doctype, an external entity, or an external schema, and a document beyond the size or element cap
 **When** it is parsed
-**Then** parsing stops before any entity resolution with `BPMN_UNSAFE_XML`, the size and element caps return `FILE_TOO_LARGE` or `CORPUS_LIMIT_EXCEEDED`, and no network access is attempted.
+**Then** parsing stops before any entity resolution with `BPMN_UNSAFE_XML` or `DMN_UNSAFE_XML`, the size and element caps return `FILE_TOO_LARGE` or `CORPUS_LIMIT_EXCEEDED`, and no network access is attempted.
 
 ## AC-NFR-COMPATIBILITY-1.1: Supported subset
 

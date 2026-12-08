@@ -59,3 +59,15 @@ The package SHALL register a `bpmn-process-model` skill at load time from its in
 The GUI SHALL render a process document through `bpmn-js` in read-only mode and SHALL keep the bpmn.io watermark visible and unobstructed. Rendering SHALL NOT write to the document and SHALL NOT regenerate geometry. A document that fails to parse or declares a doctype SHALL show the diagnostic message instead of an empty canvas.
 
 **Acceptance:** [AC-10.1](ACCEPTANCE_CRITERIA.md#ac-101-viewer-and-watermark)
+
+## FR-11: Own one canonical decision document and bind gateways to it
+
+Every specification MAY own exactly one canonical DMN decision document at `.specs/<slug>/<slug>-decisions.dmn`, classified as `DMN_DECISIONS` and served as text. The document SHALL be parsed into `DECISION` nodes keyed by the DMN decision `id`, carrying the decision name, the hit policy, and the rule rows of its decision table. A BPMN gateway or task SHALL name a decision through `<omp:trace ref="<slug>:DEC-<n>" kind="REFS"/>`; a reference to a missing decision SHALL yield `BROKEN_REFERENCE`, a decision table without a hit policy SHALL yield `DMN_HIT_POLICY_MISSING`, and a duplicated decision id SHALL yield `DUPLICATE_DEFINITION`. The decision table SHALL be the authoritative statement of a condition; a condition repeated verbatim in a BPMN flow and in the table SHALL be reported as `DMN_CONDITION_DUPLICATED` at warning severity.
+
+**Acceptance:** [AC-11.1](ACCEPTANCE_CRITERIA.md#ac-111-decision-document)
+
+## FR-12: Ship the transformation pattern catalogue and use the project glossary
+
+The authoring skill of FR-9 SHALL carry the transformation pattern catalogue: each pattern SHALL declare a source construct, its preconditions, and a target template, and the catalogue SHALL state that it is non-exhaustive and that a template produces a candidate, not an approved example. Label normalisation SHALL use the existing project glossary through the glossary operations of the specification tools; a template SHALL NOT hard-code a label that the glossary forbids, and a term that is absent from the glossary SHALL be reported as `GLOSSARY_TERM_MISSING` at warning severity. No new glossary file SHALL be introduced by this specification.
+
+**Acceptance:** [AC-12.1](ACCEPTANCE_CRITERIA.md#ac-121-pattern-catalogue-and-glossary)
