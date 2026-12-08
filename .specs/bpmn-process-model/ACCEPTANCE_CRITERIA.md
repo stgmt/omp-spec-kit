@@ -79,10 +79,27 @@
 **Then** the bytes are identical, every `omp:trace` element keeps its `ref` and `kind`, every BPMN `id` survives, the diagram interchange block is unchanged, and the generated ids are stable across runs.
 
 ## AC-NFR-LICENSE-1.1: Licences and watermark
-
 **Given** the dependency set and a packaged build
 **When** the licence report and the viewer are produced
 **Then** every runtime dependency reports MIT, ISC, or Apache-2.0 with its resolved version, `bpmn-js` is pinned to a verified major, and the watermark is neither removed nor overlapped by the build or the viewer.
+
+## AC-11.1: Decision document
+
+**Given** a specification with `<slug>-decisions.dmn` and a gateway naming `DEC-1`
+**When** the corpus is built and the decision document is read
+**Then** the decision appears as a `DECISION` node with its name, hit policy, and rule rows, the gateway link resolves to it, a missing decision yields `BROKEN_REFERENCE`, a table without a hit policy yields `DMN_HIT_POLICY_MISSING`, a duplicated decision id yields `DUPLICATE_DEFINITION`, and a condition repeated verbatim in a flow and in the table is reported as `DMN_CONDITION_DUPLICATED` at warning severity.
+
+## AC-12.1: Pattern catalogue and glossary
+
+**Given** the package-owned skill and a project glossary
+**When** an author prepares a candidate story or scenario from a process element
+**Then** the skill lists each pattern with its source construct, preconditions, and target template, it states that the catalogue is non-exhaustive and the result is a candidate, label normalisation reads the project glossary through the glossary operations, a forbidden term is reported, and an absent term yields `GLOSSARY_TERM_MISSING` as a warning.
+
+## AC-NFR-COMPATIBILITY-2.1: DMN subset
+
+**Given** a decision document using an engine namespace or an element outside the descriptive subset
+**When** it is parsed and written back
+**Then** the namespace is reported as `DMN_ENGINE_EXTENSION` at warning severity, the element is preserved as raw XML, and no decision is executed.
 
 ## BDD coverage
 
