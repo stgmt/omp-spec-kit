@@ -36,3 +36,10 @@ Status: DRAFT
 - **Requirements:** FR-4
 - **Coverage scope:** fr-4
 - **Done When:** Done when BPMN_TRACE edges land on requirements, criteria, stories, use cases, branches, and scenarios, the endpoint matrix rejects an illegal pair, and a requirement without links stays valid.
+
+## TASK-6 — Read surface for elements, flows, and traces
+
+- **Status:** todo
+- **Requirements:** FR-6
+- **Coverage scope:** fr-6
+- **Done When:** Done when spec_documents lists and returns the document as text, spec_entities returns BPMN_ELEMENT nodes with type, name, endpoints and trace count, spec_graph returns the edges, and the tool surface still has nine tools.
