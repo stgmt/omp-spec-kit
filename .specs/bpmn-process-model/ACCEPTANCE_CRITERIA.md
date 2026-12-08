@@ -145,6 +145,23 @@
         }
       ]
     },
+    "compilation": {
+      "criteria": [
+        "AC-13.1"
+      ],
+      "outcome": "compile",
+      "requirements": [
+        "FR-13"
+      ],
+      "rule": "US-5",
+      "approvedSourceSha256": "fd362f55468ac9c9b923938d9774d4ad235984c21e76eb55d840865ddc7836b4",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-compile-candidates",
+          "sha256": "2529a3a10d3b9a80f129932728cbc6ed1fb5d505ebbba16837fb7703377ef060"
+        }
+      ]
+    },
     "contract": {
       "criteria": [
         "AC-3.1"
@@ -205,7 +222,7 @@
         "FR-12"
       ],
       "rule": "US-4",
-      "approvedSourceSha256": "3358d1ef92e1730d4a02a1ceb9d28f5c956f06faa16193a7a99724162d304ff2",
+      "approvedSourceSha256": "691435d16f340a421e550e48679e04a0a4d04e33114a2dcf4856e65725f8f8fc",
       "approvedExamples": [
         {
           "ref": "SCEN-bpmn-pattern-catalogue",
@@ -347,6 +364,14 @@
       ],
       "requirements": [
         "FR-12"
+      ]
+    },
+    "fr-13": {
+      "outcomes": [
+        "compilation"
+      ],
+      "requirements": [
+        "FR-13"
       ]
     },
     "fr-2": {
