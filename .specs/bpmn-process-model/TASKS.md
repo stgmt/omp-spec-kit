@@ -29,3 +29,10 @@ Status: DRAFT
 - **Requirements:** FR-3
 - **Coverage scope:** fr-3
 - **Done When:** Done when REFS and COVERS links resolve by identifier, the round-trip contract test preserves both links and their attributes, and malformed, unqualified, broken, and duplicate links each report their code without producing TESTED_BY.
+
+## TASK-5 — BPMN_TRACE edges and the reverse view
+
+- **Status:** todo
+- **Requirements:** FR-4
+- **Coverage scope:** fr-4
+- **Done When:** Done when BPMN_TRACE edges land on requirements, criteria, stories, use cases, branches, and scenarios, the endpoint matrix rejects an illegal pair, and a requirement without links stays valid.
