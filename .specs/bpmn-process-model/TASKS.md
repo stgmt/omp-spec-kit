@@ -57,3 +57,10 @@ Status: DRAFT
 - **Requirements:** FR-8
 - **Coverage scope:** fr-8
 - **Done When:** Done when createSpec stores the template with incoming and outgoing references, bpmn-auto-layout fills one shape per flow node and one edge with waypoints per flow, and regenerating an unchanged model is byte-identical.
+
+## TASK-9 — Package-owned bpmn-process-model skill
+
+- **Status:** todo
+- **Requirements:** FR-9
+- **Coverage scope:** fr-9
+- **Done When:** Done when the skill is registered from the installed package, names only mcp__omp-spec-kit__ tools, states scope, naming, subset, trace, geometry, and exemption rules, and leaves no copy in the user tree after an upgrade.
