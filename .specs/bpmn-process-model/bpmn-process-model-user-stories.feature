@@ -138,3 +138,49 @@ Feature: BPMN process model
       Given a process with a decision gateway whose table has three rows
       When the compiler enumerates the paths and resolves each gateway
       Then each covered path yields one candidate and an uncovered row is reported instead of guessed
+
+  @story:US-6
+  Rule: The pipeline tells the agent what to do next
+    Actor: Agent driving the specification session
+    Goal: Move through brief, schema, process, decisions, trace and compile in order
+    Benefit: No stage is skipped and the rules for each stage are handed over explicitly
+    Covers: FR-14, FR-15
+    Outcome: staged | The current stage and its rules are reported and out-of-order writes are refused
+    Outcome: interview | The brief and the glossary are filled from recorded answers, not defaults
+    ScenarioRef: staged | SCEN-bpmn-pipeline-stage
+    ScenarioRef: interview | SCEN-bpmn-interview-authoring
+
+    @feature14 @AC-14.1 @id:SCEN-bpmn-pipeline-stage
+    Scenario: A write that belongs to a later stage is refused
+      Given a specification sitting at the process stage
+      When the agent asks for the pipeline and attempts a decision write
+      Then the stage and its rules are reported and the write is refused naming the missing prerequisite
+
+    @feature15 @AC-15.1 @id:SCEN-bpmn-interview-authoring
+    Scenario: The brief is filled from answers
+      Given an empty process brief and a user in the session
+      When the agent collects the brief through one blocking question at a time
+      Then each recorded answer carries its source and an unanswered field is reported instead of defaulted
+
+  @story:US-7
+  Rule: Structured inputs exist before the model
+    Actor: Specification author
+    Goal: Keep terms and process facts in machine-readable files
+    Benefit: Labels are normalised and the model names only facts the brief established
+    Covers: FR-16, FR-17
+    Outcome: glossary | Terms and their relations live in one validated YAML file
+    Outcome: brief | Actors, triggers, decisions and entities are established before drafting
+    ScenarioRef: glossary | SCEN-bpmn-yaml-glossary
+    ScenarioRef: brief | SCEN-bpmn-process-brief
+
+    @feature16 @AC-16.1 @id:SCEN-bpmn-yaml-glossary
+    Scenario: A term outside the glossary is reported
+      Given a glossary where two terms relate through broader and narrower
+      When a scenario step uses a term that the file does not define
+      Then the missing term is a warning and a broken relation is rejected
+
+    @feature17 @AC-17.1 @id:SCEN-bpmn-process-brief
+    Scenario: A model cannot name what the brief never established
+      Given a specification that declares the model required and has no brief
+      When the model is drafted
+      Then the draft is refused for an unnamed actor, decision, or data object

@@ -88,3 +88,35 @@ Feature: BPMN process model
     Branch: gap | resolve | a row or a branch is missing | report the gap and stop that path | end
     Branch: drift | enumerate | a re-run would change approved text | report the drift | end
     ScenarioRef: compiled | SCEN-bpmn-compile-candidates
+
+  @case:UC-6 @story:US-6
+  Rule: Drive authoring stage by stage
+    Actor: Agent driving the session
+    Boundary: The pipeline check, the interview record, and the authoring tools
+    Trigger: The user asks to build or change the model
+    Precondition: The specification exists and its stage is known
+    Success: Each stage completes with its artifacts valid before the next begins
+    Step: ask-stage | Read the current stage, its artifacts, and its rules
+    Step: interview | Ask one blocking question and record the answer with its source
+    Step: write | Write only through spec_patch within the current stage
+    Step: advance | Re-run the pipeline check to confirm the stage advanced
+    Branch: advanced | advance | the stage artifacts validate | report the next stage | end
+    Branch: blocked | write | the write belongs to a later stage | refuse with the missing prerequisite | end
+    Branch: unanswered | interview | a field has no recorded answer | report it instead of defaulting | end
+    ScenarioRef: blocked | SCEN-bpmn-pipeline-stage
+    ScenarioRef: unanswered | SCEN-bpmn-interview-authoring
+
+  @case:UC-7 @story:US-7
+  Rule: Establish terms and process facts first
+    Actor: Specification author
+    Boundary: GLOSSARY.yaml, PROCESS_BRIEF.yaml, and the model
+    Trigger: The user starts a specification that needs a process model
+    Precondition: The baseline specification declares its requirements
+    Success: Terms resolve and every model element names a brief fact
+    Step: terms | Collect canonical terms, synonyms and forbidden forms
+    Step: facts | Collect actors, triggers, outcomes, decisions, entities and exceptions
+    Step: validate | Check that relations resolve and every brief field has a source
+    Branch: ready | validate | all terms resolve and every field is answered | the model may be drafted | end
+    Branch: incomplete | validate | a term or an answer is missing | report the gap and stop drafting | end
+    ScenarioRef: ready | SCEN-bpmn-yaml-glossary
+    ScenarioRef: incomplete | SCEN-bpmn-process-brief
