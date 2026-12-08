@@ -15,3 +15,10 @@ Status: DRAFT
 - **Requirements:** FR-2
 - **Coverage scope:** fr-2
 - **Done When:** Done when every flow node and sequence flow becomes a BPMN_ELEMENT node keyed by its BPMN id with type, name, and flow endpoints, and the valid and no-di fixtures report the expected diagnostics.
+
+## TASK-3 — Addressable Gherkin branch nodes
+
+- **Status:** todo
+- **Requirements:** FR-5
+- **Coverage scope:** fr-5
+- **Done When:** Done when each Branch declaration becomes a BRANCH node with the canonical id <slug>:UC-<n>#<branch-id>, an undeclared branch yields BROKEN_REFERENCE, a duplicate branch id yields DUPLICATE_DEFINITION, and steps keep their inline form.
