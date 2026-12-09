@@ -1,0 +1,9 @@
+{
+  "schema": "omp-spec-kit/spec-binding@1",
+  "project": "stgmt/omp-spec-kit",
+  "spec": "bpmn-process-harness",
+  "repo": "https://github.com/stgmt/omp-spec-kit.git",
+  "branch": "spec-bpmn-process-harness",
+  "createdAt": "2026-12-09T23:25:09.058Z",
+  "owner": "stgmt"
+}
