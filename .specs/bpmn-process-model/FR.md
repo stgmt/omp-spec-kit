@@ -107,3 +107,27 @@ Every specification MAY own `.specs/<slug>/GLOSSARY.yaml` with `schema: omp-spec
 A specification that declares `Process-Model: required` SHALL own `.specs/<slug>/PROCESS_BRIEF.yaml` naming actors, triggers, outcomes, decision points (each naming its decision table), data entities, exceptions, and threshold owners. Each field SHALL carry an `answer` and a `source` naming the interview record. The compiler SHALL read the brief before the model and SHALL refuse to draft a lane, a decision, or a data object that the brief does not name, reporting `BRIEF_FIELD_MISSING`.
 
 **Acceptance:** [AC-17.1](ACCEPTANCE_CRITERIA.md#ac-171-process-brief)
+
+## FR-18: Ship the interview and the mapping as two skills
+
+The package SHALL ship two skills installed at user scope for every supported harness: `bpmn-grill`, a vendored copy of the grilling interview whose header names its source and copy date, and `bpmn-map`, which converts the interview output into `GLOSSARY.yaml`, `PROCESS_BRIEF.yaml` and `DEC-<n>` decisions. The pipeline SHALL accept a brief only from a `grill` stage receipt, and every brief field SHALL cite an artifact the interview produced. A mapping performed without that receipt SHALL be allowed but recorded as `unverified`.
+
+**Acceptance:** [AC-18.1](ACCEPTANCE_CRITERIA.md#ac-181-shipped-interview-skills)
+
+## FR-19: Record every stage in a receipt
+
+Each stage SHALL write `<stage>-receipt.yaml` in the specification directory as the canonical document kind `PIPELINE_RECEIPT`, carrying `stage`, `at`, `actor`, the artifact paths with their hashes, and `verified`. The graph SHALL expose one `STAGE-<NAME>` node per receipt with a `DOCUMENTS` edge to each artifact. A missing receipt, or a receipt whose artifact hash no longer matches, SHALL be reported as `PIPELINE_STAGE_UNRECORDED`, and an `unverified` stage SHALL block `compile` and `done`.
+
+**Acceptance:** [AC-19.1](ACCEPTANCE_CRITERIA.md#ac-191-stage-receipts)
+
+## FR-20: Keep the stage rules in exactly one place
+
+The stage rule set SHALL exist only as the table inside `<slug>_SCHEMA.md`; the shipped skills SHALL reference that document by anchor instead of restating the rules. A drift test SHALL fail when a skill, a tool description, or a refusal message carries a copy that differs from the table.
+
+**Acceptance:** [AC-20.1](ACCEPTANCE_CRITERIA.md#ac-201-single-rule-source)
+
+## FR-21: Keep the project glossary on the glossary branch
+
+The project SHALL own one glossary on the existing `glossary` branch at `glossary/<project>/GLOSSARY.yaml`, using the same schema as a specification glossary. A specification MAY add a term or override a project term; an override that contradicts the project definition without a stated reason SHALL be reported as `GLOSSARY_CONFLICT`. A forbidden form declared in either layer SHALL apply to scenario steps.
+
+**Acceptance:** [AC-21.1](ACCEPTANCE_CRITERIA.md#ac-211-project-glossary)

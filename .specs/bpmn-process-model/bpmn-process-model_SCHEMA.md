@@ -53,3 +53,22 @@ Error: `BPMN_MALFORMED`, `BPMN_UNSAFE_XML`, `BPMN_FLAG_INVALID`, `BPMN_DOCUMENT_
 | Exceptions | refusal codes and `AC` of rejected paths | ask and record in `exceptions` |
 | Metrics and as-is baseline | none in the corpus | out of compiler scope; stays a human analysis |
 | Terms | `GLOSSARY.yaml` | interview fills it before any label is normalised |
+
+## SCHEMA-9: Stage receipt
+
+`<stage>-receipt.yaml` with `schema: omp-spec-kit/pipeline-receipt@1`, one file per stage, names limited to `grill`, `brief`, `schema`, `process`, `decisions`, `trace`, `compile`. Fields: `stage` (the same name), `at` (ISO-8601), `actor` (agent or user identifier), `artifacts` (list of `{path, sha256}`, each path inside the specification directory), `verified` (boolean, false only for a mapping without a `grill` receipt), and optional `notes`. The file is the canonical document kind `PIPELINE_RECEIPT`.
+
+## SCHEMA-10: Stage nodes
+
+Each receipt yields one `STAGE-<NAME>` node: local id uppercase stage name prefixed with `STAGE-`, title equal to the stage name, attributes `stage`, `verified`, `at`, and a `DOCUMENTS` edge to every artifact path it lists. The nodes are derived from receipts on every build and SHALL NOT be authored directly.
+
+## SCHEMA-11: Mapping interview output to canonical artifacts
+
+| Interview output | Canonical target | Rule |
+|---|---|---|
+| `GLOSSARY.md` term row | `GLOSSARY.yaml` `terms` entry | one row becomes one term; a missing definition is `GLOSSARY_TERM_MISSING` |
+| ADR file | `## DEC-<n>` section in `DESIGN.md` | title becomes the heading, context becomes the body, decision and rationale kept in order; one ADR maps to one decision |
+| open question from the interview | `PROCESS_BRIEF.yaml` field with `source: grill#<q>` | the field stays unanswered until the owner answers |
+| rejected option | the decision's rationale | never a separate document |
+
+A mapper SHALL NOT invent a term, merge two decisions, or split one; any of those is `PIPELINE_STAGE_UNRECORDED` against the `grill` receipt.

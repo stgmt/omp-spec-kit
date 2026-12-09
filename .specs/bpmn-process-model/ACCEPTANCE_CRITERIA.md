@@ -117,10 +117,33 @@
 **Then** the missing term yields a warning, the forbidden form in a step yields an error, the broken relation is rejected, and no Markdown glossary is introduced.
 
 ## AC-17.1: Process brief
-
 **Given** a specification that declares the model required and has no brief
 **When** the model is drafted
 **Then** the draft is refused with `BRIEF_FIELD_MISSING` for an unnamed actor, decision, or data object, and a brief field without an interview source is reported as `BRIEF_UNANSWERED`.
+
+## AC-18.1: Shipped interview skills
+
+**Given** the installed package and a specification at the `grill` stage
+**When** the interview runs and the mapping step writes the artifacts
+**Then** `bpmn-grill` and `bpmn-map` exist at user scope for every supported harness, the vendored interview names its source and copy date, every brief field cites an interview artifact, a mapping without a `grill` receipt is recorded as `unverified`, and the graph sees the produced artifacts.
+
+## AC-19.1: Stage receipts
+
+**Given** a stage that has completed its artifacts
+**When** its receipt is written and the corpus is rebuilt
+**Then** `<stage>-receipt.yaml` is a `PIPELINE_RECEIPT`, a `STAGE-<NAME>` node documents each artifact, a hash mismatch or a missing receipt yields `PIPELINE_STAGE_UNRECORDED`, and an `unverified` stage blocks `compile` and `done`.
+
+## AC-20.1: Single rule source
+
+**Given** the stage table in the schema document and the shipped skills
+**When** the skill text is compared with the table
+**Then** each skill references the table by anchor and carries no copy, and the drift test fails as soon as a differing copy is introduced into a skill, a tool description, or a refusal message.
+
+## AC-21.1: Project glossary
+
+**Given** a project glossary on the glossary branch and a specification overlay
+**When** a term is overridden or a forbidden form is used in a step
+**Then** the project term applies by default, an override that contradicts it without a stated reason yields `GLOSSARY_CONFLICT`, and a forbidden form from either layer is reported in scenario steps.
 
 ## AC-NFR-COMPATIBILITY-2.1: DMN subset
 
