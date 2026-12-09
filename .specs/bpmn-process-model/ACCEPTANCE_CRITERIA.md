@@ -183,7 +183,7 @@
         "FR-17"
       ],
       "rule": "US-7",
-      "approvedSourceSha256": "f636ec2c04e608bb920b9c7d6cd9fccc81f94fd2424a7d1059a44265d9f86aa2",
+      "approvedSourceSha256": "5dfe4df402dbecf376f1391f3a7429504e17382390472707e9611d12cff2d718",
       "approvedExamples": [
         {
           "ref": "SCEN-bpmn-process-brief",
@@ -293,6 +293,23 @@
         }
       ]
     },
+    "grill": {
+      "criteria": [
+        "AC-18.1"
+      ],
+      "outcome": "grill",
+      "requirements": [
+        "FR-18"
+      ],
+      "rule": "US-8",
+      "approvedSourceSha256": "f952f8d6a5a46584fc30c2b9565f08e898e7d0c47e85e675ecc6e12e87148a36",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-grill-skills",
+          "sha256": "38e1d9a2b748712859a2937423f2b7b8e4674630dcccd9ce1c4d00fa065d444a"
+        }
+      ]
+    },
     "interview": {
       "criteria": [
         "AC-15.1"
@@ -324,6 +341,23 @@
         {
           "ref": "SCEN-bpmn-pattern-catalogue",
           "sha256": "fc8fbdb7c42d46c851bb839cfdd2cce99267d2417c618ae6541d4135ec7e9ea1"
+        }
+      ]
+    },
+    "project-glossary": {
+      "criteria": [
+        "AC-21.1"
+      ],
+      "outcome": "project-glossary",
+      "requirements": [
+        "FR-21"
+      ],
+      "rule": "US-8",
+      "approvedSourceSha256": "940e430c6ab5aa401f8ff710ac228311db0eef9ca6e6a4fe4571ed18510e24ba",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-project-glossary",
+          "sha256": "dd07bc7b4ca05a9dfee696712e470694f8d92c6b7f615f805bc1d48c001b3f0c"
         }
       ]
     },
@@ -361,6 +395,23 @@
         }
       ]
     },
+    "receipts": {
+      "criteria": [
+        "AC-19.1"
+      ],
+      "outcome": "receipts",
+      "requirements": [
+        "FR-19"
+      ],
+      "rule": "US-8",
+      "approvedSourceSha256": "eacc7528cbd190b7e2a072ae918e6a7f324d921fbdec6f4d0dc45b7bfe723f03",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-stage-receipt",
+          "sha256": "6fac8fe582cd07ef276451c7158c316b42d2b7df68e12202f838a811b6b22899"
+        }
+      ]
+    },
     "reverse": {
       "criteria": [
         "AC-4.1"
@@ -375,6 +426,23 @@
         {
           "ref": "SCEN-bpmn-reverse-traceability",
           "sha256": "3a9d8c1b9015b6407edeae4b1825ffb068578e8daa5e75f7a8f00f02bd39bf04"
+        }
+      ]
+    },
+    "rules": {
+      "criteria": [
+        "AC-20.1"
+      ],
+      "outcome": "rules",
+      "requirements": [
+        "FR-20"
+      ],
+      "rule": "US-8",
+      "approvedSourceSha256": "e456b6f767215d5ec86f3a5fc27b3f5bc89e02cf9d7164976900959974f576b8",
+      "approvedExamples": [
+        {
+          "ref": "SCEN-bpmn-single-rule-source",
+          "sha256": "8de776b71f2c245d5e8bd70546a78aec9190adcaae5afe79b7e32165f516be8a"
         }
       ]
     },
@@ -520,12 +588,44 @@
         "FR-17"
       ]
     },
+    "fr-18": {
+      "outcomes": [
+        "grill"
+      ],
+      "requirements": [
+        "FR-18"
+      ]
+    },
+    "fr-19": {
+      "outcomes": [
+        "receipts"
+      ],
+      "requirements": [
+        "FR-19"
+      ]
+    },
     "fr-2": {
       "outcomes": [
         "projection"
       ],
       "requirements": [
         "FR-2"
+      ]
+    },
+    "fr-20": {
+      "outcomes": [
+        "rules"
+      ],
+      "requirements": [
+        "FR-20"
+      ]
+    },
+    "fr-21": {
+      "outcomes": [
+        "project-glossary"
+      ],
+      "requirements": [
+        "FR-21"
       ]
     },
     "fr-3": {
