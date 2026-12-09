@@ -134,3 +134,10 @@ Status: DRAFT
 - **Requirements:** FR-19
 - **Coverage scope:** fr-19
 - **Done When:** Done when each stage writes <stage>-receipt.yaml as a PIPELINE_RECEIPT, the graph exposes a STAGE-<NAME> node with DOCUMENTS edges to artifacts, a missing receipt or changed hash is PIPELINE_STAGE_UNRECORDED, and unverified blocks compile and done.
+
+## TASK-20 — Single rule source with a drift test
+
+- **Status:** todo
+- **Requirements:** FR-20
+- **Coverage scope:** fr-20
+- **Done When:** Done when the stage rules exist only as the schema table, both skills reference it by anchor, and a drift test fails as soon as a differing copy appears in a skill, a tool description, or a refusal message.
