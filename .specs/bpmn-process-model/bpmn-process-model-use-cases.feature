@@ -120,3 +120,20 @@ Feature: BPMN process model
     Branch: incomplete | validate | a term or an answer is missing | report the gap and stop drafting | end
     ScenarioRef: ready | SCEN-bpmn-yaml-glossary
     ScenarioRef: incomplete | SCEN-bpmn-process-brief
+
+  @case:UC-8 @story:US-8
+  Rule: Run the interview, map it, and record the stage
+    Actor: Agent driving the session
+    Boundary: The shipped skills, the specification directory, and the pipeline check
+    Trigger: The user starts a specification that needs a process model
+    Precondition: The specification exists and the pipeline reports the grill stage
+    Success: The interview produced artifacts, the mapping wrote canonical documents, and a receipt records both
+    Step: interview | Run the grilling interview and keep its output
+    Step: map | Map the output to glossary terms, decisions, and brief fields
+    Step: receipt | Write the stage receipt with artifact hashes
+    Step: check | Re-run the pipeline check and confirm the stage is recorded
+    Branch: recorded | check | the receipt validates and the hashes match | the next stage opens | end
+    Branch: unverified | map | no grill receipt exists | record unverified and block compile and done | end
+    Branch: drifted | receipt | an artifact changed after the receipt | report the mismatch | end
+    ScenarioRef: recorded | SCEN-bpmn-stage-receipt
+    ScenarioRef: unverified | SCEN-bpmn-grill-skills

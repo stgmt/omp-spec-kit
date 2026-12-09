@@ -184,3 +184,42 @@ Feature: BPMN process model
       Given a specification that declares the model required and has no brief
       When the model is drafted
       Then the draft is refused for an unnamed actor, decision, or data object
+
+  @story:US-8
+  Rule: The pipeline leaves a verifiable record of every stage
+    Actor: Agent driving the session
+    Goal: Prove that each stage happened and prove what it produced
+    Benefit: A later stage cannot be built on an assumption that was never recorded
+    Covers: FR-18, FR-19, FR-20, FR-21
+    Outcome: grill | The interview and its mapping ship with the package and leave evidence
+    Outcome: receipts | Every stage writes a receipt that the graph exposes
+    Outcome: rules | Stage rules exist in one table and skills only point at it
+    Outcome: project-glossary | Terms resolve against one project glossary with spec overlays
+    ScenarioRef: grill | SCEN-bpmn-grill-skills
+    ScenarioRef: receipts | SCEN-bpmn-stage-receipt
+    ScenarioRef: rules | SCEN-bpmn-single-rule-source
+    ScenarioRef: project-glossary | SCEN-bpmn-project-glossary
+
+    @feature18 @AC-18.1 @id:SCEN-bpmn-grill-skills
+    Scenario: Interview artifacts become canonical documents
+      Given the shipped interview and mapping skills and a specification at the grill stage
+      When the interview runs and the mapping step writes the results
+      Then the brief cites interview artifacts and a mapping without a receipt is marked unverified
+
+    @feature19 @AC-19.1 @id:SCEN-bpmn-stage-receipt
+    Scenario: A completed stage is recorded
+      Given a stage that produced its artifacts
+      When its receipt is written and the corpus is rebuilt
+      Then a stage node documents each artifact and an unverified stage blocks compile and done
+
+    @feature20 @AC-20.1 @id:SCEN-bpmn-single-rule-source
+    Scenario: A copied rule set fails the drift test
+      Given the stage table and the shipped skills
+      When a skill restates the rules instead of pointing at the table
+      Then the drift test fails
+
+    @feature21 @AC-21.1 @id:SCEN-bpmn-project-glossary
+    Scenario: A project term wins unless overridden with a reason
+      Given a project glossary and a specification overlay
+      When the overlay contradicts a project definition
+      Then the conflict is reported and a forbidden form is reported in steps
