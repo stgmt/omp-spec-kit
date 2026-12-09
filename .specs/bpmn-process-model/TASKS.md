@@ -127,3 +127,10 @@ Status: DRAFT
 - **Requirements:** FR-18
 - **Coverage scope:** fr-18
 - **Done When:** Done when bpmn-grill and bpmn-map are installed at user scope for every supported harness, the vendored interview names its source and copy date, the brief cites interview artifacts, and a mapping without a grill receipt is recorded as unverified.
+
+## TASK-19 — Stage receipts and stage nodes
+
+- **Status:** todo
+- **Requirements:** FR-19
+- **Coverage scope:** fr-19
+- **Done When:** Done when each stage writes <stage>-receipt.yaml as a PIPELINE_RECEIPT, the graph exposes a STAGE-<NAME> node with DOCUMENTS edges to artifacts, a missing receipt or changed hash is PIPELINE_STAGE_UNRECORDED, and unverified blocks compile and done.
