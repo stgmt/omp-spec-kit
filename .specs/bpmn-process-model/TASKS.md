@@ -141,3 +141,10 @@ Status: DRAFT
 - **Requirements:** FR-20
 - **Coverage scope:** fr-20
 - **Done When:** Done when the stage rules exist only as the schema table, both skills reference it by anchor, and a drift test fails as soon as a differing copy appears in a skill, a tool description, or a refusal message.
+
+## TASK-21 — Project glossary on the glossary branch
+
+- **Status:** todo
+- **Requirements:** FR-21
+- **Coverage scope:** fr-21
+- **Done When:** Done when the project glossary lives on the glossary branch as YAML, a specification can add or override a term, a conflicting override without reason is GLOSSARY_CONFLICT, and a forbidden form from either layer is reported in steps.
