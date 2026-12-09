@@ -120,3 +120,10 @@ Status: DRAFT
 - **Requirements:** FR-17
 - **Coverage scope:** fr-17
 - **Done When:** Done when PROCESS_BRIEF.yaml validates, every field carries an answer and source, the compiler refuses to draft an actor, decision, or entity the brief does not name, and an unanswered field is reported.
+
+## TASK-18 — Ship the interview and mapping skills to user scope
+
+- **Status:** todo
+- **Requirements:** FR-18
+- **Coverage scope:** fr-18
+- **Done When:** Done when bpmn-grill and bpmn-map are installed at user scope for every supported harness, the vendored interview names its source and copy date, the brief cites interview artifacts, and a mapping without a grill receipt is recorded as unverified.
