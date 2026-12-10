@@ -6,13 +6,13 @@
 
 | Field | Value |
 |---|---|
-| Fixture SHA-256 | `4c427f94e9e0f6e0a45d02645762703b7116c57aeefb6d030018b8fa4e59989b` |
-| Repository base commit | `5ef9f709e1706b29587d8c9e9443b9fbf18edf47` |
+| Fixture SHA-256 | `10f3f9762967793094e30366beee345275368db17f0ba7dcb30d24e05b181de7` |
+| Repository base commit | `87f3f09b0274520fcfa9185aa56b12bdcc97cb61` |
 | Source state | `working-tree-content-addressed` |
-| Parent fixture SHA-256 | `0a35da7cefb01ca4e98fd94a221e80e4bfdce47405f7738efabdf7c757d11d7c` |
-| Source inputs | 587 files; aggregate `73b69f12d1d8a441b4cc9c56045366e230c46b6e6c47bd2039b0baa23d2fe952` |
-| Source manifest SHA-256 | `7946b7bb407cfd1265b9a2d70ca70550921640ba8fe2b0daec218c6d51abc12d` |
-| Docker image digest | `sha256:d2e006789b8700aa4d53e3092ce46446d3b1e3c27d7ebe67a5147ec3c00f8ded` |
+| Parent fixture SHA-256 | `87e2edaa5fa841c63b311882ea1d88a6e244a2d6d803fbea1e816a1cf9d94dcf` |
+| Source inputs | 595 files; aggregate `da6f29f53f487a68d6ae61136a17f0a7cd1af9cf0e93f9631b2a8dd38d11584d` |
+| Source manifest SHA-256 | `a27676404b4c161d6a45688e86232e0a6f223259c6a0c900e90a14d010692f96` |
+| Docker image digest | `sha256:246fa5989e8c64c141ff2132e2b72c17b44c24a8d2fba361f1c36ea769ad77e2` |
 | Cucumber version | `@cucumber/cucumber` `13.2.1` |
 | Capture command | `bash scripts/docker-bdd.sh` |
 | Capture date | `2026-12-10` |

@@ -1,0 +1,218 @@
+{
+  "schema": "omp-mutation-legacy-case-inventory@1",
+  "description": "Historical synthetic receipts were not source mutations and do not count as kills. The corresponding behavioral cases are exercised by tests/tool-surface-mutation-contract.test.mjs.",
+  "legacyReceiptCount": 173,
+  "groups": {
+    "1": [
+      "delete-tool-mcp_preflight",
+      "delete-tool-spec_catalog",
+      "delete-tool-spec_entities",
+      "delete-tool-spec_graph",
+      "delete-tool-spec_documents",
+      "delete-tool-spec_inspect",
+      "delete-tool-spec_tasks",
+      "delete-tool-spec_markdown",
+      "delete-tool-spec_patch"
+    ],
+    "2": [
+      "duplicate-tool-name-mcp_preflight",
+      "duplicate-tool-name-spec_catalog",
+      "duplicate-tool-name-spec_entities",
+      "duplicate-tool-name-spec_graph",
+      "duplicate-tool-name-spec_documents",
+      "duplicate-tool-name-spec_inspect",
+      "duplicate-tool-name-spec_tasks",
+      "duplicate-tool-name-spec_markdown",
+      "duplicate-tool-name-spec_patch"
+    ],
+    "3": [
+      "duplicate-operation-mcpPreflight",
+      "duplicate-operation-catalog",
+      "duplicate-operation-entities",
+      "duplicate-operation-graph",
+      "duplicate-operation-documents",
+      "duplicate-operation-inspect",
+      "duplicate-operation-tasks",
+      "duplicate-operation-markdown",
+      "duplicate-operation-specPatch"
+    ],
+    "4": [
+      "reintroduce-retired-spec_evidence",
+      "reintroduce-retired-spec_inventory",
+      "reintroduce-retired-spec_get_node",
+      "reintroduce-retired-spec_find_nodes",
+      "reintroduce-retired-spec_get_edges",
+      "reintroduce-retired-spec_trace",
+      "reintroduce-retired-spec_diagnostics",
+      "reintroduce-retired-spec_overview",
+      "reintroduce-retired-spec_markdown_inventory",
+      "reintroduce-retired-find_by_tags",
+      "reintroduce-retired-list_tasks",
+      "reintroduce-retired-find_orphans",
+      "reintroduce-retired-validate_anchor",
+      "reintroduce-retired-list_specs",
+      "reintroduce-retired-validate_requirement_metadata",
+      "reintroduce-retired-policy_query_requirements",
+      "reintroduce-retired-get_archival_proof",
+      "reintroduce-retired-validate_spec",
+      "reintroduce-retired-get_spec_status",
+      "reintroduce-retired-list_spec_docs",
+      "reintroduce-retired-read_spec_doc",
+      "reintroduce-retired-read_attachment",
+      "reintroduce-retired-get_test_result",
+      "reintroduce-retired-get_scenario_trace",
+      "reintroduce-retired-propose_patch",
+      "reintroduce-retired-amend_requirement",
+      "reintroduce-retired-add_acceptance_criterion",
+      "reintroduce-retired-add_phase",
+      "reintroduce-retired-set_entity_status",
+      "reintroduce-retired-set_spec_status",
+      "reintroduce-retired-set_requirement_metadata",
+      "reintroduce-retired-delete_spec_doc",
+      "reintroduce-retired-rename_spec_doc",
+      "reintroduce-retired-create_spec",
+      "reintroduce-retired-archive_spec",
+      "reintroduce-retired-add_backlog_task",
+      "reintroduce-retired-register_incident_backlog",
+      "reintroduce-retired-spec_propose_patch",
+      "reintroduce-retired-apply_proposed_patch"
+    ],
+    "5": [
+      "invert-patch-annotations-to-read-only"
+    ],
+    "6": [
+      "catalog-as-mutating-tool"
+    ],
+    "7": [
+      "delete-branch-spec_catalog-types",
+      "delete-branch-spec_catalog-specs",
+      "delete-branch-spec_catalog-inventory",
+      "delete-branch-spec_catalog-overview",
+      "delete-branch-spec_catalog-status",
+      "delete-branch-spec_catalog-branches",
+      "delete-branch-spec_entities-get",
+      "delete-branch-spec_entities-find",
+      "delete-branch-spec_graph-edges",
+      "delete-branch-spec_graph-trace",
+      "delete-branch-spec_graph-board",
+      "delete-branch-spec_documents-list",
+      "delete-branch-spec_documents-read",
+      "delete-branch-spec_documents-attachment",
+      "delete-branch-spec_documents-glossaryStatus",
+      "delete-branch-spec_documents-glossaryRead",
+      "delete-branch-spec_documents-glossarySearch",
+      "delete-branch-spec_inspect-readiness",
+      "delete-branch-spec_inspect-scenariosByTags",
+      "delete-branch-spec_inspect-orphans",
+      "delete-branch-spec_inspect-anchor",
+      "delete-branch-spec_inspect-requirementMetadata",
+      "delete-branch-spec_inspect-requirementsPolicy",
+      "delete-branch-spec_inspect-archivalProof",
+      "delete-branch-spec_inspect-validation",
+      "delete-branch-spec_patch-patch",
+      "delete-branch-spec_patch-migrateSpec",
+      "delete-branch-spec_patch-amendRequirement",
+      "delete-branch-spec_patch-addAcceptanceCriterion",
+      "delete-branch-spec_patch-addPhase",
+      "delete-branch-spec_patch-approveBddCoverage",
+      "delete-branch-spec_patch-confirmTaskCreation",
+      "delete-branch-spec_patch-updateTask",
+      "delete-branch-spec_patch-addTaskComment",
+      "delete-branch-spec_patch-setEntityStatus",
+      "delete-branch-spec_patch-setSpecStatus",
+      "delete-branch-spec_patch-setRequirementMetadata",
+      "delete-branch-spec_patch-deleteSpecDoc",
+      "delete-branch-spec_patch-deleteEntity",
+      "delete-branch-spec_patch-renameSpecDoc",
+      "delete-branch-spec_patch-createSpec",
+      "delete-branch-spec_patch-archiveSpec",
+      "delete-branch-spec_patch-addBacklogTask",
+      "delete-branch-spec_patch-registerIncidentBacklog",
+      "delete-branch-spec_patch-createRoadmap",
+      "delete-branch-spec_patch-assembleRoadmap"
+    ],
+    "8": [
+      "duplicate-branch-spec_catalog-types",
+      "duplicate-branch-spec_entities-get",
+      "duplicate-branch-spec_graph-edges",
+      "duplicate-branch-spec_documents-list",
+      "duplicate-branch-spec_inspect-readiness",
+      "duplicate-branch-spec_patch-patch"
+    ],
+    "9": [
+      "cross-branch-spec_entities-get-with-specSlugs",
+      "cross-branch-spec_graph-edges-with-maxDepth",
+      "cross-branch-spec_documents-list-with-doc",
+      "cross-branch-spec_inspect-readiness-with-tags",
+      "cross-branch-spec_patch-patch-with-snapshot"
+    ],
+    "10": [
+      "unknown-field-mcp_preflight",
+      "unknown-field-spec_tasks",
+      "unknown-field-spec_markdown"
+    ],
+    "11": [
+      "permissive-operations-schema"
+    ],
+    "12": [
+      "invalid-dryrun-type-schema"
+    ],
+    "13": [
+      "delete-entity-descriptor-DOCUMENT",
+      "delete-entity-descriptor-ROADMAP",
+      "delete-entity-descriptor-USER_STORY",
+      "delete-entity-descriptor-USE_CASE",
+      "delete-entity-descriptor-RESEARCH_FINDING",
+      "delete-entity-descriptor-RISK",
+      "delete-entity-descriptor-FUNCTIONAL_REQUIREMENT",
+      "delete-entity-descriptor-NON_FUNCTIONAL_REQUIREMENT",
+      "delete-entity-descriptor-ACCEPTANCE_CRITERION",
+      "delete-entity-descriptor-DECISION",
+      "delete-entity-descriptor-TASK",
+      "delete-entity-descriptor-FILE_CHANGE",
+      "delete-entity-descriptor-FILE",
+      "delete-entity-descriptor-SCENARIO",
+      "delete-entity-descriptor-FIXTURE",
+      "delete-entity-descriptor-SCHEMA_ENTITY"
+    ],
+    "14": [
+      "delete-edge-descriptor-REFS",
+      "delete-edge-descriptor-COVERS",
+      "delete-edge-descriptor-TESTED_BY",
+      "delete-edge-descriptor-IMPLEMENTS",
+      "delete-edge-descriptor-DEPENDS_ON",
+      "delete-edge-descriptor-DOCUMENTS",
+      "delete-edge-descriptor-DECLARES",
+      "delete-edge-descriptor-CONTAINS"
+    ],
+    "15": [
+      "missing-oneof-metadata-spec_catalog",
+      "missing-discriminator-description-spec_catalog",
+      "missing-oneof-metadata-spec_entities",
+      "missing-discriminator-description-spec_entities",
+      "missing-oneof-metadata-spec_graph",
+      "missing-discriminator-description-spec_graph",
+      "missing-oneof-metadata-spec_documents",
+      "missing-discriminator-description-spec_documents",
+      "missing-oneof-metadata-spec_inspect",
+      "missing-discriminator-description-spec_inspect",
+      "missing-oneof-metadata-spec_patch",
+      "missing-discriminator-description-spec_patch"
+    ],
+    "16": [
+      "accept-retired-check-specValidation",
+      "accept-retired-check-diagnostics"
+    ],
+    "17": [
+      "verdict-computed-after-filters"
+    ],
+    "18": [
+      "path-based-scope-mutation"
+    ],
+    "19": [
+      "omit-internal-uri-short-circuit",
+      "unconditional-specs-realpath",
+      "future-specs-path-classified-non-spec"
+    ]
+  }
+}

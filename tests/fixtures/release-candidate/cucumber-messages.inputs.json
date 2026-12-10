@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "73b69f12d1d8a441b4cc9c56045366e230c46b6e6c47bd2039b0baa23d2fe952",
+  "aggregateSha256": "da6f29f53f487a68d6ae61136a17f0a7cd1af9cf0e93f9631b2a8dd38d11584d",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -55,8 +55,8 @@
     },
     {
       "path": "package.json",
-      "bytes": 8625,
-      "sha256": "7799311abff8e3f86cc37eb3908f5a15b0333e66f5c27ff9d2a08dac3c3f34c4"
+      "bytes": 8674,
+      "sha256": "08f46bc02ecb03ee6858740e356652cb4e083c8c8ed735c64773c252311410e7"
     },
     {
       "path": "plugins/omp-spec-kit/.claude-plugin/plugin.json",
@@ -420,8 +420,8 @@
     },
     {
       "path": "scripts/check-tool-surface-mutations.mjs",
-      "bytes": 21388,
-      "sha256": "24674f09e71a09a84fcd071b405c480fd72a432dc3ca9e68f30b1515024accb0"
+      "bytes": 26052,
+      "sha256": "b6cca38c6ecc6c53b99b5f65682c03bdf976ffc4b0d758fef5a056aaf0589ec0"
     },
     {
       "path": "scripts/compose-mri-lifecycle-receipts.mjs",
@@ -717,6 +717,21 @@
       "path": "scripts/tool-e2e.mjs",
       "bytes": 7280,
       "sha256": "7b0229377a837851850e3fcf4fa35c2702d74803deb5b5b0791a6070d8c7ff80"
+    },
+    {
+      "path": "scripts/tool-surface-mutation-catalog.mjs",
+      "bytes": 6608,
+      "sha256": "62d8d815cbb75562f9e9b0f7fb93e8e358279711e2f1237fce3ce89b943c5264"
+    },
+    {
+      "path": "scripts/tool-surface-mutation-core.mjs",
+      "bytes": 6424,
+      "sha256": "6a91dbd25ab1c6f95aee9b54709588882881caa559a95971cc8ad524da34d962"
+    },
+    {
+      "path": "scripts/tool-surface-test-reporter.mjs",
+      "bytes": 1379,
+      "sha256": "8f889bd484ec67219c32d345fe3c5ed24638ca97fa848d76b1b6d410da06b3a8"
     },
     {
       "path": "scripts/verify-dsh-bundle.mjs",
@@ -2762,6 +2777,31 @@
       "path": "tests/test-harness.test.mjs",
       "bytes": 3407,
       "sha256": "9efbe1ee60ac4ff306f122e95c9355d0b765f179ad073135b18a6de0ee7e3e43"
+    },
+    {
+      "path": "tests/tool-surface-mutation-contract.test.mjs",
+      "bytes": 11724,
+      "sha256": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729"
+    },
+    {
+      "path": "tests/tool-surface-mutation-integration.test.mjs",
+      "bytes": 12070,
+      "sha256": "8a0aaf5869c52260067274de810d306fad2982af32f54d7e45f2372c9635ca9b"
+    },
+    {
+      "path": "tests/tool-surface-mutation-regressions.test.mjs",
+      "bytes": 3800,
+      "sha256": "fca1c008d6d7e45e7abcb6e9581f80d9f2237939d8c58845ff08577339d46bb5"
+    },
+    {
+      "path": "tests/tool-surface-mutation-runner.test.mjs",
+      "bytes": 11560,
+      "sha256": "ab996e27552842ffd4546e4a42b04fd2027075a78bafc3739fda0223f36bb06b"
+    },
+    {
+      "path": "tests/tool-surface-mutation-safety.test.mjs",
+      "bytes": 6630,
+      "sha256": "6443ee0ec3ac11b4cdb068488611a1ebeea92745f508ac524b457bd09902a101"
     },
     {
       "path": "tests/unit/service/board-card-keys.test.mjs",
