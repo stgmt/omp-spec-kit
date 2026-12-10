@@ -65,7 +65,10 @@ export function toClassifierEvent(payload, { registryServer = "spec_registry" } 
         ...resolveCallProject(input, cwd),
       };
     }
-    return { event: { toolName: logical === "" ? toolName : logical, input }, root: cwd, registrySpecCall: false };
+    // Preserve unrelated servers' identity when their tool happens to share a
+    // spec-kit name. The retired spec-kit server remains subject to the gate.
+    const foreignSpecName = (logical.startsWith("spec_") || logical === "mcp_preflight") && server !== "omp_spec_kit" && server !== "omp-spec-kit";
+    return { event: { toolName: logical === "" || foreignSpecName ? toolName : logical, input }, root: cwd, registrySpecCall: false };
   }
 
   return { event: { toolName, input }, root: cwd, registrySpecCall: false };

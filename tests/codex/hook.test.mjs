@@ -85,6 +85,23 @@ describe("Codex spec guard", () => {
     assert.equal(guard().decide(payload("Bash", { command: "node --version" })).block, false);
   });
 
+  it("leaves unrelated MCP tools unchanged, including names shared with spec-kit", () => {
+    for (const [name, input] of [
+      ["mcp__context_mode__ctx_execute", { language: "shell", code: "git status" }],
+      ["mcp__codex_app__update_running_summary", { labels: ["checking"] }],
+      ["mcp__other__spec_catalog", { view: "inventory" }],
+      ["mcp__other__mcp_preflight", {}],
+    ]) {
+      assert.deepEqual(guard().decide(payload(name, input)), { block: false }, name);
+    }
+  });
+
+  it("still protects specification files from direct reads through other MCP tools", () => {
+    const decision = guard().decide(payload("mcp__other__read", { path: ".specs/foo/foo.md" }));
+    assert.equal(decision.block, true);
+    assert.match(decision.reason, /SPEC_READ_REDIRECT/u);
+  });
+
   it("blocks an apply_patch that targets .specs", () => {
     const patch = "*** Begin Patch\n*** Update File: .specs/foo/foo.md\n@@\n-a\n+b\n*** End Patch";
     const decision = guard().decide(payload("apply_patch", { command: patch }));
@@ -133,7 +150,7 @@ describe("Codex spec guard", () => {
     assert.match(decision.reason, /UNREGISTERED_AUTHORING_CALL/u);
   });
 
-  it("blocks any MCP call when the registry is a stdio server", () => {
+  it("blocks spec-kit calls but leaves other MCP tools available when the registry is stdio", () => {
     const localHome = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-codex-local-"));
     writeConfig(localHome, 'command = "node"\nargs = ["server.js"]');
     writeFileSync(
@@ -144,6 +161,7 @@ describe("Codex spec guard", () => {
       const decision = guard(localHome).decide(payload("mcp__spec_registry__spec_patch", { spec: "foo" }));
       assert.equal(decision.block, true);
       assert.match(decision.reason, /REGISTRY_TRANSPORT_INVALID/u);
+      assert.deepEqual(guard(localHome).decide(payload("mcp__other__read", { path: "src/app.js" })), { block: false });
     } finally {
       rmSync(localHome, { recursive: true, force: true });
     }

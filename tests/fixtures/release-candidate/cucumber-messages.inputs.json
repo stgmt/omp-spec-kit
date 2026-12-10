@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "ef2442662edf4a6338ac4b4682880dbd73a7e06c5cc4f756bb3af41b33953871",
+  "aggregateSha256": "2badb0c4f2c2080e5d8a2f1206ecb1ec51a25797fb27df44d2d5da279d7280e1",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -20,8 +20,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 17310,
-      "sha256": "fd25a8fc0fbbd4d65596b1b67ce241ad8fd8c397b88a874f89234d04b8cef620"
+      "bytes": 17846,
+      "sha256": "f77d050e5fe4b2ff54ca2edce52ee7a6756875ac0e883c526ea812095e3b68ff"
     },
     {
       "path": "cucumber.mjs",
@@ -900,13 +900,13 @@
     },
     {
       "path": "src/hosts/codex/hook.mjs",
-      "bytes": 8322,
-      "sha256": "6de93bd9f8417dea2797e1e947e5c489ff73d14e776dbf9cf91feea8dce8cecc"
+      "bytes": 8236,
+      "sha256": "b8de8ecc18a56a652e56130cdf8ab80d8d71e9f8aedfadb515452333bc9c32b2"
     },
     {
       "path": "src/hosts/codex/normalize.mjs",
-      "bytes": 3583,
-      "sha256": "f84ccead79df0ab7534d63b30f0c1d036feca1deb7930bbeadc88b722e0e905a"
+      "bytes": 3909,
+      "sha256": "e1ab435cd41458a587f9bd4325b379f6133d1bf1a2f4a0a19c4d88c552595580"
     },
     {
       "path": "src/hosts/codex/sessionstart.mjs",
@@ -1405,8 +1405,8 @@
     },
     {
       "path": "tests/codex/hook.test.mjs",
-      "bytes": 13405,
-      "sha256": "b9ddf87dd814b5a0b8ae5637dd5c4360eeb74ed9010987ef6fdbab74e9aab3f3"
+      "bytes": 14345,
+      "sha256": "012bfead3fe0690453f186cbae78d6e348bae22c2e6f900dfcdac41564294586"
     },
     {
       "path": "tests/corpus-storage-rule.test.mjs",

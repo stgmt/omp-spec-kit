@@ -135,15 +135,14 @@ export function createCodexGuard({ home = homedir(), classifier, config = null }
         const { event, root, registrySpecCall, project, gitRepository, source, reason } = toClassifierEvent(payload, {
           registryServer: serverName ?? "",
         });
-        const mcpCall = typeof payload?.tool_name === "string" && payload.tool_name.startsWith("mcp__");
-        if (mcpCall && !remote) {
+        if (registrySpecCall && !remote) {
           return { block: true, reason: `REGISTRY_TRANSPORT_INVALID: mcp_servers.${serverName ?? "<unset>"} must be a streamable HTTP server` };
         }
         const decision = classifier(event, { root, allTools: null });
         if (decision?.action === "block") {
           return { block: true, reason: typeof decision.reason === "string" ? decision.reason : `SPEC_HOOK_BLOCKED: ${decision.code}` };
         }
-        if (mcpCall && decision?.action !== "allow") {
+        if (registrySpecCall && decision?.action !== "allow") {
           return { block: true, reason: "SPEC_HOOK_FAILED: MCP call was not authorized" };
         }
         if (registrySpecCall !== true) return { block: false };
