@@ -2,7 +2,7 @@
   "schema": "review-evidence@1",
   "provider": "Codex CLI 0.166.0 and local node tests",
   "records": "records.md",
-  "sha256": "f035b18ff9ead2ddf666b89fb148c4f0d5a0ed9c6b2ffda5925f12651d4c6fc6",
+  "sha256": "86cd3f8459affbee53ecb2d0c7af6c81258d07de554e121a13b9d6ee2977813f",
   "scope": [
     "README.md",
     "src/hosts/codex/hook.mjs",
@@ -25,6 +25,7 @@
     "tests/service/**",
     "tests/hosts/**",
     "src/service/versioned.js",
-    "src/service/writepath.js"
+    "src/service/writepath.js",
+    "src/service/**"
   ]
 }

@@ -56,3 +56,11 @@ configured-warning {"configured":true,"warning":""}
 empty-project {"code":"INVALID_REQUEST","leaksSecret":false}
 credential-identity {"code":"INVALID_REQUEST","leaksSecret":false}
 A dispatcher extracted from commit 5f59d5a returned ok for a project-only catalog call and UNKNOWN_FIELD when gitRepository was also supplied; the current Git-bound hook probe emitted project only.
+
+Further isolated measurements on the uncommitted candidate working tree:
+owner-git-out-of-scope {"ok":false,"code":"PROJECT_NOT_ALLOWED","calls":0}
+owner-diagnostic-no-git {"ok":true,"project":"stgmt/beta","calls":1}
+service-error {"name":"AuthError","instance":true,"status":403,"code":"DENIED","retryable":true,"detail":"example"}
+service-error {"name":"IdpError","instance":true,"status":403,"code":"DENIED","retryable":true,"detail":null}
+service-error {"name":"RepoError","instance":true,"status":403,"code":"DENIED","retryable":true,"detail":null}
+In a separate temporary source copy, the owner preflight test passed with the original code; removing the gitRepository guard caused that same selected test to fail with ERR_ASSERTION.
