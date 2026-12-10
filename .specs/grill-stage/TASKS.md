@@ -22,3 +22,10 @@ Status: DRAFT
 - **Requirements:** FR-3
 - **Coverage scope:** fr-3
 - **Done When:** Done when the gate reports not_started, in_progress, complete or stale and only complete admits a write.
+
+## TASK-4 — Refusal package and human confirmation
+
+- **Status:** todo
+- **Requirements:** FR-4
+- **Coverage scope:** fr-4
+- **Done When:** Done when GRILL_REQUIRED carries state, have, missing, humanQuestion and next call, and a receipt without humanConfirmation is refused.
