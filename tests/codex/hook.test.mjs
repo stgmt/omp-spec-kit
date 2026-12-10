@@ -85,6 +85,47 @@ describe("Codex spec guard", () => {
     assert.equal(guard().decide(payload("Bash", { command: "node --version" })).block, false);
   });
 
+  it("leaves unrelated MCP tools unchanged, including names shared with spec-kit", () => {
+    for (const [name, input] of [
+      ["mcp__context_mode__ctx_execute", { language: "shell", code: "git status" }],
+      ["mcp__codex_app__update_running_summary", { labels: ["checking"] }],
+      ["mcp__other__spec_catalog", { view: "inventory" }],
+      ["mcp__other__mcp_preflight", {}],
+    ]) {
+      assert.deepEqual(guard().decide(payload(name, input)), { block: false }, name);
+    }
+  });
+
+  it("refuses registry specification calls when the guard configuration is missing, invalid, or mismatched", () => {
+    const isolatedHome = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-codex-guard-missing-"));
+    writeConfig(isolatedHome, 'url = "http://127.0.0.1:8650/mcp"');
+    const guardPath = path.join(isolatedHome, ".codex", "spec-kit-guard.json");
+    try {
+      for (const contents of [null, "invalid JSON", JSON.stringify({ registryServer: "different" })]) {
+        if (contents !== null) writeFileSync(guardPath, contents);
+        const result = guard(isolatedHome).decide(payload("mcp__spec_registry__spec_patch", { spec: "foo" }));
+        assert.equal(result.block, true);
+        assert.match(result.reason, /REGISTRY_TRANSPORT_INVALID/u);
+        assert.deepEqual(guard(isolatedHome).decide(payload("mcp__context_mode__ctx_execute", { code: "git status" })), { block: false });
+      }
+      writeFileSync(guardPath, JSON.stringify({ registryServer: "old_name", registryUrl: "http://127.0.0.1:8650/mcp" }));
+      for (const value of ['"http://127.0.0.1:8650/mcp"', "'http://127.0.0.1:8650/mcp'", '"http://127.0.0.1:8650/mcp" # registry']) {
+        writeFileSync(path.join(isolatedHome, ".codex", "config.toml"), `[mcp_servers.renamed]\nurl = ${value}\n`);
+        const renamed = guard(isolatedHome).decide(payload("mcp__renamed__spec_patch", { spec: "foo" }));
+        assert.equal(renamed.block, true, value);
+        assert.match(renamed.reason, /REGISTRY_TRANSPORT_INVALID/u);
+      }
+    } finally {
+      rmSync(isolatedHome, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    }
+  });
+
+  it("still protects specification files from direct reads through other MCP tools", () => {
+    const decision = guard().decide(payload("mcp__other__read", { path: ".specs/foo/foo.md" }));
+    assert.equal(decision.block, true);
+    assert.match(decision.reason, /SPEC_READ_REDIRECT/u);
+  });
+
   it("blocks an apply_patch that targets .specs", () => {
     const patch = "*** Begin Patch\n*** Update File: .specs/foo/foo.md\n@@\n-a\n+b\n*** End Patch";
     const decision = guard().decide(payload("apply_patch", { command: patch }));
@@ -102,6 +143,23 @@ describe("Codex spec guard", () => {
     assert.equal(decision.block, false);
     assert.equal(decision.input.project, "stgmt/alpha");
     assert.equal(decision.input.spec, "foo");
+  });
+
+  it("routes configured preflight through the same registry guard", () => {
+    const result = guard().decide(payload("mcp__spec_registry__mcp_preflight", {}));
+    assert.equal(result.block, false);
+    assert.equal(result.input.project, "stgmt/alpha");
+    const localHome = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-codex-preflight-"));
+    writeConfig(localHome, 'command = "node"');
+    writeFileSync(path.join(localHome, ".codex", "spec-kit-guard.json"), JSON.stringify({ registryServer: "spec_registry" }));
+    try {
+      const local = guard(localHome).decide(payload("mcp__spec_registry__mcp_preflight", {}));
+      assert.equal(local.block, true);
+      assert.match(local.reason, /REGISTRY_TRANSPORT_INVALID/u);
+      assert.deepEqual(guard(localHome).decide(payload("mcp__other__mcp_preflight", {})), { block: false });
+    } finally {
+      rmSync(localHome, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    }
   });
 
   it("leaves an explicit per-call project untouched", () => {
@@ -133,7 +191,7 @@ describe("Codex spec guard", () => {
     assert.match(decision.reason, /UNREGISTERED_AUTHORING_CALL/u);
   });
 
-  it("blocks any MCP call when the registry is a stdio server", () => {
+  it("blocks spec-kit calls but leaves other MCP tools available when the registry is stdio", () => {
     const localHome = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-codex-local-"));
     writeConfig(localHome, 'command = "node"\nargs = ["server.js"]');
     writeFileSync(
@@ -144,6 +202,7 @@ describe("Codex spec guard", () => {
       const decision = guard(localHome).decide(payload("mcp__spec_registry__spec_patch", { spec: "foo" }));
       assert.equal(decision.block, true);
       assert.match(decision.reason, /REGISTRY_TRANSPORT_INVALID/u);
+      assert.deepEqual(guard(localHome).decide(payload("mcp__other__read", { path: "src/app.js" })), { block: false });
     } finally {
       rmSync(localHome, { recursive: true, force: true });
     }

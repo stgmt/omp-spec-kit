@@ -103,13 +103,32 @@ export function readCodexServer(configToml, serverName) {
   return table;
 }
 
+function parseTomlString(value) {
+  if (typeof value !== "string") return null;
+  const match = /^("(?:\\.|[^"\\])*"|'[^']*')\s*(?:#.*)?$/u.exec(value.trim());
+  if (!match) return null;
+  try { return match[1].startsWith("'") ? match[1].slice(1, -1) : JSON.parse(match[1]); }
+  catch { return null; }
+}
+
 export function registryTransportIsRemote({ codexHome, serverName }) {
   try {
     const toml = readFileSync(path.join(codexHome, "config.toml"), "utf8");
     const table = readCodexServer(toml, serverName);
     if (table === null) return false;
     if (table.command !== undefined) return false;
-    return typeof table.url === "string" && /^"https?:\/\//u.test(table.url);
+    const url = parseTomlString(table.url);
+    return typeof url === "string" && /^https?:\/\//u.test(url);
+  } catch {
+    return false;
+  }
+}
+
+function serverUsesRegistryUrl(codexHome, serverName, registryUrl) {
+  if (typeof registryUrl !== "string" || registryUrl === "") return false;
+  try {
+    const toml = readFileSync(path.join(codexHome, "config.toml"), "utf8");
+    return parseTomlString(readCodexServer(toml, serverName)?.url) === registryUrl;
   } catch {
     return false;
   }
@@ -132,18 +151,22 @@ export function createCodexGuard({ home = homedir(), classifier, config = null }
         if (typeof payload?.tool_name !== "string" || payload.tool_name === "") {
           return { block: true, reason: "SPEC_HOOK_FAILED: tool name is missing" };
         }
+        const specCall = /^mcp__(.+?)__(?:spec_.+|mcp_preflight)$/u.exec(payload.tool_name);
+        if (specCall && (serverName === null || (specCall[1] !== serverName &&
+          (specCall[1] === "spec_registry" || serverUsesRegistryUrl(path.join(home, ".codex"), specCall[1], guard?.registryUrl))))) {
+          return { block: true, reason: "REGISTRY_TRANSPORT_INVALID: configure the spec-kit registry guard before specification calls" };
+        }
         const { event, root, registrySpecCall, project, gitRepository, source, reason } = toClassifierEvent(payload, {
           registryServer: serverName ?? "",
         });
-        const mcpCall = typeof payload?.tool_name === "string" && payload.tool_name.startsWith("mcp__");
-        if (mcpCall && !remote) {
+        if (registrySpecCall && !remote) {
           return { block: true, reason: `REGISTRY_TRANSPORT_INVALID: mcp_servers.${serverName ?? "<unset>"} must be a streamable HTTP server` };
         }
         const decision = classifier(event, { root, allTools: null });
         if (decision?.action === "block") {
           return { block: true, reason: typeof decision.reason === "string" ? decision.reason : `SPEC_HOOK_BLOCKED: ${decision.code}` };
         }
-        if (mcpCall && decision?.action !== "allow") {
+        if (registrySpecCall && decision?.action !== "allow") {
           return { block: true, reason: "SPEC_HOOK_FAILED: MCP call was not authorized" };
         }
         if (registrySpecCall !== true) return { block: false };

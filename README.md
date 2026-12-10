@@ -98,6 +98,8 @@ node scripts/install-host.mjs --host opencode --url http://127.0.0.1:8650/mcp --
 node scripts/install-host.mjs --host omp --project owner/project
 ```
 
+For Codex, open `/hooks` in the Codex CLI after installation or an update. Review and trust the spec-kit `PreToolUse` hook, including when Codex marks it as modified. Codex skips untrusted or modified hooks, so it cannot attach the workspace's Git identity and the registry may select the caller's default project. Restart existing Codex sessions after changing hook trust, then check `provenance.project` in a `spec_catalog` response. See the [Codex hooks documentation](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks).
+
 Installation, the first host call and DSH session creation migrate a legacy `<workspace>/.omp-spec-kit/project.json` into this store and then delete it; a conflicting existing binding is reported, not overwritten. Every host reads the same user config at call time and attaches the project to each registry spec call; an explicit `project` argument on a call still wins for that call only. Two sessions in different repositories run concurrently on their own projects; moving one session to another workspace changes only its next calls — no restart, no reconnect. A spec call in a workspace with neither a Git origin nor a binding is refused with `PROJECT_REQUIRED` and installer/`spec-kit-bind` instructions, while ordinary bash/read/edit calls are untouched.
 
 ### Keeping the hosts current
