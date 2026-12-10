@@ -1,4 +1,4 @@
-Feature: Grill stage: the mandatory first step before a BPMN process model
+Feature: Grill stage
 
   @story:US-1
   Rule: The interview ships with the package and writes into the specification
@@ -7,7 +7,9 @@ Feature: Grill stage: the mandatory first step before a BPMN process model
     Benefit: No answer is retyped and no Markdown copy drifts from the corpus
     Covers: FR-1
     Outcome: vendored | The vendored skill writes only through the specification tools
-    @id:SCEN-grill-vendored @feature1 @AC-1.1
+    ScenarioRef: vendored | SCEN-grill-vendored
+
+    @feature1 @AC-1.1 @id:SCEN-grill-vendored
     Scenario: The vendored skill has no file target
       Given the vendored interview skill installed for the harness
       When its text is inspected
@@ -21,12 +23,16 @@ Feature: Grill stage: the mandatory first step before a BPMN process model
     Covers: FR-2, FR-3
     Outcome: receipted | A receipt from this specification is the only key
     Outcome: states | Four states, and only the complete one admits a write
-    @id:SCEN-grill-receipt-required @feature2 @AC-2.1
+    ScenarioRef: receipted | SCEN-grill-receipt-required
+    ScenarioRef: states | SCEN-grill-stale
+
+    @feature2 @AC-2.1 @id:SCEN-grill-receipt-required
     Scenario: A receipt from another specification opens nothing
       Given two specifications, only one holding a receipt
       When a write is attempted on each
       Then the one without a receipt is refused and the foreign receipt opens nothing
-    @id:SCEN-grill-stale @feature3 @AC-3.1
+
+    @feature3 @AC-3.1 @id:SCEN-grill-stale
     Scenario: Changed artifacts make the stage stale
       Given a complete receipt
       When a term or a decision changes afterwards
@@ -39,7 +45,9 @@ Feature: Grill stage: the mandatory first step before a BPMN process model
     Benefit: The gate is a guide, not a wall
     Covers: FR-4
     Outcome: guided | The refusal carries the state, the gap, the human question and the next call
-    @id:SCEN-grill-refusal-package @feature4 @AC-4.1
+    ScenarioRef: guided | SCEN-grill-refusal-package
+
+    @feature4 @AC-4.1 @id:SCEN-grill-refusal-package
     Scenario: One refusal is enough to continue
       Given a specification at not_started
       When a write is attempted
@@ -52,7 +60,9 @@ Feature: Grill stage: the mandatory first step before a BPMN process model
     Benefit: An approval means the owner understood the content, not the identifiers
     Covers: FR-5
     Outcome: briefed | Every target arrives with a plain-language line and what changes
-    @id:SCEN-grill-human-brief @feature5 @AC-5.1
+    ScenarioRef: briefed | SCEN-grill-human-brief
+
+    @feature5 @AC-5.1 @id:SCEN-grill-human-brief
     Scenario: A confirmation arrives readable
       Given a specification with review targets
       When the agent asks the owner to confirm

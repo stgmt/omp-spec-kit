@@ -1,4 +1,4 @@
-Feature: Grill stage: the mandatory first step before a BPMN process model
+Feature: Grill stage
 
   @case:UC-1 @story:US-1
   Rule: Run the interview into the specification
@@ -12,6 +12,7 @@ Feature: Grill stage: the mandatory first step before a BPMN process model
     Step: record | Record each term and decision through the specification tools
     Branch: recorded | record | the term or decision was accepted | continue the interview | end
     Branch: refused | record | the tools are unavailable | stop and report, create no file | end
+    ScenarioRef: recorded | SCEN-grill-vendored
 
   @case:UC-2 @story:US-2
   Rule: Refuse a write until the stage is complete
@@ -25,3 +26,4 @@ Feature: Grill stage: the mandatory first step before a BPMN process model
     Step: resolve | Record the stage and retry the write
     Branch: complete | classify | the receipt matches and artifacts exist | admit the write | end
     Branch: stale | classify | artifacts changed after the receipt | refuse until rewritten | end
+    ScenarioRef: complete | SCEN-grill-stale
