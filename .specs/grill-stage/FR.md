@@ -23,3 +23,9 @@ The gate SHALL classify the stage as `not_started`, `in_progress`, `complete` or
 A refusal SHALL carry the code `GRILL_REQUIRED`, the current state, what already exists, what is missing, the human question to ask, and the exact next call. Recording the stage SHALL require a `humanConfirmation` object with the question, the answer and the time; a receipt without it SHALL NOT be written.
 
 **Acceptance:** [AC-4.1](ACCEPTANCE_CRITERIA.md#ac-41-refusal-package)
+
+## FR-5: Present every review target in human-readable form
+
+Before asking the owner to confirm a semantic review, the calling agent SHALL present one plain-language line per target: what the target says and what changes if it is accepted. The tools SHALL require that presentation — a review decision SHALL carry `reviewBrief` holding the same target ids with their one-line summaries — and a decision without it SHALL be refused with `REVIEW_BRIEF_REQUIRED`. The brief SHALL use the project glossary, SHALL be written for a reader who does not know the identifiers, and SHALL NOT consist of identifiers alone.
+
+**Acceptance:** [AC-5.1](ACCEPTANCE_CRITERIA.md#ac-51-human-readable-brief)

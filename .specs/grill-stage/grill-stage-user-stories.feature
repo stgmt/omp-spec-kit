@@ -44,3 +44,16 @@ Feature: Grill stage: the mandatory first step before a BPMN process model
       Given a specification at not_started
       When a write is attempted
       Then the refusal names the state, the gap, the human question and the exact next call
+
+  @story:US-4
+  Rule: The owner reads what they approve
+    Actor: Specification owner
+    Goal: See one plain line per target before confirming
+    Benefit: An approval means the owner understood the content, not the identifiers
+    Covers: FR-5
+    Outcome: briefed | Every target arrives with a plain-language line and what changes
+    @id:SCEN-grill-human-brief @feature5 @AC-5.1
+    Scenario: A confirmation arrives readable
+      Given a specification with review targets
+      When the agent asks the owner to confirm
+      Then every target carries a plain line and a decision without that brief is refused

@@ -25,10 +25,15 @@
 **Then** the refusal names the state, the existing artifacts, the missing ones, the human question and the exact next call, and a receipt without `humanConfirmation` is not written.
 
 ## AC-NFR-COMPATIBILITY-1.1: No fallback
-
 **Given** the specification tools are unavailable
 **When** the interview reaches a term or a decision
 **Then** the skill stops and reports the reason, writes no file, and a legacy `GLOSSARY.md` or `docs/adr` never satisfies the gate.
+
+## AC-5.1: Human-readable brief
+
+**Given** a specification with review targets and an owner who does not know the identifiers
+**When** the agent prepares the confirmation
+**Then** it presents one plain-language line per target with what it says and what changes, a decision without `reviewBrief` is refused with `REVIEW_BRIEF_REQUIRED`, and a brief made only of identifiers is refused as well.
 
 ## BDD coverage
 
