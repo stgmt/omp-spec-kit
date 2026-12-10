@@ -88,6 +88,18 @@
       "outcome": "guided",
       "approvedSourceSha256": "9379b328e30a47c8b7469f5141d4ef69431541274bf597e155b117a515b5244f",
       "approvedExamples": []
+    },
+    "briefed": {
+      "requirements": [
+        "FR-5"
+      ],
+      "criteria": [
+        "AC-5.1"
+      ],
+      "rule": "US-4",
+      "outcome": "briefed",
+      "approvedSourceSha256": "ce5110c0efe1ac47ffaa5f85d170c2d357a5e9e2bee88a2353364e3f4543bd50",
+      "approvedExamples": []
     }
   },
   "scopes": {
@@ -121,6 +133,14 @@
       ],
       "outcomes": [
         "guided"
+      ]
+    },
+    "fr-5": {
+      "requirements": [
+        "FR-5"
+      ],
+      "outcomes": [
+        "briefed"
       ]
     }
   }
