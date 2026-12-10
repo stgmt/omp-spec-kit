@@ -8,3 +8,10 @@ Status: DRAFT
 - **Requirements:** FR-1
 - **Coverage scope:** fr-1
 - **Done When:** Done when the vendored files carry a source header, contain no GLOSSARY.md or docs/adr target, and install for every harness.
+
+## TASK-2 — Bind the receipt to the specification
+
+- **Status:** todo
+- **Requirements:** FR-2
+- **Coverage scope:** fr-2
+- **Done When:** Done when a write without grill-receipt.yaml is refused, a foreign receipt opens nothing, and a changed hash marks the stage stale.
