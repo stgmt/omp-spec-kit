@@ -2,7 +2,7 @@
   "schema": "review-evidence@1",
   "provider": "Codex CLI 0.166.0 and local node tests",
   "records": "records.md",
-  "sha256": "28519cb5ba6ff17e2c0fb91e7268f0e526641a011ab54f023fe231e4cbf3fcf9",
+  "sha256": "be0d603d8720d71fbf54a867a45f51cae020d9fbf02e5d0f17c8bf363fbefde5",
   "scope": [
     "README.md",
     "src/hosts/codex/hook.mjs",
