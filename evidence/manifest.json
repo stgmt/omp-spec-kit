@@ -2,11 +2,12 @@
   "schema": "review-evidence@1",
   "provider": "Codex CLI 0.166.0 and local node tests",
   "records": "records.md",
-  "sha256": "97fb044b389fb018267459c6cf180191fd0ac225f118f8931f71d278666d8c86",
+  "sha256": "6034ce728f97c2df9148f2f188de89a1a86664b677ca9b616fd6df49478f98d7",
   "scope": [
     "README.md",
     "src/hosts/codex/hook.mjs",
     "src/hosts/codex/normalize.mjs",
-    "tests/codex/hook.test.mjs"
+    "tests/codex/hook.test.mjs",
+    "tests/fixtures/release-candidate/**"
   ]
 }
