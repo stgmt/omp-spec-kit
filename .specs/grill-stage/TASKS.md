@@ -29,3 +29,10 @@ Status: DRAFT
 - **Requirements:** FR-4
 - **Coverage scope:** fr-4
 - **Done When:** Done when GRILL_REQUIRED carries state, have, missing, humanQuestion and next call, and a receipt without humanConfirmation is refused.
+
+## TASK-5 — Human-readable review brief
+
+- **Status:** todo
+- **Requirements:** FR-5
+- **Coverage scope:** fr-5
+- **Done When:** Done when a review decision without reviewBrief is refused with REVIEW_BRIEF_REQUIRED and a brief made of identifiers alone is refused too.
