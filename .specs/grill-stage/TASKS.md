@@ -15,3 +15,10 @@ Status: DRAFT
 - **Requirements:** FR-2
 - **Coverage scope:** fr-2
 - **Done When:** Done when a write without grill-receipt.yaml is refused, a foreign receipt opens nothing, and a changed hash marks the stage stale.
+
+## TASK-3 — Four gate states with one admission
+
+- **Status:** todo
+- **Requirements:** FR-3
+- **Coverage scope:** fr-3
+- **Done When:** Done when the gate reports not_started, in_progress, complete or stale and only complete admits a write.
