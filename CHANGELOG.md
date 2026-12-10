@@ -2,6 +2,14 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## 4.0.5 — 2026-12-11
+
+### Fixed
+- **Codex routing preserves unrelated MCP tools while guarding the registry.** The current main-branch routing fix is included; missing or invalid guard configuration and a renamed registry endpoint now refuse specification calls until the guard is configured again.
+- **Background publication keeps a stable project inventory.** A concurrent snapshot rebuild can no longer make an existing specification disappear from the publication scan; an unreadable inventory is reported as an error.
+- **Concurrent previews no longer read a specification while it is being replaced or rebuilt.** Hosted reads, writes, branch snapshots and corpus refreshes coordinate access per project. A failed Git staging step restores the snapshot before waiting readers continue; if restoration fails, access returns `RECOVERY_REQUIRED` until it succeeds. The Git push still runs after the write lock is released. HTTP regressions exercise concurrent previews, writes and failed recovery.
+- **The tool-surface mutation gate uses actual source mutations.** Independent worker copies and verified assertion failures replace the former synthetic receipt, which could count infrastructure errors as killed mutants. The historical cases remain an inventory, not a claim that each was independently mutated.
+
 ## 4.0.4 — 2026-12-08
 
 ### Fixed

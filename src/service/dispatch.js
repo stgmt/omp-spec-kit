@@ -156,7 +156,22 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
     };
   }
 
-  async function callTool({ tool, args, ctx }) {
+  async function callTool(input) {
+    try {
+      return await callToolInner(input);
+    } catch (error) {
+      if (error?.code !== "RECOVERY_REQUIRED" || error?.causeCode !== "CORPUS_RECOVERY_REQUIRED") throw error;
+      const operation = contractsByName.get(input.tool)?.operation ?? input.tool;
+      const requestId = typeof input.args?.requestId === "string" ? input.args.requestId : null;
+      return stampResult({
+        envelope: errorEnvelope(operation, requestId, "RECOVERY_REQUIRED", "The specification snapshot could not be restored; retry after repository recovery", {
+          retryable: true, causeCode: "CORPUS_RECOVERY_REQUIRED",
+        }),
+      }, error.projectId ?? null, null);
+    }
+  }
+
+  async function callToolInner({ tool, args, ctx }) {
     const contract = contractsByName.get(tool);
     if (!contract) return { unknownTool: true };
     const scope = requireScope(ctx?.scope, `tool ${tool}`);

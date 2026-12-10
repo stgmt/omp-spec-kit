@@ -140,7 +140,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
         }
       }
 
-      const releaseLock = args.dryRun === true ? () => {} : await mounts.acquireWriteLock(project);
+      return mounts.withProjectLock(project, async (releaseLock) => {
       // The lock guards the working tree, not the network: a push can take
       // seconds, and readers waiting on the lock during it saw multi-second
       // boards. Release right after the commit, before the push.
@@ -380,9 +380,9 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
         }
       };
       if (receipt.archive !== undefined && receipt.archive?.destination !== archiveDestination) {
-        release();
         forgetApplied();
         await mounts.refreshProject?.(project).catch((refreshError) => logger(`refresh after invalid archive receipt failed for ${project}/${spec}: ${refreshError.message}`));
+        release();
         return {
           envelope: errorEnvelope("specPatch", requestId, "INTERNAL_ERROR", "the archive receipt names an unexpected destination", {
             retryable: false,
@@ -540,9 +540,9 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
         // materialised root from the committed branches, and report the
         // failure — never let a failed commit masquerade as a successful push
         // of an empty range.
-        release();
         forgetApplied();
         await mounts.refreshProject?.(project).catch((refreshError) => logger(`refresh after failed commit failed for ${project}/${spec}: ${refreshError.message}`));
+        release();
         return {
           envelope: errorEnvelope("specPatch", requestId, "INTERNAL_ERROR", `write applied locally but the ${stage} step on the specs branch failed: ${error.message}`, {
             retryable: true,
@@ -673,6 +673,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
         }
       }
       return { envelope };
+      });
     },
   };
 }

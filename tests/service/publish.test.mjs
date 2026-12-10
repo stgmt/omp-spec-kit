@@ -127,6 +127,72 @@ describe("publish pipeline (TASK-9): ACTIVE → immutable tag + ledger", () => {
     assert.equal((await git(bare, ["tag", "-l"])).split("\n").filter(Boolean).length, 1);
   });
 
+  it("does not skip a spec while its project snapshot is being rebuilt", async () => {
+    const { service } = await setup();
+    const mounts = service.mounts;
+    const mount = mounts.readableRepo("stgmt/alpha");
+    const originalRoot = mounts.projectRoot.bind(mounts);
+    const originalRun = mount.git.run.bind(mount.git);
+    let releaseRebuild;
+    let notifyPaused;
+    let notifyRoot;
+    let startRebuild;
+    const resume = new Promise((resolve) => { releaseRebuild = resolve; });
+    const paused = new Promise((resolve) => { notifyPaused = resolve; });
+    const rootSeen = new Promise((resolve) => { notifyRoot = resolve; });
+    const started = new Promise((resolve) => { startRebuild = resolve; });
+    let rebuild;
+    let armRoot = true;
+    let armGit = true;
+    mount.git.run = async (args, ...rest) => {
+      if (armGit && args[0] === "ls-tree") {
+        armGit = false;
+        notifyPaused();
+        await resume;
+      }
+      return originalRun(args, ...rest);
+    };
+    mounts.projectRoot = async (...args) => {
+      const root = await originalRoot(...args);
+      if (armRoot && args[0] === "stgmt/alpha") {
+        armRoot = false;
+        notifyRoot();
+        await started;
+        await Promise.race([paused, new Promise((resolve) => setTimeout(resolve, 1500))]);
+      }
+      return root;
+    };
+    const timer = setTimeout(() => releaseRebuild(), 6000);
+    try {
+      const publishing = service.publisher.publishAll();
+      await rootSeen;
+      rebuild = mounts.refreshProject("stgmt/alpha");
+      startRebuild();
+      const results = await publishing;
+      assert.equal(results.length, 1, "the draft spec must remain visible during snapshot replacement");
+      assert.equal(results[0].outcome, "skipped");
+    } finally {
+      clearTimeout(timer);
+      releaseRebuild();
+      await rebuild;
+      mounts.projectRoot = originalRoot;
+      mount.git.run = originalRun;
+    }
+  });
+
+  it("reports an unreadable project instead of silently publishing nothing", async () => {
+    const { service, cloneDir } = await setup();
+    const originalRoot = service.mounts.projectRoot;
+    service.mounts.projectRoot = async () => path.join(cloneDir, "nonexistent-publish-root");
+    try {
+      const results = await service.publisher.publishAll();
+      assert.equal(results.length, 1);
+      assert.equal(results[0].outcome, "error");
+    } finally {
+      service.mounts.projectRoot = originalRoot;
+    }
+  });
+
   it("leaves DRAFT specs unpublished", async () => {
     const { bare, service, url, tokens } = await setup();
     const result = await callTool(url, tokens.alice, "spec_patch", patchArgs({

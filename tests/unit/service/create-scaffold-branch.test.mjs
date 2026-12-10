@@ -32,7 +32,7 @@ async function fixture({ ensureCanonical, receipt = null }) {
   const root = await mkdtemp(path.join(tmpdir(), "create-scaffold-"));
   const calls = { ensure: [], refresh: 0, forget: 0, serviceFor: 0 };
   const mounts = {
-    acquireWriteLock: () => () => {},
+    withProjectLock: async (_project, run) => run(() => {}),
     migrating: () => false,
     worktreeFor: async () => {
       throw Object.assign(new Error("branch is missing"), { code: "SPEC_BRANCH_MISSING" });

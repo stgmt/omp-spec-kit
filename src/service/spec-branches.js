@@ -763,7 +763,8 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
       const parsed = parseArgs(args);
       if (parsed.error) return failure(requestId, "INVALID_REQUEST", parsed.error[0], parsed.error[1]);
       const { action, spec, topic } = parsed;
-      const release = await mounts.acquireWriteLock(project);
+      const request = { ...parsed, project, requestId, login, role, force, demo: args.demo === true };
+      return mounts.withProjectLock(project, async (release) => {
       try {
         // A merge/delete is a spec write: honor the same lease as spec_patch.
         // Creating a brand-new canonical spec has no prior claim to honor.
@@ -779,27 +780,28 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
           }
         }
         if (action === "deleteSpec") {
-          return await deleteCanonical({ project, spec, requestId, login, role, force });
+          return await deleteCanonical(request);
         }
         if (action === "delete" && topic === null) {
           return failure(requestId, "BRANCH_PROTECTED", `spec ${spec} is canonical; delete a work branch or delete a Demo: true spec`, { parameter: "topic" });
         }
         if (action === "create") {
           return topic === null
-            ? await createCanonical({ project, spec, requestId, login, role, demo: args.demo === true })
-            : await createWork({ project, spec, topic, requestId, login, role });
+            ? await createCanonical(request)
+            : await createWork(request);
         }
         if (action === "merge") {
           if (topic === null) return failure(requestId, "INVALID_REQUEST", "merge needs a topic (the work branch suffix)", { parameter: "topic" });
-          return await mergeWork({ project, spec, topic, requestId, login, role });
+          return await mergeWork(request);
         }
-        return await deleteWork({ project, spec, topic, requestId, login, force, role });
+        return await deleteWork(request);
       } catch (error) {
         const code = error?.code === "SPEC_BINDING_INVALID" ? "SPEC_BINDING_INVALID" : "INTERNAL_ERROR";
         return failure(requestId, code, String(error?.message ?? error).split("\n")[0], { causeCode: error?.code ?? null });
       } finally {
         release();
       }
+      });
     },
   };
 }

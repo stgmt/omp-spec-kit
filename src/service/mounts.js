@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createSpecService } from "../adapters/query-service.js";
@@ -14,6 +15,7 @@ import { discoverSpecBindings, readSpecBinding, listSpecRefs } from "./spec-disc
 import { validateSpecBinding, specBranchName, specWorkBranchName } from "./spec-binding.js";
 
 const LOCK_FILE = ".omp-spec-kit-write.lock";
+const projectLockContext = new AsyncLocalStorage();
 
 export class ConfigError extends Error {}
 
@@ -218,6 +220,7 @@ export class MountManager {
     this.services = new Map();
     this.mounts = new Map();
     this.projectRoots = new Map();
+    this.recoveryRequired = new Set();
     this.projectLocks = new Map();
     this.writeLocks = new Map();
     // Read paths fetch at most once per TTL: a burst of reads must not turn
@@ -489,6 +492,14 @@ export class MountManager {
   }
 
   async projectRoot(projectId, { fetch = "auto" } = {}) {
+    return this.withProjectLock(projectId, async () => {
+      const root = await this.#projectRootLocked(projectId, { fetch });
+      this.recoveryRequired.delete(projectId);
+      return root;
+    }, { recovering: true });
+  }
+
+  async #projectRootLocked(projectId, { fetch = "auto" } = {}) {
     const { mount, bindings, invalid } = await this.discoverProject(projectId, { fetch });
     const ownInvalid = invalid.filter((entry) => entry.project === projectId);
     if (ownInvalid.length > 0) {
@@ -693,6 +704,38 @@ export class MountManager {
     };
   }
 
+  /** Keep a project snapshot stable across a complete operation, including nested reads. */
+  async withProjectLock(projectId, operation, { recovering = false } = {}) {
+    const guarded = async (release) => {
+      if (!recovering && this.recoveryRequired.has(projectId)) {
+        try {
+          await this.projectRoot(projectId, { fetch: true });
+        } catch {
+          throw Object.assign(new Error("The specification snapshot could not be restored; retry after repository recovery"), {
+            code: "RECOVERY_REQUIRED", causeCode: "CORPUS_RECOVERY_REQUIRED", projectId,
+          });
+        }
+      }
+      return operation(release);
+    };
+    const current = projectLockContext.getStore();
+    if (current?.mounts === this && current.projectId === projectId && current.active) {
+      return guarded(() => {});
+    }
+    const unlock = await this.acquireWriteLock(projectId);
+    const lease = { mounts: this, projectId, active: true };
+    const release = () => {
+      if (!lease.active) return;
+      lease.active = false;
+      unlock();
+    };
+    try {
+      return await projectLockContext.run(lease, () => guarded(release));
+    } finally {
+      release();
+    }
+  }
+
   /**
    * Forget everything cached for a project. Called when its binding goes away:
    * a later registration of the same project must materialise a fresh corpus
@@ -700,6 +743,7 @@ export class MountManager {
    */
   forgetProject(projectId) {
     this.projectRoots.delete(projectId);
+    this.recoveryRequired.delete(projectId);
     for (const key of [...this.services.keys()]) {
       if (key.endsWith(`:${projectId}`)) this.services.delete(key);
     }
@@ -707,9 +751,12 @@ export class MountManager {
 
   /** Drop the materialised corpus after a write so the next read re-reads git. */
   async refreshProject(projectId) {
-    this.projectRoots.delete(projectId);
-    try { await this.projectRoot(projectId, { fetch: true }); } catch {}
-    try { this.serviceFor(projectId).refresh(); } catch {}
+    return this.withProjectLock(projectId, async () => {
+      this.recoveryRequired.add(projectId);
+      this.projectRoots.delete(projectId);
+      try { await this.projectRoot(projectId, { fetch: true }); } catch {}
+      try { this.serviceFor(projectId).refresh(); } catch {}
+    }, { recovering: true });
   }
 
   async resolveProjectRoot(projectId) {
@@ -750,6 +797,10 @@ export class MountManager {
         report[projectId] = { root, graphStatus: state.status };
         this.logger(`mount ${projectId} -> ${state.status}`);
       } catch (error) {
+        try {
+          const mount = this.readableRepo(projectId);
+          if (await corpusPresent(this.cacheRootFor(projectId, mount))) this.recoveryRequired.add(projectId);
+        } catch {}
         report[projectId] = { error: error?.code ?? "REPO_BINDING_REQUIRED" };
         this.logger(`mount ${projectId} unbound: ${String(error?.message ?? error).split("\n")[0]}`);
       }
@@ -791,6 +842,10 @@ export class MountManager {
           search: async (options) => (await this.glossaryFor(projectId)).search(options),
         },
       });
+      const runQuery = service.runQuery.bind(service);
+      const ensure = service.ensure.bind(service);
+      service.runQuery = (...args) => this.withProjectLock(projectId, () => runQuery(...args));
+      service.ensure = (...args) => this.withProjectLock(projectId, () => ensure(...args));
       this.services.set(key, service);
     }
     return service;
