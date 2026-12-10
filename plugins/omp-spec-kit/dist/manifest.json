@@ -18,7 +18,7 @@
       "sha256": "bbb1ea614b6fabf0cadb5ecc14466f26f253dc78927e8271b1595b9c12efa307"
     },
     "adapters/tool-contracts.js": {
-      "sha256": "b386153d8a58e782a1021f696b3931772521d8f85a520a82b68c1fb02ee1be36"
+      "sha256": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6"
     },
     "adapters/youtrack-links.js": {
       "sha256": "7974835d81b80da3ee129df08b17d91d3d527619ef3fbaeba5353a7112a7ee16"
@@ -69,7 +69,7 @@
       "sha256": "a9a724308c8054dcb0f603dd72db0d20fc9eeaebd5e7271829c9d1c20ad7289c"
     },
     "enforcement/project-binding.js": {
-      "sha256": "025d0273790022e801c7ed3e91dfe55c40ac0a66a5b3a2a0cde8fe45c912b7ad"
+      "sha256": "7c580dfe0bda21cb78ad0a5f3742863c723dcdbc4d1afa1ede71ebb37e822c01"
     },
     "enforcement/resolve-targets.js": {
       "sha256": "4a04cd3b09d286384fd6d85493d08b33f6c49a3310fe2ccd246279de1fd6fc60"
@@ -171,7 +171,7 @@
       "sha256": "a2283e9347fcaaf3a61125b64531c85dcdfce9ac20937dc929e468b67054eb94"
     },
     "mcp/server.js": {
-      "sha256": "58bd804fdcb3bfc2293b21bf01e56d0ffec5a2144ea97e51ccc1a9652afa8b41"
+      "sha256": "7f31f55584ae6a057fe3d9dea693867bce326a91b9b3efeebf3cf2e69b58b552"
     },
     "service/proposal-review.js": {
       "sha256": "85682bf17c73328307da2fba233745d013499088646b223885d54d26b2dfda40"

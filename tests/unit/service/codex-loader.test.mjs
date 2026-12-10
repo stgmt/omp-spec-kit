@@ -87,6 +87,19 @@ test("the Codex installer keeps setup-warning beside project-binding and the Ses
       `${pathToFileURL(path.join(installRoot, "hosts", "codex", "sessionstart.mjs")).href}?ss=${Date.now()}`
     );
     assert.equal(typeof sessionStart.warningForPayload, "function", "the installed SessionStart adapter loads");
+    assert.equal(sessionStart.codexConfigured({ home: path.join(home, "unrelated"), codexHome }), true, "the explicit Codex home is honored");
+    writeFileSync(path.join(home, "omp-spec-kit-codex-caps.json"), JSON.stringify({ at: Date.now(), supported: true }));
+    for (const tool of ["spec_catalog", "mcp_preflight"]) {
+      const call = spawnSync(process.execPath, [path.join(installRoot, "hosts", "codex", "hook.mjs"), "--codex-home", codexHome], {
+        cwd: project, encoding: "utf8", timeout: 10_000,
+        input: JSON.stringify({ cwd: project, tool_name: `mcp__spec_registry__${tool}`, tool_input: {} }),
+        env: { ...process.env, USERPROFILE: home, HOME: home, APPDATA: path.join(home, "appdata"), XDG_CONFIG_HOME: path.join(home, "config"), TMP: home, TEMP: home, TMPDIR: home },
+      });
+      assert.equal(call.status, 0, call.stderr);
+      const input = JSON.parse(call.stdout).hookSpecificOutput.updatedInput;
+      assert.equal(input.gitRepository, undefined, tool);
+      assert.equal(input.project, "stgmt/omp-spec-kit", tool);
+    }
   } finally {
     if (previous.USERPROFILE === undefined) delete process.env.USERPROFILE;
     else process.env.USERPROFILE = previous.USERPROFILE;

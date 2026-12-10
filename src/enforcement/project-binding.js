@@ -227,7 +227,7 @@ export function workspaceGitContext(input, root, tool, options = {}) {
   if (Object.hasOwn(input, "project") || Object.hasOwn(input, "gitRepository") ||
       Object.hasOwn(input, "declaredWorktree") || PROJECT_INDEPENDENT_TOOLS.has(tool) ||
       (tool === "spec_repo" && PROJECT_INDEPENDENT_REPO_ACTIONS.has(input.action))) return {};
-  const migration = migrateLegacyProjectBinding(root, options);
+  const migration = options.migrateLegacy === false ? {} : migrateLegacyProjectBinding(root, options);
   const gitRepository = gitRepositoryForWorkspace(root);
   if (gitRepository === null) {
     if (tool === "mcp_preflight") return {};

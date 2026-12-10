@@ -9,18 +9,15 @@
  * `mcp__<registryServer>__spec_*`, and only when config.toml declares the
  * registry as a streamable HTTP server (`url`), not a stdio `command`.
  *
- * Session project: a registry spec call that omits `project` receives this
- * workspace's recorded project (`<cwd>/.omp-spec-kit/project.json`) through
- * `updatedInput` — Codex honors `permissionDecision:"allow" + updatedInput`
- * from `codex-cli 0.141.0` (see `caps.mjs`). On an older build the hook denies
- * with `PROJECT_INJECTION_UNAVAILABLE` instead of letting an unattached call
- * through; a workspace with no record is denied with `PROJECT_REQUIRED`.
+ * Hosted calls receive the Git-bound project preference, or the workspace Git
+ * identity when no preference exists, through `updatedInput`. Codex builds without input
+ * rewriting deny calls that require injection rather than choosing a default.
  */
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { projectRequiredMessage } from "../../enforcement/project-binding.js";
+import { workspaceGitContext } from "../../enforcement/project-binding.js";
 import { codexSupportsUpdatedInput } from "./caps.mjs";
 import { toClassifierEvent } from "./normalize.mjs";
 
@@ -115,11 +112,11 @@ export function registryTransportIsRemote({ codexHome, serverName }) {
   }
 }
 
-export function createCodexGuard({ home = homedir(), classifier, config = null }) {
+export function createCodexGuard({ home = homedir(), codexHome = path.join(home, ".codex"), classifier, config = null }) {
   if (typeof classifier !== "function") throw new Error("SPEC_HOOK_FAILED: classifier is required");
-  const guard = config ?? readJsonSafe(path.join(home, ".codex", "spec-kit-guard.json"));
+  const guard = config ?? readJsonSafe(path.join(codexHome, "spec-kit-guard.json"));
   const serverName = typeof guard?.registryServer === "string" && guard.registryServer !== "" ? guard.registryServer : null;
-  const remote = serverName !== null && registryTransportIsRemote({ codexHome: path.join(home, ".codex"), serverName });
+  const remote = serverName !== null && registryTransportIsRemote({ codexHome, serverName });
 
   return {
     /**
@@ -132,7 +129,7 @@ export function createCodexGuard({ home = homedir(), classifier, config = null }
         if (typeof payload?.tool_name !== "string" || payload.tool_name === "") {
           return { block: true, reason: "SPEC_HOOK_FAILED: tool name is missing" };
         }
-        const { event, root, registrySpecCall, project, gitRepository, source, reason } = toClassifierEvent(payload, {
+        const { event, root, registrySpecCall } = toClassifierEvent(payload, {
           registryServer: serverName ?? "",
         });
         if (registrySpecCall && !remote) {
@@ -146,17 +143,13 @@ export function createCodexGuard({ home = homedir(), classifier, config = null }
           return { block: true, reason: "SPEC_HOOK_FAILED: MCP call was not authorized" };
         }
         if (registrySpecCall !== true) return { block: false };
-        if (source === "explicit") return { block: false };
-        if (project === null && gitRepository === null) {
-          return { block: true, reason: reason ?? projectRequiredMessage(root) };
+        const context = workspaceGitContext(payload.tool_input ?? {}, root, decision.logicalName, { migrateLegacy: false });
+        if (context.reason) return { block: true, reason: context.reason };
+        if (context.input?.project) {
+          const { gitRepository: _repository, ...input } = context.input;
+          return { block: false, input };
         }
-        return {
-          block: false,
-          input: {
-            ...(payload.tool_input ?? {}),
-            ...(project !== null ? { project } : { gitRepository }),
-          },
-        };
+        return context.input ? { block: false, input: context.input } : { block: false };
       } catch (error) {
         return { block: true, reason: `SPEC_HOOK_FAILED: ${error instanceof Error ? error.message : String(error)}` };
       }
@@ -183,6 +176,14 @@ export function emitDecision(decision, { supportsUpdatedInput = codexSupportsUpd
   allowWithInput(decision.input, "omp-spec-kit attached this workspace's project");
 }
 
+export function codexHomeFromArgs(argv = process.argv) {
+  const option = argv.indexOf("--codex-home", 2);
+  if (option !== -1 && (!argv[option + 1] || argv[option + 1].startsWith("--"))) {
+    throw new Error("--codex-home requires a directory");
+  }
+  return option === -1 ? undefined : path.resolve(argv[option + 1]);
+}
+
 async function readStdin() {
   const chunks = [];
   let size = 0;
@@ -200,7 +201,7 @@ async function main() {
   if (text.trim() === "") throw new Error("empty hook input");
   const payload = JSON.parse(text);
   const { classifyToolCall } = await import(new URL("../../dist/enforcement/classifier.js", import.meta.url).href);
-  const guard = createCodexGuard({ classifier: classifyToolCall });
+  const guard = createCodexGuard({ codexHome: codexHomeFromArgs(), classifier: classifyToolCall });
   emitDecision(guard.decide(payload));
 }
 

@@ -1,45 +1,6 @@
 import { createHash } from "node:crypto";
-import { serviceSuccess } from "./dispatch.js";
+import { serviceErrorEnvelope as errorEnvelope, serviceSuccess } from "./dispatch.js";
 import { decodeHostedSnapshot, encodeHostedSnapshot, materializeBranchRoot, repositoryBindingId } from "./migration-snapshot.js";
-
-function errorEnvelope(operation, requestId, code, message, extra = {}) {
-  return {
-    schemaVersion: "spec-kernel@2",
-    requestId: requestId ?? null,
-    operation,
-    ok: false,
-    graph: null,
-    page: null,
-    data: null,
-    error: {
-      code,
-      message,
-      operation,
-      parameter: null,
-      receivedType: null,
-      receivedSummary: null,
-      expected: null,
-      limitName: null,
-      limitValue: null,
-      observedValue: null,
-      specSlug: null,
-      localId: null,
-      canonicalId: null,
-      path: null,
-      anchor: null,
-      headingOccurrenceId: null,
-      linkOccurrenceId: null,
-      rewriteKey: null,
-      candidates: [],
-      diagnosticIds: [],
-      retryable: false,
-      causeCode: null,
-      ...extra,
-    },
-    diagnostics: [],
-    provenance: null,
-  };
-}
 
 /**
  * A path fragment stays inside the spec directory: no traversal, no absolute

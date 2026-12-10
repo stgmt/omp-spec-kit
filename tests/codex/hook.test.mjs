@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -121,6 +121,25 @@ describe("Codex spec guard", () => {
     assert.equal(decision.input.spec, "foo");
   });
 
+  it("uses the Git-bound project for catalog and preflight calls", () => {
+    for (const name of ["spec_catalog", "mcp_preflight"]) {
+      const decision = guard().decide(payload(`mcp__spec_registry__${name}`, {}));
+      assert.equal(decision.block, false, name);
+      assert.equal(decision.input.gitRepository, undefined, name);
+      assert.equal(decision.input.project, "stgmt/alpha", name);
+    }
+  });
+
+  it("does not migrate or delete a workspace binding during a Codex call", () => {
+    const dir = path.join(projectDir, ".omp-spec-kit");
+    const file = path.join(dir, "project.json");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, JSON.stringify({ schema: "omp-spec-kit/project-binding@1", project: "stgmt/alpha" }));
+    const decision = guard().decide(payload("mcp__spec_registry__spec_catalog", {}));
+    assert.equal(decision.block, false);
+    assert.equal(existsSync(file), true);
+  });
+
   it("leaves an explicit per-call project untouched", () => {
     const decision = guard().decide(
       payload("mcp__spec_registry__spec_patch", { spec: "foo", operations: [], project: "acme/gamma" }),
@@ -139,8 +158,23 @@ describe("Codex spec guard", () => {
       assert.match(refused.reason, /^PROJECT_REQUIRED: /u);
       assert.match(refused.reason, /no usable Git origin|user configuration/u);
       assert.equal(guard().decide(unbound("Bash", { command: "node --version" })).block, false);
+      assert.deepEqual(guard().decide(unbound("mcp__spec_registry__mcp_preflight", {})), { block: false });
+      assert.deepEqual(guard().decide(unbound("mcp__spec_registry__spec_repo", { action: "bindings" })), { block: false });
     } finally {
       rmSync(bare, { recursive: true, force: true });
+    }
+  });
+
+  it("routes an unbound Git repository using its origin", () => {
+    const repo = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-codex-origin-"));
+    try {
+      execFileSync("git", ["-C", repo, "init", "-q"], { stdio: "ignore" });
+      execFileSync("git", ["-C", repo, "remote", "add", "origin", "https://github.com/example/unbound.git"], { stdio: "ignore" });
+      const decision = guard().decide({ ...payload("mcp__spec_registry__spec_catalog", {}), cwd: repo });
+      assert.equal(decision.block, false);
+      assert.deepEqual(decision.input, { gitRepository: "github.com/example/unbound" });
+    } finally {
+      rmSync(repo, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     }
   });
 
