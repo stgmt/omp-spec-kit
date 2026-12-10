@@ -51,7 +51,12 @@
       "rule": "US-1",
       "outcome": "vendored",
       "approvedSourceSha256": "86bbebe361320489328f45b6f347392beea03097b4ba4ebe2d98f8acb63b35ce",
-      "approvedExamples": []
+      "approvedExamples": [
+        {
+          "ref": "SCEN-grill-vendored",
+          "sha256": "3e18b7e44f029c5e47508cea22a927485bd1f86060c48c248220ce377a9aacab"
+        }
+      ]
     },
     "receipted": {
       "requirements": [
@@ -63,7 +68,12 @@
       "rule": "US-2",
       "outcome": "receipted",
       "approvedSourceSha256": "a65a0d7d64fa8797a0cd7f8e5a3c8289aed351bf3ae7e5033f539e65547e8b07",
-      "approvedExamples": []
+      "approvedExamples": [
+        {
+          "ref": "SCEN-grill-receipt-required",
+          "sha256": "bb4447682ecad7864daa5742ff77f28aedff6eb08145aaf6634cf4d537b58977"
+        }
+      ]
     },
     "states": {
       "requirements": [
@@ -75,7 +85,12 @@
       "rule": "US-2",
       "outcome": "states",
       "approvedSourceSha256": "5c19304a89964d9541a9713c211faaa32152b4d67bbaf10f69315b197dc0df2c",
-      "approvedExamples": []
+      "approvedExamples": [
+        {
+          "ref": "SCEN-grill-stale",
+          "sha256": "362ca89e22d2b6af06ece771ea77db6260cc5148f15fd3b6e3d259ec8a9a72c1"
+        }
+      ]
     },
     "guided": {
       "requirements": [
@@ -87,7 +102,12 @@
       "rule": "US-3",
       "outcome": "guided",
       "approvedSourceSha256": "9379b328e30a47c8b7469f5141d4ef69431541274bf597e155b117a515b5244f",
-      "approvedExamples": []
+      "approvedExamples": [
+        {
+          "ref": "SCEN-grill-refusal-package",
+          "sha256": "c1ed0243b88b66f57f2a29e3fd0ba702b95ddf16c84d5555e5eaac8770bf6235"
+        }
+      ]
     },
     "briefed": {
       "requirements": [
@@ -99,7 +119,12 @@
       "rule": "US-4",
       "outcome": "briefed",
       "approvedSourceSha256": "ce5110c0efe1ac47ffaa5f85d170c2d357a5e9e2bee88a2353364e3f4543bd50",
-      "approvedExamples": []
+      "approvedExamples": [
+        {
+          "ref": "SCEN-grill-human-brief",
+          "sha256": "acf1185773fc1ca1d2c99b2634a3fd72ec80ffd6a7edff2e6653ed65a09dab23"
+        }
+      ]
     }
   },
   "scopes": {
