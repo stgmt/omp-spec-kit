@@ -2,13 +2,17 @@
   "schema": "review-evidence@1",
   "provider": "Codex CLI 0.166.0 and local node tests",
   "records": "records.md",
-  "sha256": "6034ce728f97c2df9148f2f188de89a1a86664b677ca9b616fd6df49478f98d7",
+  "sha256": "d03dbe9fa19c3a51b1d2461c8cd24c7d40d49e86fb39cfa0a07faf96a8ec7faf",
   "scope": [
     "README.md",
     "src/hosts/codex/hook.mjs",
     "src/hosts/codex/normalize.mjs",
     "tests/codex/hook.test.mjs",
     "tests/fixtures/release-candidate/**",
-    ".omp-spec-kit/evidence/release-test-run.ndjson"
+    ".omp-spec-kit/evidence/release-test-run.ndjson",
+    "src/enforcement/project-binding.js",
+    "src/hosts/codex/sessionstart.mjs",
+    "tests/unit/service/codex-loader.test.mjs",
+    "plugins/omp-spec-kit/dist/**"
   ]
 }

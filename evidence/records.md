@@ -28,3 +28,12 @@ rewrite-envelope {"hookSpecificOutput":{"hookEventName":"PreToolUse","permission
 modern-deny {"exit":0,"stdout":"{\"decision\":\"block\",\"reason\":\"RAW_SPEC_WRITE: use spec_patch with dryRun: true for preview or dryRun: false to apply\",\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"RAW_SPEC_WRITE: use spec_patch with dryRun: true for preview or dryRun: false to apply\"}}","stderr":""}
 legacy-deny {"exit":2,"stdout":"","stderr":"RAW_SPEC_WRITE: use spec_patch with dryRun: true for preview or dryRun: false to apply"}
 Docker BDD: 8 scenarios passed, 69 steps passed. The release evidence identity suite passed 5 tests after the fixture refresh.
+
+Codex 4.0.2 follow-up: independent process probe of the uncommitted candidate working tree, not base commit 5f59d5a; isolated temporary workspace and profile. At base commit 5f59d5a, an unqualified preflight hook call returned block false with no rewritten input.
+The following output is from the uncommitted candidate working tree:
+registry-bound {"block":false,"input":{"spec":"foo","operations":[],"gitRepository":"github.com/stgmt/alpha","project":"stgmt/alpha"}}
+preflight-bound {"block":false,"input":{"gitRepository":"github.com/stgmt/alpha","project":"stgmt/alpha"}}
+workspace-binding-preserved {"decision":{"block":false,"input":{"gitRepository":"github.com/stgmt/alpha","project":"stgmt/alpha"}},"remains":true}
+preflight-unbound {"block":false}
+bindings-unbound {"block":false}
+Candidate installer built a 4.0.2 hook in an isolated profile. Its hook process attached Git identity and the project to catalog and preflight, and allowed context-mode, for both E:\repos\tokenplan and E:\repos\omp-spec-kit. After installation, two new real Codex CLI sessions independently reported successful calls to context-mode, catalog and preflight with the correct project in each workspace. The combined Codex, installer and project-ID test command reported 25 passing; the OMP, OpenCode and host-delivery tests reported 56 passing. Docker BDD reported 8 scenarios and 69 steps passed; the release evidence suite reported 5 passing.
