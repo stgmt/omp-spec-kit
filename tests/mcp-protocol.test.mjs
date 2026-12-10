@@ -154,6 +154,14 @@ describe("MCP protocol negotiation", () => {
     const removed = await server.request("tools/call", { name: "spec_evidence", arguments: { view: "result", scenarioId: "SCEN-example" } });
     assert.equal(removed.error?.code, -32602);
   });
+
+  test("local stdio rejects hosted Git repository routing", async () => {
+    const listed = await server.request("tools/list", {});
+    const catalog = listed.result.tools.find((tool) => tool.name === "spec_catalog");
+    assert.equal(catalog.inputSchema.properties.gitRepository.type, "string");
+    const result = await server.request("tools/call", { name: "spec_catalog", arguments: { view: "specs", gitRepository: "github.com/example/repo" } });
+    assert.equal(result.result.structuredContent.error.code, "GIT_REPOSITORY_ROUTING_UNSUPPORTED");
+  });
 });
 
 describe("PACKAGE_ROOT_REFUSED keeps the process alive", () => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -10,7 +10,7 @@ const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 const hookUrl = pathToFileURL(path.join(repositoryRoot, "src", "hosts", "codex", "hook.mjs")).href;
 const sessionstartUrl = pathToFileURL(path.join(repositoryRoot, "src", "hosts", "codex", "sessionstart.mjs")).href;
 const classifierUrl = pathToFileURL(path.join(repositoryRoot, "src", "enforcement", "classifier.js")).href;
-const { createCodexGuard, emitDecision, readCodexServer } = await import(hookUrl);
+const { codexHomeFromArgs, createCodexGuard, emitDecision, readCodexServer } = await import(hookUrl);
 const { codexConfigured, warningForPayload } = await import(sessionstartUrl);
 const { classifyToolCall } = await import(classifierUrl);
 const { bindProjectToUserConfig } = await import(pathToFileURL(path.join(repositoryRoot, "src", "enforcement", "project-binding.js")).href);
@@ -75,6 +75,11 @@ function payload(toolName, toolInput) {
 }
 
 describe("Codex spec guard", () => {
+  it("rejects a missing Codex home argument", () => {
+    for (const argv of [["node", "hook", "--codex-home"], ["node", "hook", "--codex-home", "--other"]]) {
+      assert.throws(() => codexHomeFromArgs(argv), /--codex-home requires a directory/u);
+    }
+  });
   it("blocks a shell command that mentions .specs", () => {
     const decision = guard().decide(payload("Bash", { command: "cat .specs/foo/foo.md" }));
     assert.equal(decision.block, true);
@@ -126,6 +131,20 @@ describe("Codex spec guard", () => {
     assert.match(decision.reason, /SPEC_READ_REDIRECT/u);
   });
 
+  it("checks registry aliases in the explicitly configured Codex home", () => {
+    const alternate = mkdtempSync(path.join(tmpdir(), "omp-spec-codex-alternate-"));
+    try {
+      writeFileSync(path.join(alternate, "config.toml"), '[mcp_servers.spec_registry]\nurl = "http://127.0.0.1:8650/mcp"\n[mcp_servers.alias]\nurl = "http://127.0.0.1:8650/mcp"\n');
+      writeFileSync(path.join(alternate, "spec-kit-guard.json"), JSON.stringify({ registryServer: "spec_registry", registryUrl: "http://127.0.0.1:8650/mcp" }));
+      const decision = createCodexGuard({ home: codexHome, codexHome: alternate, classifier: classifyToolCall })
+        .decide(payload("mcp__alias__spec_patch", { spec: "foo" }));
+      assert.equal(decision.block, true, "an alias of the protected endpoint must be guarded");
+      assert.match(decision.reason, /REGISTRY_TRANSPORT_INVALID/u);
+    } finally {
+      rmSync(alternate, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    }
+  });
+
   it("blocks an apply_patch that targets .specs", () => {
     const patch = "*** Begin Patch\n*** Update File: .specs/foo/foo.md\n@@\n-a\n+b\n*** End Patch";
     const decision = guard().decide(payload("apply_patch", { command: patch }));
@@ -162,6 +181,25 @@ describe("Codex spec guard", () => {
     }
   });
 
+  it("uses the Git-bound project for catalog and preflight calls", () => {
+    for (const name of ["spec_catalog", "mcp_preflight"]) {
+      const decision = guard().decide(payload(`mcp__spec_registry__${name}`, {}));
+      assert.equal(decision.block, false, name);
+      assert.equal(decision.input.gitRepository, undefined, name);
+      assert.equal(decision.input.project, "stgmt/alpha", name);
+    }
+  });
+
+  it("does not migrate or delete a workspace binding during a Codex call", () => {
+    const dir = path.join(projectDir, ".omp-spec-kit");
+    const file = path.join(dir, "project.json");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, JSON.stringify({ schema: "omp-spec-kit/project-binding@1", project: "stgmt/alpha" }));
+    const decision = guard().decide(payload("mcp__spec_registry__spec_catalog", {}));
+    assert.equal(decision.block, false);
+    assert.equal(existsSync(file), true);
+  });
+
   it("leaves an explicit per-call project untouched", () => {
     const decision = guard().decide(
       payload("mcp__spec_registry__spec_patch", { spec: "foo", operations: [], project: "acme/gamma" }),
@@ -180,8 +218,23 @@ describe("Codex spec guard", () => {
       assert.match(refused.reason, /^PROJECT_REQUIRED: /u);
       assert.match(refused.reason, /no usable Git origin|user configuration/u);
       assert.equal(guard().decide(unbound("Bash", { command: "node --version" })).block, false);
+      assert.deepEqual(guard().decide(unbound("mcp__spec_registry__mcp_preflight", {})), { block: false });
+      assert.deepEqual(guard().decide(unbound("mcp__spec_registry__spec_repo", { action: "bindings" })), { block: false });
     } finally {
       rmSync(bare, { recursive: true, force: true });
+    }
+  });
+
+  it("routes an unbound Git repository using its origin", () => {
+    const repo = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-codex-origin-"));
+    try {
+      execFileSync("git", ["-C", repo, "init", "-q"], { stdio: "ignore" });
+      execFileSync("git", ["-C", repo, "remote", "add", "origin", "https://github.com/example/unbound.git"], { stdio: "ignore" });
+      const decision = guard().decide({ ...payload("mcp__spec_registry__spec_catalog", {}), cwd: repo });
+      assert.equal(decision.block, false);
+      assert.deepEqual(decision.input, { gitRepository: "github.com/example/unbound" });
+    } finally {
+      rmSync(repo, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     }
   });
 

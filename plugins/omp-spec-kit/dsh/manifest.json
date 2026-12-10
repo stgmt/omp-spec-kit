@@ -58,7 +58,7 @@
       "sha256": "a9a724308c8054dcb0f603dd72db0d20fc9eeaebd5e7271829c9d1c20ad7289c"
     },
     "upstream/enforcement/project-binding.js": {
-      "sha256": "025d0273790022e801c7ed3e91dfe55c40ac0a66a5b3a2a0cde8fe45c912b7ad"
+      "sha256": "7c580dfe0bda21cb78ad0a5f3742863c723dcdbc4d1afa1ede71ebb37e822c01"
     },
     "upstream/enforcement/resolve-targets.js": {
       "sha256": "4a04cd3b09d286384fd6d85493d08b33f6c49a3310fe2ccd246279de1fd6fc60"
@@ -136,7 +136,7 @@
       "sha256": "a2283e9347fcaaf3a61125b64531c85dcdfce9ac20937dc929e468b67054eb94"
     },
     "upstream/manifest.json": {
-      "sha256": "5d68f67db10dc5683762a03c9805dd88951bc74e1da8265bd57e738bdce1182c"
+      "sha256": "ca2f5c5dcc83122efc47c72e33e44c3eaeef96715d30f283c326a79bc5f4b465"
     }
   }
 }

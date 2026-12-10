@@ -1,6 +1,6 @@
 {
   "schema": "omp-spec-kit-mutation-gate@2",
-  "timestamp": "2026-12-10T21:02:59.578Z",
+  "timestamp": "2026-12-10T22:02:20.812Z",
   "runtime": {
     "node": "v22.24.0",
     "platform": "win32",
@@ -9,7 +9,7 @@
   "workers": 4,
   "independentWorkerCopies": 25,
   "selfTest": "PASS",
-  "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+  "snapshotHash": "ffca61327f7c5ee74ce670c60de68a265c29acd49b87d82957198b9902a9fddc",
   "legacyCases": 173,
   "legacyGroups": 19,
   "mapping": [
@@ -1772,18 +1772,18 @@
       "assertion": "duplicate-tool-name"
     },
     {
-      "id": "retired-names",
-      "group": 4,
-      "status": "KILLED",
-      "leaf": "retired-names",
-      "assertion": "retired-names\n\ntrue !== false\n"
-    },
-    {
       "id": "duplicate-operation",
       "group": 3,
       "status": "KILLED",
       "leaf": "duplicate-operation",
       "assertion": "duplicate-operation"
+    },
+    {
+      "id": "retired-names",
+      "group": 4,
+      "status": "KILLED",
+      "leaf": "retired-names",
+      "assertion": "retired-names\n\ntrue !== false\n"
     },
     {
       "id": "patch-annotations",
@@ -1821,13 +1821,6 @@
       "assertion": "cross-branch-fields\n+ actual - expected\n\n+ 'canonicalId'\n- 'specSlugs'\n"
     },
     {
-      "id": "branch-uniqueness",
-      "group": 8,
-      "status": "KILLED",
-      "leaf": "branch-uniqueness",
-      "assertion": "branch-uniqueness\n\n12 !== 6\n"
-    },
-    {
       "id": "unknown-fields",
       "group": 10,
       "status": "KILLED",
@@ -1835,18 +1828,18 @@
       "assertion": "unknown-fields\n+ actual - expected\n\n+ undefined\n- 'UNKNOWN_FIELD'\n"
     },
     {
+      "id": "branch-uniqueness",
+      "group": 8,
+      "status": "KILLED",
+      "leaf": "branch-uniqueness",
+      "assertion": "branch-uniqueness\n\n12 !== 6\n"
+    },
+    {
       "id": "operations-validation",
       "group": 11,
       "status": "KILLED",
       "leaf": "operations-schema",
       "assertion": "operations-schema\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n"
-    },
-    {
-      "id": "operations-advertised-schema",
-      "group": 11,
-      "status": "KILLED",
-      "leaf": "operations-advertised-schema",
-      "assertion": "operations-advertised-schema\n+ actual - expected\n\n+ undefined\n- 'array'\n"
     },
     {
       "id": "dryrun-type",
@@ -1863,6 +1856,13 @@
       "assertion": "dryrun-advertised-schema\n+ actual - expected\n\n+ 'string'\n- 'boolean'\n"
     },
     {
+      "id": "operations-advertised-schema",
+      "group": 11,
+      "status": "KILLED",
+      "leaf": "operations-advertised-schema",
+      "assertion": "operations-advertised-schema\n+ actual - expected\n\n+ undefined\n- 'array'\n"
+    },
+    {
       "id": "entity-descriptors",
       "group": 13,
       "status": "KILLED",
@@ -1875,6 +1875,13 @@
       "status": "KILLED",
       "leaf": "edge-descriptors",
       "assertion": "edge-descriptors"
+    },
+    {
+      "id": "discriminator-metadata",
+      "group": 15,
+      "status": "KILLED",
+      "leaf": "discriminator-metadata",
+      "assertion": "discriminator-metadata"
     },
     {
       "id": "branch-metadata",
@@ -1891,11 +1898,11 @@
       "assertion": "retired-inspect-branches\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n"
     },
     {
-      "id": "discriminator-metadata",
-      "group": 15,
+      "id": "scope-by-slug",
+      "group": 18,
       "status": "KILLED",
-      "leaf": "discriminator-metadata",
-      "assertion": "discriminator-metadata"
+      "leaf": "scope-by-slug",
+      "assertion": "scope-by-slug\n+ actual - expected\n\n  [\n+   'out'\n-   'in'\n  ]\n"
     },
     {
       "id": "verdict-before-filters",
@@ -1903,13 +1910,6 @@
       "status": "KILLED",
       "leaf": "verdict-before-filters",
       "assertion": "verdict-before-filters\n\n'VALID' !== 'INVALID'\n"
-    },
-    {
-      "id": "scope-by-slug",
-      "group": 18,
-      "status": "KILLED",
-      "leaf": "scope-by-slug",
-      "assertion": "scope-by-slug\n+ actual - expected\n\n  [\n+   'out'\n-   'in'\n  ]\n"
     },
     {
       "id": "internal-targets",

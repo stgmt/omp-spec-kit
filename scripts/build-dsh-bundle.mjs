@@ -147,7 +147,7 @@ function bundledManifestText(files) {
 }
 
 async function writeBundled() {
-  await rm(bundledRoot, { recursive: true, force: true });
+  await rm(bundledRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   const files = new Map();
   for (const relative of await collectFiles(path.join(packageRoot, "lib"))) {
     files.set(`lib/${relative}`, await readFile(path.join(packageRoot, "lib", ...relative.split("/"))));
@@ -205,8 +205,8 @@ async function checkBundled(problems) {
 }
 
 async function writePayload(graph, skills, version) {
-  await rm(upstreamRoot, { recursive: true, force: true });
-  await rm(skillsRoot, { recursive: true, force: true });
+  await rm(upstreamRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  await rm(skillsRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   for (const [relative, bytes] of graph) {
     const destination = path.join(packageRoot, "upstream", ...relative.replace(/^src\//u, "").split("/"));
     await mkdir(path.dirname(destination), { recursive: true });

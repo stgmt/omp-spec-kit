@@ -341,7 +341,10 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
     }
 
     if (isServiceOp) {
-      const result = await serviceEntry.run({ args: argsForKernel, ctx, project: resolved.project ?? null, projectSource: resolved.source ?? null, allScopes: resolved.allScopes === true, force, requestId, schemaVersion: raw.schemaVersion, contract });
+      const serviceCtx = listing && gitRepository !== undefined && resolved.project && !bypassScope
+        ? { ...ctx, scope: scope.restrict([resolved.project]) }
+        : ctx;
+      const result = await serviceEntry.run({ args: argsForKernel, ctx: serviceCtx, project: resolved.project ?? null, projectSource: resolved.source ?? null, allScopes: resolved.allScopes === true, force, requestId, schemaVersion: raw.schemaVersion, contract });
       return stampResult(result, resolved.project, resolved.source);
     }
 
