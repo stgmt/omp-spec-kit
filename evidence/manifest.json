@@ -8,6 +8,7 @@
     "src/hosts/codex/hook.mjs",
     "src/hosts/codex/normalize.mjs",
     "tests/codex/hook.test.mjs",
-    "tests/fixtures/release-candidate/**"
+    "tests/fixtures/release-candidate/**",
+    ".omp-spec-kit/evidence/release-test-run.ndjson"
   ]
 }
