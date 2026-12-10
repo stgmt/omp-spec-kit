@@ -29,6 +29,7 @@
     "plugins/omp-spec-kit/package.json",
     "scripts/build-dsh-bundle.mjs",
     "scripts/check-tool-surface-mutations.mjs",
+    "scripts/dsh-e2e.mjs",
     "scripts/tool-surface-mutation-catalog.mjs",
     "scripts/tool-surface-mutation-core.mjs",
     "scripts/tool-surface-test-reporter.mjs",
