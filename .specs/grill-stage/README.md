@@ -92,13 +92,13 @@ Out of scope: the brief, the model, decisions, compilation and the viewer — th
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
         },
         "grill-stage:DOC:grill-stage-use-cases.feature": {
-          "sha256": "d4174ede95e8c02a9ed733587174e5656b3cd07b8cb7e4c86fd0d30b9bc7679d",
+          "sha256": "022327abdee61abfb8a176a4f603d109327547e54de1925190d2b6a17556ab09",
           "decision": "accept",
           "reason": "Owner confirmed the readable line for this target in the session.",
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
         },
         "grill-stage:DOC:grill-stage-user-stories.feature": {
-          "sha256": "9486f6be0c938d1fee48d00f61e6fcaa76baf835dbfaaaa0eb8034ed60ba62a8",
+          "sha256": "9b0f8f97817871e356f9327579714d5abba7e05b2547ee1f7027933a0a9b6cb5",
           "decision": "accept",
           "reason": "Owner confirmed the readable line for this target in the session.",
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
@@ -164,31 +164,31 @@ Out of scope: the brief, the model, decisions, compilation and the viewer — th
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
         },
         "grill-stage:SCEN-grill-human-brief": {
-          "sha256": "77d5e31f77a05790c985f8eed6aceb4181b32df08bb4bf6dca49595fa948c020",
+          "sha256": "4c2ccfe4f68af07b1ef6fffbc452970b13eb144e49246ba89fbb3ac567deeee8",
           "decision": "accept",
           "reason": "Owner confirmed the readable line for this target in the session.",
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
         },
         "grill-stage:SCEN-grill-receipt-required": {
-          "sha256": "87614e4de78bf30c6ef6f9e26f597d92db8373909d219a60626e28e1b311ce17",
+          "sha256": "9142ed119337b8ebe1fd3b9035fcefa12e2ff6748ddd684ebc1adae44f8db915",
           "decision": "accept",
           "reason": "Owner confirmed the readable line for this target in the session.",
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
         },
         "grill-stage:SCEN-grill-refusal-package": {
-          "sha256": "6759257648df3a12549a6ff25366731b7ccca4e8e3b307df2b4e5069b595f3b9",
+          "sha256": "2b90186134acfe837169037928947eb3002de97e97251e7f7251c4aee1b8acd3",
           "decision": "accept",
           "reason": "Owner confirmed the readable line for this target in the session.",
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
         },
         "grill-stage:SCEN-grill-stale": {
-          "sha256": "a888da866cc1b14eec70b7bfecc6b012ff42563020d65cb967476d890b595298",
+          "sha256": "e3a070e655e33f45a182bce24a79ceaf643f8a01c879b798af9f87fc743a1e04",
           "decision": "accept",
           "reason": "Owner confirmed the readable line for this target in the session.",
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
         },
         "grill-stage:SCEN-grill-vendored": {
-          "sha256": "1cef8ea60797dccb80ac041d2d9370584f45cf3910cc4539f8c1498c53aa3fa2",
+          "sha256": "6597535399f606257c8ed6efc56231126ed0a0cc19afae3467e70c31a95ba1fb",
           "decision": "accept",
           "reason": "Owner confirmed the readable line for this target in the session.",
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
@@ -218,37 +218,37 @@ Out of scope: the brief, the model, decisions, compilation and the viewer — th
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
         },
         "grill-stage:UC-1": {
-          "sha256": "981876169663d721b1a8ab3a7b1a3d0c0a911808e003325e1364e6329450aee7",
+          "sha256": "e3394c5188322675c84fabf10924e35343be253d526bca4b0e55a1f6a3d38aae",
           "decision": "accept",
           "reason": "Owner confirmed the readable line for this target in the session.",
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
         },
         "grill-stage:UC-2": {
-          "sha256": "b6d3e967c856a53eefd8cfb0e4f5dc263b65534fc57f0f871e35c6b520f7890a",
+          "sha256": "35817a62670b26f831b5ffab50e4a9ec36f48de86615fbc05a2507aedb222dae",
           "decision": "accept",
           "reason": "Owner confirmed the readable line for this target in the session.",
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
         },
         "grill-stage:US-1": {
-          "sha256": "c16e0d7b6540f7d18436c35167c0c54220a38075d006db0e8726197043a31c2f",
+          "sha256": "a42521f053e65c853c0c80068bbe66517d2af0e255600924407539063b6fec78",
           "decision": "accept",
           "reason": "Owner confirmed the readable line for this target in the session.",
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
         },
         "grill-stage:US-2": {
-          "sha256": "1ee1a24d17efd974a9f4f3da3564915a134e64304133102d72f42e062912ac46",
+          "sha256": "9ad4c3d80a9e7f3f1e3eb5eb1de47deb0a5c085a370159ccfaa9dd134aeaeff4",
           "decision": "accept",
           "reason": "Owner confirmed the readable line for this target in the session.",
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
         },
         "grill-stage:US-3": {
-          "sha256": "62a9cdd5d2b0449a0762f86719b19b3bf738848637b6ad8e9a287fcb83e783f5",
+          "sha256": "b7376a83595f6d43b7290dbfe6b72bf07b2132a33453e52c8bb4ff177911148f",
           "decision": "accept",
           "reason": "Owner confirmed the readable line for this target in the session.",
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
         },
         "grill-stage:US-4": {
-          "sha256": "65a13b1722c49c5fd8a441e2fd0ab27ad5f94467269ef0573d82a0ed6af7f8ff",
+          "sha256": "e14b3efd8018a3f99c73f681933253786156f5af5f990ae47060869b120cdc81",
           "decision": "accept",
           "reason": "Owner confirmed the readable line for this target in the session.",
           "reviewer": "dd839272e818992de506bc052b018fae9558f6aa15e9aefe50592c34d77b5db8"
