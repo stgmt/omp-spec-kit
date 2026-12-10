@@ -29,3 +29,95 @@
 **Given** the specification tools are unavailable
 **When** the interview reaches a term or a decision
 **Then** the skill stops and reports the reason, writes no file, and a legacy `GLOSSARY.md` or `docs/adr` never satisfies the gate.
+
+## BDD coverage
+
+```json
+{
+  "schema": "omp-spec-kit/bdd-coverage@1",
+  "outcomes": {
+    "vendored": {
+      "requirements": [
+        "FR-1"
+      ],
+      "criteria": [
+        "AC-1.1"
+      ],
+      "rule": "US-1",
+      "outcome": "vendored",
+      "approvedSourceSha256": "86bbebe361320489328f45b6f347392beea03097b4ba4ebe2d98f8acb63b35ce",
+      "approvedExamples": []
+    },
+    "receipted": {
+      "requirements": [
+        "FR-2"
+      ],
+      "criteria": [
+        "AC-2.1"
+      ],
+      "rule": "US-2",
+      "outcome": "receipted",
+      "approvedSourceSha256": "a65a0d7d64fa8797a0cd7f8e5a3c8289aed351bf3ae7e5033f539e65547e8b07",
+      "approvedExamples": []
+    },
+    "states": {
+      "requirements": [
+        "FR-3"
+      ],
+      "criteria": [
+        "AC-3.1"
+      ],
+      "rule": "US-2",
+      "outcome": "states",
+      "approvedSourceSha256": "5c19304a89964d9541a9713c211faaa32152b4d67bbaf10f69315b197dc0df2c",
+      "approvedExamples": []
+    },
+    "guided": {
+      "requirements": [
+        "FR-4"
+      ],
+      "criteria": [
+        "AC-4.1"
+      ],
+      "rule": "US-3",
+      "outcome": "guided",
+      "approvedSourceSha256": "9379b328e30a47c8b7469f5141d4ef69431541274bf597e155b117a515b5244f",
+      "approvedExamples": []
+    }
+  },
+  "scopes": {
+    "fr-1": {
+      "requirements": [
+        "FR-1"
+      ],
+      "outcomes": [
+        "vendored"
+      ]
+    },
+    "fr-2": {
+      "requirements": [
+        "FR-2"
+      ],
+      "outcomes": [
+        "receipted"
+      ]
+    },
+    "fr-3": {
+      "requirements": [
+        "FR-3"
+      ],
+      "outcomes": [
+        "states"
+      ]
+    },
+    "fr-4": {
+      "requirements": [
+        "FR-4"
+      ],
+      "outcomes": [
+        "guided"
+      ]
+    }
+  }
+}
+```
