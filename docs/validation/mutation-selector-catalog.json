@@ -1471,23 +1471,23 @@
       "test": "duplicate-tool-name",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "6fdb28d6d726def7e83c3c70be7c2711d567283e176ca00599bb89b817f66054",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "duplicate-tool-name"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "duplicate-tool-name",
-      "assertionLocation": "    at expectInvariantFailure (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-7amk64/project/tests/tool-surface-mutation-contract.test.mjs:38:10)",
+      "assertionLocation": "    at expectInvariantFailure (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-sSlRKN/project/tests/tool-surface-mutation-contract.test.mjs:38:10)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:53.718Z",
+      "referenceAt": "2026-12-11T03:52:22.965Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "6fdb28d6d726def7e83c3c70be7c2711d567283e176ca00599bb89b817f66054",
-      "provedAt": "2026-12-10T21:02:53.718Z",
+      "provedAt": "2026-12-11T03:52:22.965Z",
       "previousProofs": [
         {
           "id": "duplicate-tool-name",
@@ -1653,6 +1653,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "6fdb28d6d726def7e83c3c70be7c2711d567283e176ca00599bb89b817f66054",
           "provedAt": "2026-12-10T20:03:53.926Z"
+        },
+        {
+          "id": "duplicate-tool-name",
+          "group": 2,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "duplicate-tool-name",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "6fdb28d6d726def7e83c3c70be7c2711d567283e176ca00599bb89b817f66054",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "duplicate-tool-name"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "duplicate-tool-name",
+          "assertionLocation": "    at expectInvariantFailure (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-7amk64/project/tests/tool-surface-mutation-contract.test.mjs:38:10)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:53.718Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "6fdb28d6d726def7e83c3c70be7c2711d567283e176ca00599bb89b817f66054",
+          "provedAt": "2026-12-10T21:02:53.718Z"
         }
       ]
     },
@@ -1663,23 +1688,23 @@
       "test": "patch-annotations",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "64b335f9019341d144caa5e57f4ef26969faf32d66ecb48b82ef7056e32083b9",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "patch-annotations"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "patch-annotations\n\ntrue !== false\n",
-      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-QDGAD2/project/tests/tool-surface-mutation-contract.test.mjs:84:10)",
+      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-rje5aj/project/tests/tool-surface-mutation-contract.test.mjs:84:10)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:54.690Z",
+      "referenceAt": "2026-12-11T03:52:22.888Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "64b335f9019341d144caa5e57f4ef26969faf32d66ecb48b82ef7056e32083b9",
-      "provedAt": "2026-12-10T21:02:54.690Z",
+      "provedAt": "2026-12-11T03:52:22.889Z",
       "previousProofs": [
         {
           "id": "patch-annotations",
@@ -1845,6 +1870,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "64b335f9019341d144caa5e57f4ef26969faf32d66ecb48b82ef7056e32083b9",
           "provedAt": "2026-12-10T20:03:54.692Z"
+        },
+        {
+          "id": "patch-annotations",
+          "group": 5,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "patch-annotations",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "64b335f9019341d144caa5e57f4ef26969faf32d66ecb48b82ef7056e32083b9",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "patch-annotations"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "patch-annotations\n\ntrue !== false\n",
+          "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-QDGAD2/project/tests/tool-surface-mutation-contract.test.mjs:84:10)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:54.690Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "64b335f9019341d144caa5e57f4ef26969faf32d66ecb48b82ef7056e32083b9",
+          "provedAt": "2026-12-10T21:02:54.690Z"
         }
       ]
     },
@@ -1855,23 +1905,23 @@
       "test": "contract-count",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "f5684c3b3d217012856f76035ab4894516634dada1c92d99b9021d35c72ffcae",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "contract-count"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "contract-count",
-      "assertionLocation": "    at expectInvariantFailure (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-nGyPfZ/project/tests/tool-surface-mutation-contract.test.mjs:38:10)",
+      "assertionLocation": "    at expectInvariantFailure (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-FXyIeQ/project/tests/tool-surface-mutation-contract.test.mjs:38:10)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:53.717Z",
+      "referenceAt": "2026-12-11T03:52:22.842Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "f5684c3b3d217012856f76035ab4894516634dada1c92d99b9021d35c72ffcae",
-      "provedAt": "2026-12-10T21:02:53.718Z",
+      "provedAt": "2026-12-11T03:52:22.843Z",
       "previousProofs": [
         {
           "id": "contract-count",
@@ -2037,6 +2087,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "f5684c3b3d217012856f76035ab4894516634dada1c92d99b9021d35c72ffcae",
           "provedAt": "2026-12-10T20:03:53.927Z"
+        },
+        {
+          "id": "contract-count",
+          "group": 1,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "contract-count",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "f5684c3b3d217012856f76035ab4894516634dada1c92d99b9021d35c72ffcae",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "contract-count"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "contract-count",
+          "assertionLocation": "    at expectInvariantFailure (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-nGyPfZ/project/tests/tool-surface-mutation-contract.test.mjs:38:10)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:53.717Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "f5684c3b3d217012856f76035ab4894516634dada1c92d99b9021d35c72ffcae",
+          "provedAt": "2026-12-10T21:02:53.718Z"
         }
       ]
     },
@@ -2047,23 +2122,23 @@
       "test": "duplicate-operation",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "da199b3b81b39165905867bda68c35b5a11946ab4ca8dc38039a65bff38866e1",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "duplicate-operation"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "duplicate-operation",
-      "assertionLocation": "    at expectInvariantFailure (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-eJPQ8c/project/tests/tool-surface-mutation-contract.test.mjs:38:10)",
+      "assertionLocation": "    at expectInvariantFailure (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-y5X7ps/project/tests/tool-surface-mutation-contract.test.mjs:38:10)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:53.762Z",
+      "referenceAt": "2026-12-11T03:52:22.967Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "da199b3b81b39165905867bda68c35b5a11946ab4ca8dc38039a65bff38866e1",
-      "provedAt": "2026-12-10T21:02:53.762Z",
+      "provedAt": "2026-12-11T03:52:22.967Z",
       "previousProofs": [
         {
           "id": "duplicate-operation",
@@ -2229,6 +2304,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "da199b3b81b39165905867bda68c35b5a11946ab4ca8dc38039a65bff38866e1",
           "provedAt": "2026-12-10T20:03:53.926Z"
+        },
+        {
+          "id": "duplicate-operation",
+          "group": 3,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "duplicate-operation",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "da199b3b81b39165905867bda68c35b5a11946ab4ca8dc38039a65bff38866e1",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "duplicate-operation"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "duplicate-operation",
+          "assertionLocation": "    at expectInvariantFailure (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-eJPQ8c/project/tests/tool-surface-mutation-contract.test.mjs:38:10)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:53.762Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "da199b3b81b39165905867bda68c35b5a11946ab4ca8dc38039a65bff38866e1",
+          "provedAt": "2026-12-10T21:02:53.762Z"
         }
       ]
     },
@@ -2239,23 +2339,23 @@
       "test": "declared-branches",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "27006eb421de95965d64db224f6e6cca1660731a49e56f150d628a76105b3475",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "declared-branches"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "declared-branches",
-      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-alPce9/project/tests/tool-surface-mutation-contract.test.mjs:102:12)",
+      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-OB7T54/project/tests/tool-surface-mutation-contract.test.mjs:102:12)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:54.747Z",
+      "referenceAt": "2026-12-11T03:52:23.746Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "27006eb421de95965d64db224f6e6cca1660731a49e56f150d628a76105b3475",
-      "provedAt": "2026-12-10T21:02:54.747Z",
+      "provedAt": "2026-12-11T03:52:23.746Z",
       "previousProofs": [
         {
           "id": "declared-branches",
@@ -2421,6 +2521,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "27006eb421de95965d64db224f6e6cca1660731a49e56f150d628a76105b3475",
           "provedAt": "2026-12-10T20:03:54.693Z"
+        },
+        {
+          "id": "declared-branches",
+          "group": 7,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "declared-branches",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "27006eb421de95965d64db224f6e6cca1660731a49e56f150d628a76105b3475",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "declared-branches"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "declared-branches",
+          "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-alPce9/project/tests/tool-surface-mutation-contract.test.mjs:102:12)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:54.747Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "27006eb421de95965d64db224f6e6cca1660731a49e56f150d628a76105b3475",
+          "provedAt": "2026-12-10T21:02:54.747Z"
         }
       ]
     },
@@ -2431,23 +2556,23 @@
       "test": "mutating-predicate",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "7351fdb1407c27de3eac69faaf14a1846da9a2fe1aa68eee1a0cdc54e59e4111",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "mutating-predicate"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "mutating-predicate\n\nfalse !== true\n",
-      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-twgufE/project/tests/tool-surface-mutation-contract.test.mjs:89:10)",
+      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-C7ZAGM/project/tests/tool-surface-mutation-contract.test.mjs:89:10)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:54.692Z",
+      "referenceAt": "2026-12-11T03:52:23.639Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "7351fdb1407c27de3eac69faaf14a1846da9a2fe1aa68eee1a0cdc54e59e4111",
-      "provedAt": "2026-12-10T21:02:54.692Z",
+      "provedAt": "2026-12-11T03:52:23.639Z",
       "previousProofs": [
         {
           "id": "mutating-predicate",
@@ -2613,6 +2738,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "7351fdb1407c27de3eac69faaf14a1846da9a2fe1aa68eee1a0cdc54e59e4111",
           "provedAt": "2026-12-10T20:03:54.692Z"
+        },
+        {
+          "id": "mutating-predicate",
+          "group": 6,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "mutating-predicate",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "7351fdb1407c27de3eac69faaf14a1846da9a2fe1aa68eee1a0cdc54e59e4111",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "mutating-predicate"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "mutating-predicate\n\nfalse !== true\n",
+          "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-twgufE/project/tests/tool-surface-mutation-contract.test.mjs:89:10)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:54.692Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "7351fdb1407c27de3eac69faaf14a1846da9a2fe1aa68eee1a0cdc54e59e4111",
+          "provedAt": "2026-12-10T21:02:54.692Z"
         }
       ]
     },
@@ -2623,23 +2773,23 @@
       "test": "cross-branch-fields",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "4c4ccce528e8ee78260cdc8610bd4e1ff2c890c01206a6a693eaf2e378b5c012",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "cross-branch-fields"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "cross-branch-fields\n+ actual - expected\n\n+ 'canonicalId'\n- 'specSlugs'\n",
-      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-HbeAh6/project/tests/tool-surface-mutation-contract.test.mjs:123:12)",
+      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-QA6NW9/project/tests/tool-surface-mutation-contract.test.mjs:123:12)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:55.684Z",
+      "referenceAt": "2026-12-11T03:52:24.553Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "4c4ccce528e8ee78260cdc8610bd4e1ff2c890c01206a6a693eaf2e378b5c012",
-      "provedAt": "2026-12-10T21:02:55.684Z",
+      "provedAt": "2026-12-11T03:52:24.553Z",
       "previousProofs": [
         {
           "id": "cross-branch-fields",
@@ -2805,6 +2955,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "4c4ccce528e8ee78260cdc8610bd4e1ff2c890c01206a6a693eaf2e378b5c012",
           "provedAt": "2026-12-10T20:03:55.470Z"
+        },
+        {
+          "id": "cross-branch-fields",
+          "group": 9,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "cross-branch-fields",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "4c4ccce528e8ee78260cdc8610bd4e1ff2c890c01206a6a693eaf2e378b5c012",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "cross-branch-fields"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "cross-branch-fields\n+ actual - expected\n\n+ 'canonicalId'\n- 'specSlugs'\n",
+          "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-HbeAh6/project/tests/tool-surface-mutation-contract.test.mjs:123:12)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:55.684Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "4c4ccce528e8ee78260cdc8610bd4e1ff2c890c01206a6a693eaf2e378b5c012",
+          "provedAt": "2026-12-10T21:02:55.684Z"
         }
       ]
     },
@@ -2815,23 +2990,23 @@
       "test": "branch-uniqueness",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "294c156b3e2d2a6825c603a9c0ed220779024e266cde2878c1605a006f395c72",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "branch-uniqueness"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "branch-uniqueness\n\n12 !== 6\n",
-      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-YnpEuw/project/tests/tool-surface-mutation-contract.test.mjs:112:12)",
+      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-q0VOLA/project/tests/tool-surface-mutation-contract.test.mjs:112:12)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:55.699Z",
+      "referenceAt": "2026-12-11T03:52:23.746Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "294c156b3e2d2a6825c603a9c0ed220779024e266cde2878c1605a006f395c72",
-      "provedAt": "2026-12-10T21:02:55.699Z",
+      "provedAt": "2026-12-11T03:52:23.746Z",
       "previousProofs": [
         {
           "id": "branch-uniqueness",
@@ -2997,6 +3172,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "294c156b3e2d2a6825c603a9c0ed220779024e266cde2878c1605a006f395c72",
           "provedAt": "2026-12-10T20:03:55.485Z"
+        },
+        {
+          "id": "branch-uniqueness",
+          "group": 8,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "branch-uniqueness",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "294c156b3e2d2a6825c603a9c0ed220779024e266cde2878c1605a006f395c72",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "branch-uniqueness"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "branch-uniqueness\n\n12 !== 6\n",
+          "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-YnpEuw/project/tests/tool-surface-mutation-contract.test.mjs:112:12)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:55.699Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "294c156b3e2d2a6825c603a9c0ed220779024e266cde2878c1605a006f395c72",
+          "provedAt": "2026-12-10T21:02:55.699Z"
         }
       ]
     },
@@ -3007,23 +3207,23 @@
       "test": "operations-advertised-schema",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "8436acfa89cc08b2a62b028c1413a1c3996d823ba37bf46a98d65a3ace6d8773",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "operations-advertised-schema"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "operations-advertised-schema\n+ actual - expected\n\n+ undefined\n- 'array'\n",
-      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-r7KJWX/project/tests/tool-surface-mutation-contract.test.mjs:145:10)",
+      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-VP9VQh/project/tests/tool-surface-mutation-contract.test.mjs:145:10)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:56.667Z",
+      "referenceAt": "2026-12-11T03:52:24.582Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "8436acfa89cc08b2a62b028c1413a1c3996d823ba37bf46a98d65a3ace6d8773",
-      "provedAt": "2026-12-10T21:02:56.667Z",
+      "provedAt": "2026-12-11T03:52:24.582Z",
       "previousProofs": [
         {
           "id": "operations-advertised-schema",
@@ -3189,6 +3389,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "8436acfa89cc08b2a62b028c1413a1c3996d823ba37bf46a98d65a3ace6d8773",
           "provedAt": "2026-12-10T20:03:56.257Z"
+        },
+        {
+          "id": "operations-advertised-schema",
+          "group": 11,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "operations-advertised-schema",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "8436acfa89cc08b2a62b028c1413a1c3996d823ba37bf46a98d65a3ace6d8773",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "operations-advertised-schema"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "operations-advertised-schema\n+ actual - expected\n\n+ undefined\n- 'array'\n",
+          "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-r7KJWX/project/tests/tool-surface-mutation-contract.test.mjs:145:10)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:56.667Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "8436acfa89cc08b2a62b028c1413a1c3996d823ba37bf46a98d65a3ace6d8773",
+          "provedAt": "2026-12-10T21:02:56.667Z"
         }
       ]
     },
@@ -3199,23 +3424,23 @@
       "test": "unknown-fields",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "13edd6fd1265634af6adffca6debafc52b3f7fa784ce653d09adad53e4015797",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "unknown-fields"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "unknown-fields\n+ actual - expected\n\n+ undefined\n- 'UNKNOWN_FIELD'\n",
-      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-nd1ePs/project/tests/tool-surface-mutation-contract.test.mjs:132:12)",
+      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-wzLKEK/project/tests/tool-surface-mutation-contract.test.mjs:132:12)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:55.717Z",
+      "referenceAt": "2026-12-11T03:52:24.554Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "13edd6fd1265634af6adffca6debafc52b3f7fa784ce653d09adad53e4015797",
-      "provedAt": "2026-12-10T21:02:55.717Z",
+      "provedAt": "2026-12-11T03:52:24.554Z",
       "previousProofs": [
         {
           "id": "unknown-fields",
@@ -3381,6 +3606,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "13edd6fd1265634af6adffca6debafc52b3f7fa784ce653d09adad53e4015797",
           "provedAt": "2026-12-10T20:03:55.468Z"
+        },
+        {
+          "id": "unknown-fields",
+          "group": 10,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "unknown-fields",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "13edd6fd1265634af6adffca6debafc52b3f7fa784ce653d09adad53e4015797",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "unknown-fields"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "unknown-fields\n+ actual - expected\n\n+ undefined\n- 'UNKNOWN_FIELD'\n",
+          "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-nd1ePs/project/tests/tool-surface-mutation-contract.test.mjs:132:12)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:55.717Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "13edd6fd1265634af6adffca6debafc52b3f7fa784ce653d09adad53e4015797",
+          "provedAt": "2026-12-10T21:02:55.717Z"
         }
       ]
     },
@@ -3391,23 +3641,23 @@
       "test": "operations-schema",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "c4f14a95d49ef3c948ee4fd428ebeca81a21d76a86d49acc4f87f8fb41dde788",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "operations-schema"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "operations-schema\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n",
-      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-coyc6K/project/tests/tool-surface-mutation-contract.test.mjs:139:10)",
+      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-IIJA7A/project/tests/tool-surface-mutation-contract.test.mjs:139:10)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:55.755Z",
+      "referenceAt": "2026-12-11T03:52:24.581Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "c4f14a95d49ef3c948ee4fd428ebeca81a21d76a86d49acc4f87f8fb41dde788",
-      "provedAt": "2026-12-10T21:02:55.755Z",
+      "provedAt": "2026-12-11T03:52:24.581Z",
       "previousProofs": [
         {
           "id": "operations-validation",
@@ -3573,6 +3823,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "c4f14a95d49ef3c948ee4fd428ebeca81a21d76a86d49acc4f87f8fb41dde788",
           "provedAt": "2026-12-10T20:03:55.496Z"
+        },
+        {
+          "id": "operations-validation",
+          "group": 11,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "operations-schema",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "c4f14a95d49ef3c948ee4fd428ebeca81a21d76a86d49acc4f87f8fb41dde788",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "operations-schema"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "operations-schema\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n",
+          "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-coyc6K/project/tests/tool-surface-mutation-contract.test.mjs:139:10)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:55.755Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "c4f14a95d49ef3c948ee4fd428ebeca81a21d76a86d49acc4f87f8fb41dde788",
+          "provedAt": "2026-12-10T21:02:55.755Z"
         }
       ]
     },
@@ -3583,23 +3858,23 @@
       "test": "dryrun-type",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "0142b956999aca046d176bcf24706572d61172dd03c1c5aa81e7a16ed835eaba",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "dryrun-type"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "dryrun-type\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n",
-      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-ti36KN/project/tests/tool-surface-mutation-contract.test.mjs:153:10)",
+      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-fwAkW3/project/tests/tool-surface-mutation-contract.test.mjs:153:10)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:56.684Z",
+      "referenceAt": "2026-12-11T03:52:25.436Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "0142b956999aca046d176bcf24706572d61172dd03c1c5aa81e7a16ed835eaba",
-      "provedAt": "2026-12-10T21:02:56.684Z",
+      "provedAt": "2026-12-11T03:52:25.436Z",
       "previousProofs": [
         {
           "id": "dryrun-type",
@@ -3765,6 +4040,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "0142b956999aca046d176bcf24706572d61172dd03c1c5aa81e7a16ed835eaba",
           "provedAt": "2026-12-10T20:03:56.256Z"
+        },
+        {
+          "id": "dryrun-type",
+          "group": 12,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "dryrun-type",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "0142b956999aca046d176bcf24706572d61172dd03c1c5aa81e7a16ed835eaba",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "dryrun-type"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "dryrun-type\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n",
+          "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-ti36KN/project/tests/tool-surface-mutation-contract.test.mjs:153:10)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:56.684Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "0142b956999aca046d176bcf24706572d61172dd03c1c5aa81e7a16ed835eaba",
+          "provedAt": "2026-12-10T21:02:56.684Z"
         }
       ]
     },
@@ -3775,23 +4075,23 @@
       "test": "discriminator-metadata",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "5b74a616055d45afde679da8ad4b7fc8b369923ddd25c1177be71736b2c0388b",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "discriminator-metadata"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "discriminator-metadata",
-      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-bCMKle/project/tests/tool-surface-mutation-contract.test.mjs:187:12)",
+      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-y6HEZ3/project/tests/tool-surface-mutation-contract.test.mjs:187:12)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:57.692Z",
+      "referenceAt": "2026-12-11T03:52:25.458Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "5b74a616055d45afde679da8ad4b7fc8b369923ddd25c1177be71736b2c0388b",
-      "provedAt": "2026-12-10T21:02:57.692Z",
+      "provedAt": "2026-12-11T03:52:25.458Z",
       "previousProofs": [
         {
           "id": "discriminator-metadata",
@@ -3957,6 +4257,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "5b74a616055d45afde679da8ad4b7fc8b369923ddd25c1177be71736b2c0388b",
           "provedAt": "2026-12-10T20:03:57.052Z"
+        },
+        {
+          "id": "discriminator-metadata",
+          "group": 15,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "discriminator-metadata",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "5b74a616055d45afde679da8ad4b7fc8b369923ddd25c1177be71736b2c0388b",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "discriminator-metadata"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "discriminator-metadata",
+          "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-bCMKle/project/tests/tool-surface-mutation-contract.test.mjs:187:12)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:57.692Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "5b74a616055d45afde679da8ad4b7fc8b369923ddd25c1177be71736b2c0388b",
+          "provedAt": "2026-12-10T21:02:57.692Z"
         }
       ]
     },
@@ -3967,23 +4292,23 @@
       "test": "branch-metadata",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "67358473654efae7bc4a9e9285fa9de82116055ce4ec7009af29fa49a6bc7d4e",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "branch-metadata"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "branch-metadata",
-      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-Ho950t/project/tests/tool-surface-mutation-contract.test.mjs:179:14)",
+      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-qJ25K9/project/tests/tool-surface-mutation-contract.test.mjs:179:14)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:57.668Z",
+      "referenceAt": "2026-12-11T03:52:25.458Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "67358473654efae7bc4a9e9285fa9de82116055ce4ec7009af29fa49a6bc7d4e",
-      "provedAt": "2026-12-10T21:02:57.668Z",
+      "provedAt": "2026-12-11T03:52:25.458Z",
       "previousProofs": [
         {
           "id": "branch-metadata",
@@ -4149,6 +4474,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "67358473654efae7bc4a9e9285fa9de82116055ce4ec7009af29fa49a6bc7d4e",
           "provedAt": "2026-12-10T20:03:57.051Z"
+        },
+        {
+          "id": "branch-metadata",
+          "group": 15,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "branch-metadata",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "67358473654efae7bc4a9e9285fa9de82116055ce4ec7009af29fa49a6bc7d4e",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "branch-metadata"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "branch-metadata",
+          "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-Ho950t/project/tests/tool-surface-mutation-contract.test.mjs:179:14)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:57.668Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "67358473654efae7bc4a9e9285fa9de82116055ce4ec7009af29fa49a6bc7d4e",
+          "provedAt": "2026-12-10T21:02:57.668Z"
         }
       ]
     },
@@ -4159,23 +4509,23 @@
       "test": "dryrun-advertised-schema",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "edd3d5cd7c8705fb2e4ec413b9502081b9bc6f1fccd39b2d1b4089c4c0c94fab",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "dryrun-advertised-schema"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "dryrun-advertised-schema\n+ actual - expected\n\n+ 'string'\n- 'boolean'\n",
-      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-X9YFk1/project/tests/tool-surface-mutation-contract.test.mjs:158:10)",
+      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-I15uYC/project/tests/tool-surface-mutation-contract.test.mjs:158:10)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:56.737Z",
+      "referenceAt": "2026-12-11T03:52:25.434Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "edd3d5cd7c8705fb2e4ec413b9502081b9bc6f1fccd39b2d1b4089c4c0c94fab",
-      "provedAt": "2026-12-10T21:02:56.737Z",
+      "provedAt": "2026-12-11T03:52:25.434Z",
       "previousProofs": [
         {
           "id": "dryrun-advertised-schema",
@@ -4341,6 +4691,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "edd3d5cd7c8705fb2e4ec413b9502081b9bc6f1fccd39b2d1b4089c4c0c94fab",
           "provedAt": "2026-12-10T20:03:56.257Z"
+        },
+        {
+          "id": "dryrun-advertised-schema",
+          "group": 12,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "dryrun-advertised-schema",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "edd3d5cd7c8705fb2e4ec413b9502081b9bc6f1fccd39b2d1b4089c4c0c94fab",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "dryrun-advertised-schema"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "dryrun-advertised-schema\n+ actual - expected\n\n+ 'string'\n- 'boolean'\n",
+          "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-X9YFk1/project/tests/tool-surface-mutation-contract.test.mjs:158:10)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:56.737Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "edd3d5cd7c8705fb2e4ec413b9502081b9bc6f1fccd39b2d1b4089c4c0c94fab",
+          "provedAt": "2026-12-10T21:02:56.737Z"
         }
       ]
     },
@@ -4351,23 +4726,23 @@
       "test": "retired-inspect-branches",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "dbd16342c691eb417e66cdc07645d4a9e6abb0a0b169f6d7ad9ef232a216e895",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "retired-inspect-branches"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "retired-inspect-branches\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n",
-      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-jLxp9b/project/tests/tool-surface-mutation-contract.test.mjs:194:12)",
+      "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-rztEHt/project/tests/tool-surface-mutation-contract.test.mjs:194:12)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:57.691Z",
+      "referenceAt": "2026-12-11T03:52:26.254Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "dbd16342c691eb417e66cdc07645d4a9e6abb0a0b169f6d7ad9ef232a216e895",
-      "provedAt": "2026-12-10T21:02:57.691Z",
+      "provedAt": "2026-12-11T03:52:26.254Z",
       "previousProofs": [
         {
           "id": "retired-inspect-branches",
@@ -4533,6 +4908,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "dbd16342c691eb417e66cdc07645d4a9e6abb0a0b169f6d7ad9ef232a216e895",
           "provedAt": "2026-12-10T20:03:57.053Z"
+        },
+        {
+          "id": "retired-inspect-branches",
+          "group": 16,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "retired-inspect-branches",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "dbd16342c691eb417e66cdc07645d4a9e6abb0a0b169f6d7ad9ef232a216e895",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "retired-inspect-branches"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "retired-inspect-branches\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n",
+          "assertionLocation": "    at TestContext.<anonymous> (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-jLxp9b/project/tests/tool-surface-mutation-contract.test.mjs:194:12)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:57.691Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "dbd16342c691eb417e66cdc07645d4a9e6abb0a0b169f6d7ad9ef232a216e895",
+          "provedAt": "2026-12-10T21:02:57.691Z"
         }
       ]
     },
@@ -4543,23 +4943,23 @@
       "test": "reject-extra-mutating-tool",
       "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
       "target": "src/adapters/tool-contracts.js",
-      "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "targetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "mutantHash": "ec02d6bed5e00ef6e8770b16ec27655dfb4e3843d4230c57decc2e7db8e7b66e",
-      "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+      "snapshotHash": "83ace6ece815e049d44360470863cfd0750ddbe39c56434db963b934c8c0c55a",
       "baseline": "PASS",
       "baselineLeaves": [
         "reject-extra-mutating-tool"
       ],
       "code": "ERR_ASSERTION",
       "assertion": "reject-extra-mutating-tool",
-      "assertionLocation": "    at expectInvariantFailure (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-xhLX1E/project/tests/tool-surface-mutation-contract.test.mjs:38:10)",
+      "assertionLocation": "    at expectInvariantFailure (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-Vw1Nb4/worker-pMoYc8/project/tests/tool-surface-mutation-contract.test.mjs:38:10)",
       "fullReference": "MATCHED",
       "referenceProtocol": "same-leaf-assertion-location@1",
-      "referenceAt": "2026-12-10T21:02:54.692Z",
+      "referenceAt": "2026-12-11T03:52:23.684Z",
       "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
-      "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+      "referenceTargetHash": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6",
       "referenceMutantHash": "ec02d6bed5e00ef6e8770b16ec27655dfb4e3843d4230c57decc2e7db8e7b66e",
-      "provedAt": "2026-12-10T21:02:54.692Z",
+      "provedAt": "2026-12-11T03:52:23.684Z",
       "previousProofs": [
         {
           "id": "reject-extra-mutating-tool",
@@ -4702,6 +5102,31 @@
           "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
           "referenceMutantHash": "ec02d6bed5e00ef6e8770b16ec27655dfb4e3843d4230c57decc2e7db8e7b66e",
           "provedAt": "2026-12-10T20:03:54.695Z"
+        },
+        {
+          "id": "reject-extra-mutating-tool",
+          "group": 6,
+          "file": "tests/tool-surface-mutation-contract.test.mjs",
+          "test": "reject-extra-mutating-tool",
+          "testHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "target": "src/adapters/tool-contracts.js",
+          "targetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "mutantHash": "ec02d6bed5e00ef6e8770b16ec27655dfb4e3843d4230c57decc2e7db8e7b66e",
+          "snapshotHash": "7b4998e417f71da01463c6832aec0e8487145b6f54c0f6f93305a77d99372a99",
+          "baseline": "PASS",
+          "baselineLeaves": [
+            "reject-extra-mutating-tool"
+          ],
+          "code": "ERR_ASSERTION",
+          "assertion": "reject-extra-mutating-tool",
+          "assertionLocation": "    at expectInvariantFailure (file:///C:/Users/stigm/AppData/Local/Temp/omp-surface-mutation-ZVF8ju/worker-xhLX1E/project/tests/tool-surface-mutation-contract.test.mjs:38:10)",
+          "fullReference": "MATCHED",
+          "referenceProtocol": "same-leaf-assertion-location@1",
+          "referenceAt": "2026-12-10T21:02:54.692Z",
+          "referenceTestHash": "ab8261d107e57f1d42eb2e844b80f780ded7b6005ad86218974a0ee4f4f48729",
+          "referenceTargetHash": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21",
+          "referenceMutantHash": "ec02d6bed5e00ef6e8770b16ec27655dfb4e3843d4230c57decc2e7db8e7b66e",
+          "provedAt": "2026-12-10T21:02:54.692Z"
         }
       ]
     }
