@@ -202,6 +202,7 @@ describe("POST /mcp — official SDK, stateless, YouTrack-verified callers", () 
     for (const tool of listed.json.result.tools) {
       assert.equal(tool.inputSchema?.properties?.project?.type, "string", `${tool.name} must advertise project`);
       assert.equal(tool.inputSchema?.properties?.declaredWorktree?.type, "string", `${tool.name} must advertise declaredWorktree`);
+      assert.equal(tool.inputSchema?.properties?.gitRepository?.type, "string", `${tool.name} must advertise gitRepository`);
       assert.equal((tool.inputSchema.required ?? []).includes("project"), false, `${tool.name} must not require project`);
       // The root object closes unknown keys: an advertised argument cannot be
       // rejected by a branch that does not repeat it.

@@ -7,14 +7,15 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 
-export function installSkills({ sourceRoot, targetSkillsDir }) {
+export function installSkills({ sourceRoot, targetSkillsDir, beforeReplace = () => {} }) {
   if (!existsSync(sourceRoot)) throw new Error(`skills source is missing: ${sourceRoot}`);
   const names = readdirSync(sourceRoot).filter((name) => statSync(path.join(sourceRoot, name)).isDirectory());
   if (names.length === 0) throw new Error(`skills source is empty: ${sourceRoot}`);
   mkdirSync(targetSkillsDir, { recursive: true });
   for (const name of names) {
     const target = path.join(targetSkillsDir, name);
-    rmSync(target, { recursive: true, force: true });
+    beforeReplace(target);
+    rmSync(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     cpSync(path.join(sourceRoot, name), target, { recursive: true });
   }
   return names;

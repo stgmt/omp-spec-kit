@@ -5,6 +5,6 @@
 export function installerArguments(host, { url, project, workspace }) {
   return [
     ...(host === null ? [] : ["--host", host]),
-    "--url", url, "--project", project, "--workspace", workspace,
+    "--url", url, ...(project == null ? [] : ["--project", project]), "--workspace", workspace,
   ];
 }

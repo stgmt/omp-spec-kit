@@ -1,6 +1,6 @@
 {
   "schema": "omp-spec-kit-mutation-gate@2",
-  "timestamp": "2026-12-11T15:16:39.156Z",
+  "timestamp": "2026-12-11T19:56:15.242Z",
   "runtime": {
     "node": "v24.17.0",
     "platform": "win32",
@@ -9,7 +9,7 @@
   "workers": 4,
   "independentWorkerCopies": 25,
   "selfTest": "PASS",
-  "snapshotHash": "771b7418ab76736bcf6cb5938b224ecce2dafd997b059dcf00012064e3667b8f",
+  "snapshotHash": "49bc7b04edd9c578e2c2a89df0d51182c72a05d433a0d19e54f564b63163ae2c",
   "legacyCases": 173,
   "legacyGroups": 19,
   "mapping": [
@@ -1786,13 +1786,6 @@
       "assertion": "retired-names\n\ntrue !== false\n"
     },
     {
-      "id": "mutating-predicate",
-      "group": 6,
-      "status": "KILLED",
-      "leaf": "mutating-predicate",
-      "assertion": "mutating-predicate\n\nfalse !== true\n"
-    },
-    {
       "id": "patch-annotations",
       "group": 5,
       "status": "KILLED",
@@ -1800,11 +1793,11 @@
       "assertion": "patch-annotations\n\ntrue !== false\n"
     },
     {
-      "id": "declared-branches",
-      "group": 7,
+      "id": "mutating-predicate",
+      "group": 6,
       "status": "KILLED",
-      "leaf": "declared-branches",
-      "assertion": "declared-branches"
+      "leaf": "mutating-predicate",
+      "assertion": "mutating-predicate\n\nfalse !== true\n"
     },
     {
       "id": "reject-extra-mutating-tool",
@@ -1814,11 +1807,18 @@
       "assertion": "reject-extra-mutating-tool"
     },
     {
-      "id": "unknown-fields",
-      "group": 10,
+      "id": "declared-branches",
+      "group": 7,
       "status": "KILLED",
-      "leaf": "unknown-fields",
-      "assertion": "unknown-fields\n+ actual - expected\n\n+ undefined\n- 'UNKNOWN_FIELD'\n"
+      "leaf": "declared-branches",
+      "assertion": "declared-branches"
+    },
+    {
+      "id": "branch-uniqueness",
+      "group": 8,
+      "status": "KILLED",
+      "leaf": "branch-uniqueness",
+      "assertion": "branch-uniqueness\n\n16 !== 8\n"
     },
     {
       "id": "cross-branch-fields",
@@ -1828,11 +1828,11 @@
       "assertion": "cross-branch-fields\n+ actual - expected\n\n+ 'canonicalId'\n- 'specSlugs'\n"
     },
     {
-      "id": "branch-uniqueness",
-      "group": 8,
+      "id": "unknown-fields",
+      "group": 10,
       "status": "KILLED",
-      "leaf": "branch-uniqueness",
-      "assertion": "branch-uniqueness\n\n12 !== 6\n"
+      "leaf": "unknown-fields",
+      "assertion": "unknown-fields\n+ actual - expected\n\n+ undefined\n- 'UNKNOWN_FIELD'\n"
     },
     {
       "id": "operations-validation",
@@ -1842,18 +1842,18 @@
       "assertion": "operations-schema\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n"
     },
     {
-      "id": "dryrun-type",
-      "group": 12,
-      "status": "KILLED",
-      "leaf": "dryrun-type",
-      "assertion": "dryrun-type\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n"
-    },
-    {
       "id": "operations-advertised-schema",
       "group": 11,
       "status": "KILLED",
       "leaf": "operations-advertised-schema",
       "assertion": "operations-advertised-schema\n+ actual - expected\n\n+ undefined\n- 'array'\n"
+    },
+    {
+      "id": "dryrun-type",
+      "group": 12,
+      "status": "KILLED",
+      "leaf": "dryrun-type",
+      "assertion": "dryrun-type\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n"
     },
     {
       "id": "dryrun-advertised-schema",
@@ -1912,18 +1912,18 @@
       "assertion": "scope-by-slug\n+ actual - expected\n\n  [\n+   'out'\n-   'in'\n  ]\n"
     },
     {
-      "id": "missing-spec-root",
-      "group": 19,
-      "status": "KILLED",
-      "leaf": "missing-spec-root",
-      "assertion": "missing-spec-root\n+ actual - expected\n\n+ 'INDETERMINATE'\n- 'NON_SPEC'\n"
-    },
-    {
       "id": "internal-targets",
       "group": 19,
       "status": "KILLED",
       "leaf": "internal-targets",
       "assertion": "internal-targets\n+ actual - expected\n\n+ 'INDETERMINATE'\n- 'NON_SPEC'\n"
+    },
+    {
+      "id": "missing-spec-root",
+      "group": 19,
+      "status": "KILLED",
+      "leaf": "missing-spec-root",
+      "assertion": "missing-spec-root\n+ actual - expected\n\n+ 'INDETERMINATE'\n- 'NON_SPEC'\n"
     },
     {
       "id": "future-spec-path",

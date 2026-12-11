@@ -43,6 +43,7 @@ import {
 } from "../src/adapters/youtrack-store.js";
 import { resolveMarkerSecret } from "../src/adapters/marker-secret.js";
 import { StatusSweepService, planCardWriteback } from "../src/adapters/youtrack-status-sweep.js";
+import { applyGuidedPatch, prepareGuidedPatch, requireApplied, requireMcpData } from "../src/mcp/guided-client.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const PROJECT_SHORT_NAME = "SPEC";
@@ -109,6 +110,10 @@ class McpStdioClient {
   #timeoutMs;
 
   async callTool(name, args = {}) {
+    return requireMcpData(await this.withSession((call) => call(name, args)));
+  }
+
+  async withSession(action) {
     const child = spawn(this.#node, [this.#server], {
       cwd: this.#root,
       env: mcpChildEnv(this.#root),
@@ -174,13 +179,10 @@ class McpStdioClient {
         capabilities: {},
         clientInfo: { name: "spec-graph-sync", version: "1" },
       });
-      const result = await request("tools/call", {
-        name,
-        arguments: args,
+      return await action(async (name, args = {}) => {
+        const result = await request("tools/call", { name, arguments: args });
+        return result?.structuredContent ?? JSON.parse(result?.content?.[0]?.text ?? "null");
       });
-      const envelope = result?.structuredContent ?? JSON.parse(result?.content?.[0]?.text ?? "null");
-      if (!envelope?.ok) throw new Error(envelope?.error?.message ?? "MCP request failed");
-      return envelope.data;
     } finally {
       try {
         child.stdin.end();
@@ -219,15 +221,19 @@ export class McpTaskStatusWriteback {
     const separator = typeof bare === "string" ? bare.indexOf(":") : -1;
     if (separator <= 0 || separator === bare.length - 1) throw new TypeError("specId must be project::specSlug:localId");
     if (!Object.prototype.hasOwnProperty.call(STATUS_MAP, status)) throw new TypeError("status must be planned, todo, or done");
-    return this.#client.callTool("spec_patch", {
+    const input = {
       requestId: "youtrack-writeback-" + Date.now(),
       reason: "YouTrack task status writeback for " + specId,
       spec: bare.slice(0, separator),
       intent: "setEntityStatus",
       entity: bare.slice(separator + 1),
       status,
-      dryRun: false,
-    }).then((data) => ({ writeCalls: 1, data }));
+    };
+    return this.#client.withSession(async (call) => {
+      const prepared = await prepareGuidedPatch(call, input);
+      const data = requireApplied(await applyGuidedPatch(call, prepared));
+      return { writeCalls: 1, data };
+    });
   }
 }
 
@@ -272,7 +278,7 @@ class HttpMcpClient {
     return json.result;
   }
 
-  async callTool(name, args = {}) {
+  async callEnvelope(name, args = {}) {
     // Stateless endpoint: a fresh transport per request, so the handshake
     // precedes every call exactly like the stdio client does per child.
     await this.#post({
@@ -291,11 +297,14 @@ class HttpMcpClient {
       method: "tools/call",
       // The project is a per-call argument: the connection-wide header was
       // removed, so a configured project rides on every call instead.
-      params: { name, arguments: this.#project ? { ...args, project: this.#project } : args },
+      params: { name, arguments: this.#project ? { project: this.#project, ...args } : args },
     });
     const envelope = result?.structuredContent ?? JSON.parse(result?.content?.[0]?.text ?? "null");
-    if (!envelope?.ok) throw new Error(envelope?.error?.message ?? "MCP request failed");
-    return envelope.data;
+    return envelope;
+  }
+
+  async callTool(name, args = {}) {
+    return requireMcpData(await this.callEnvelope(name, args));
   }
 }
 
@@ -385,7 +394,7 @@ export class HttpTaskStatusWriteback {
       throw new Error("cannot resolve the serving project for " + bare + ": card identity carries no project (expected project::specSlug:localId)");
     }
     const spec = bare.slice(0, separator);
-    return this.#client.callTool("spec_patch", {
+    const input = {
       requestId: "youtrack-writeback-" + Date.now(),
       reason: "YouTrack task status writeback for " + specId,
       spec,
@@ -393,13 +402,24 @@ export class HttpTaskStatusWriteback {
       intent: "setEntityStatus",
       entity: bare.slice(separator + 1),
       status,
-      dryRun: false,
-    }).then((data) => ({ writeCalls: 1, data }));
+    };
+    const call = (name, args) => this.#client.callEnvelope(name, args);
+    const prepared = await prepareGuidedPatch(call, input);
+    const data = requireApplied(await applyGuidedPatch(call, prepared));
+    return { writeCalls: 1, data };
   }
 }
 
 
-const SYNC_LOCK_PATH = path.join(homedir(), ".omp", "spec-graph-sync.lock");
+const DEFAULT_SYNC_LOCK_PATH = path.join(homedir(), ".omp", "spec-graph-sync.lock");
+
+/** Optional explicit lock path for isolated one-shot callers. */
+export function resolveSyncLockPath(env = process.env) {
+  const value = env.SPEC_SYNC_LOCK_PATH;
+  if (value === undefined || value === "") return DEFAULT_SYNC_LOCK_PATH;
+  if (typeof value !== "string" || !path.isAbsolute(value)) throw new Error("SPEC_SYNC_LOCK_PATH must be an absolute path");
+  return path.normalize(value);
+}
 
 /**
  * The marker-signing secret: shared resolution with the service-side
@@ -418,16 +438,16 @@ function ensureMarkerSecret() {
  * rather than waited on forever. Cross-host runs still converge through
  * deterministic pointer selection and duplicate deletion.
  */
-async function acquireSyncLock() {
-  await mkdir(path.dirname(SYNC_LOCK_PATH), { recursive: true, mode: 0o700 });
+async function acquireSyncLock(lockPath) {
+  await mkdir(path.dirname(lockPath), { recursive: true, mode: 0o700 });
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const handle = await open(SYNC_LOCK_PATH, "wx", 0o600);
+      const handle = await open(lockPath, "wx", 0o600);
       await handle.writeFile(String(process.pid));
       return handle;
     } catch (error) {
       if (!(error instanceof Error) || error.code !== "EEXIST") throw error;
-      const pid = Number((await readFile(SYNC_LOCK_PATH, "utf8").catch(() => "")).trim());
+      const pid = Number((await readFile(lockPath, "utf8").catch(() => "")).trim());
       let alive = false;
       if (Number.isInteger(pid) && pid > 0) {
         try {
@@ -438,7 +458,7 @@ async function acquireSyncLock() {
         }
       }
       if (alive) throw new Error("another spec-graph-sync is already running (pid " + pid + ")");
-      await rm(SYNC_LOCK_PATH, { force: true });
+      await rm(lockPath, { force: true });
     }
   }
   throw new Error("could not acquire the spec-graph-sync lock");
@@ -780,13 +800,14 @@ async function main() {
     return;
   }
   const service = new YouTrackProjectionService({ sourceReader, tracker, syncState: state });
-  const lock = await acquireSyncLock();
+  const syncLockPath = resolveSyncLockPath();
+  const lock = await acquireSyncLock(syncLockPath);
   let result;
   try {
     result = await service.sync({ dryRun: args.dryRun, log: (event) => console.log(JSON.stringify(event)) });
   } finally {
     await lock.close();
-    await rm(SYNC_LOCK_PATH, { force: true });
+    await rm(syncLockPath, { force: true });
   }
   console.log(JSON.stringify({
     outcome: result.outcome,

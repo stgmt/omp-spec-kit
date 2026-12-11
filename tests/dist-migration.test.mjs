@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { createTempRepo, removeTempRepo } from "./helpers/kernel-world.mjs";
 import { spawnMcpServer } from "./helpers/mcp-world.mjs";
+import { patchWithMcpInstructions } from "./helpers/instruction-client.mjs";
 import { spec, storyDoc, caseDoc, oldStory, oldCase, oldFeature, story, useCase, migrationInput } from "./helpers/migration-fixture.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -75,11 +76,13 @@ test("packaged stdio MCP reads and migrates one legacy specification without exe
   const initialized = await server.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "dist-migration-test", version: "1" } });
   assert.equal(initialized.result?.protocolVersion, "2025-11-25", JSON.stringify(initialized));
   server.notify("notifications/initialized", {});
-  const call = async (name, args) => {
+  const rawCall = async (name, args) => {
     const result = await server.request("tools/call", { name, arguments: args });
     assert.ok(result.result?.structuredContent, JSON.stringify(result));
     return result.result.structuredContent;
   };
+  const call = (name, args) => name === "spec_patch"
+    ? patchWithMcpInstructions(root, rawCall, args) : rawCall(name, args);
 
   const ordinaryList = await call("spec_documents", { action: "list", spec });
   assert.equal(ordinaryList.ok, true, JSON.stringify(ordinaryList));

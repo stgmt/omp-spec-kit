@@ -5,10 +5,10 @@ import { loadProjectsConfig, MountManager, ConfigError } from "./mounts.js";
 import { createYouTrackAuth } from "./auth.js";
 import { createServiceApp } from "./http.js";
 import { createClaimStore } from "./claims.js";
-import { createClaimOps, CLAIM_CONTRACTS } from "./ops/claim.js";
-import { createRegistryOps, REGISTRY_CONTRACTS } from "./ops/registry.js";
+import { createClaimOps } from "./ops/claim.js";
+import { createRegistryOps } from "./ops/registry.js";
 import { requireScope } from "./scope.js";
-import { createRepoOps, REPO_CONTRACTS } from "./ops/repos.js";
+import { createRepoOps } from "./ops/repos.js";
 import { createWritePipeline } from "./writepath.js";
 import { createStore } from "./ledger.js";
 import { buildRegistryIndex } from "./registry.js";
@@ -19,17 +19,21 @@ import { resolveMarkerSecret } from "../adapters/marker-secret.js";
 import { createProjection } from "./projection.js";
 import { createTrackerProvisioner } from "./tracker-provision.js";
 import { createPublisher } from "./publish.js";
+import { readBddCoverageAuthority } from "./bdd-authority.js";
+import { readSemanticReviewAuthority } from "./semantic-authority.js";
 import { createVersionedReads } from "./versioned.js";
 import { createRepoManager } from "./repos.js";
 import { createRegistrationJobs } from "./registration-jobs.js";
 import { createIdpManager } from "./idps.js";
 import { createSpecBranchManager } from "./spec-branches.js";
-import { BRANCH_CONTRACTS, createBranchOps } from "./ops/branch.js";
+import { createBranchOps } from "./ops/branch.js";
+import { SERVICE_TOOL_CONTRACTS } from "./contracts.js";
 import { registerAction, registerCommand, serviceErrorEnvelope, serviceSuccess, setupAction, setupCommand } from "./dispatch.js";
 import { contractSummary } from "../adapters/tool-contracts.js";
 import { secretsKeyFromEnv, sealSecret } from "./secrets.js";
 import { readDocumentBytes, specificationDirectoryDigest } from "../authoring/transactions.js";
 import { canonicalDocumentFilename, GHERKIN_DOCUMENT_KINDS, isLegacySpecificationDocument } from "../kernel/types.js";
+import { loadInstructionKey } from "./instruction-context.js";
 export async function bootService({ configPath, cloneDir, git = new GitClient(), identity, store: storeOption = null, secretsKey = null, logger = () => {} }) {
   const config = await loadProjectsConfig(configPath);
   const store = storeOption ?? (await createStore({ file: path.join(path.dirname(configPath), "registry.db") }));
@@ -78,7 +82,7 @@ function seedInitialBindings({ config, store, secretsKey, env }) {
   }
 }
 
-export function buildServiceStack({ mounts, config, identity = botIdentityFromEnv(), logger = () => {}, store, secretsKey = null, syncIntervalMs = 0, env = process.env }) {
+export function buildServiceStack({ mounts, config, identity = botIdentityFromEnv(), logger = () => {}, store, secretsKey = null, guideSecret = null, syncIntervalMs = 0, env = process.env, checkoutFaultInjector = null }) {
   // The tracker schema (fields, bundles, link types) is a prerequisite of every
   // projected card. It is provisioned at boot — idempotent, never retyping or
   // deleting an existing field, and a refusal (no admin rights) is reported
@@ -367,7 +371,7 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
       },
     };
   };
-  const writePath = createWritePipeline({ mounts, claims, identity, logger, publish: publisher, projection, branchManager });
+  const writePath = createWritePipeline({ mounts, claims, identity, logger, publish: publisher, projection, branchManager, guideSecret, store, checkoutFaultInjector });
   const onboarding = createOnboarding({ config, audit: (entry) => store?.logAccess?.(entry), logger, idps: { list: () => idpManager.listActiveIdps() } });
   const versionedReads = createVersionedReads({ mounts, store });
   let sync = null;
@@ -386,6 +390,40 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
       },
     });
   }
+  const readinessWithAuthority = async ({ args, project, projectSource, requestId, schemaVersion }) => {
+    if (args.check !== "readiness" || typeof args.spec !== "string") return null;
+    const service = mounts.serviceFor(project);
+    const envelope = await service.runQuery("inspect", args, { requestId, schemaVersion, project, projectSource });
+    if (!envelope.ok || !envelope.data) return { envelope };
+    try {
+      const worktree = await mounts.worktreeFor(project, args.spec, { strict: true, preserveChanges: true });
+      const [bdd, semantic] = await Promise.all([
+        readBddCoverageAuthority({ store, project, spec: args.spec, topic: null, worktree }),
+        readSemanticReviewAuthority({ store, project, spec: args.spec, topic: null, worktree }),
+      ]);
+      envelope.data.bddAuthority = { status: bdd.status, ...(bdd.status === "legacy" ? {
+        message: "This map predates the authority journal and uses the legacy Git-based trust boundary; owner attribution was not verified.",
+      } : {}) };
+      if (semantic.status === "pending" || semantic.status === "unavailable") {
+        envelope.data.semanticReview = { status: semantic.status, message: "Semantic authority is pending or unavailable; no review is inferred from structural readiness." };
+      } else {
+        const review = await service.runQuery("specPatch", { intent: "reviewSemantic", spec: args.spec,
+          requestId: `inspect-review-${requestId ?? "status"}`, reason: "Inspect current semantic review", dryRun: true }, {
+          project, hostedCoverage: true, guideTopic: null, trustedSemanticMap: semantic.status === "trusted" ? semantic.map : null,
+        });
+        if (review.ok && review.data?.outcome === "REVIEW_TARGETS" && review.data.baseGenerationSha256 === envelope.graph?.fingerprint) {
+          const findings = review.data.findings ?? [];
+          envelope.data.semanticReview = { status: review.data.targets?.length === 0 ? "not_applicable" : findings.length ? "needs_review" : "current",
+            missingCount: findings.length, findings: findings.slice(0, 20), truncated: findings.length > 20,
+            message: "Semantic owner decisions are separate from structural readiness." };
+        }
+      }
+    } catch {
+      envelope.data.bddAuthority = { status: "unavailable" };
+      envelope.data.semanticReview = { status: "unavailable", message: "Semantic authority could not be checked." };
+    }
+    return { envelope };
+  };
   return {
     auth,
     claims,
@@ -404,8 +442,8 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
       specBranch: branchOps.specBranch,
       specRepo: repoOps.specRepo,
     },
-    serviceContracts: [...CLAIM_CONTRACTS, ...REGISTRY_CONTRACTS, ...BRANCH_CONTRACTS, ...REPO_CONTRACTS],
-    wrappers: { specPatch: writePath.specPatch, documents: versionedReads, catalog: catalogBranches, mcpPreflight: preflightSetup },
+    serviceContracts: SERVICE_TOOL_CONTRACTS,
+    wrappers: { specPatch: writePath.specPatch, inspect: readinessWithAuthority, documents: versionedReads, catalog: catalogBranches, mcpPreflight: preflightSetup },
     endpoints: {
       me: (ctx) => repos.me(ctx),
       onboarding: async (input) => {
@@ -446,16 +484,18 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
   };
 }
 
-export async function startService({ configPath, cloneDir, storeFile, syncIntervalMs = Number(process.env.SPEC_REGISTRY_SYNC_MS ?? 0), port = Number(process.env.SPEC_REGISTRY_PORT ?? 8642), host = process.env.SPEC_REGISTRY_HOST ?? "127.0.0.1", identity = botIdentityFromEnv(), logger = console.error, env = process.env }) {
+export async function startService({ configPath, cloneDir, storeFile, syncIntervalMs = Number(process.env.SPEC_REGISTRY_SYNC_MS ?? 0), port = Number(process.env.SPEC_REGISTRY_PORT ?? 8642), host = process.env.SPEC_REGISTRY_HOST ?? "127.0.0.1", identity = botIdentityFromEnv(), logger = console.error, env = process.env, checkoutFaultInjector = null }) {
   const git = new GitClient({ env });
   const secretsKey = secretsKeyFromEnv(env);
   // The store must exist before mounts: bound projects resolve their clone
   // through repo_bindings during boot reconciliation.
   const resolvedCloneDir = path.resolve(cloneDir ?? path.join(path.dirname(configPath), "..", "data", "clones"));
-  const store = await createStore({ file: storeFile ?? env.SPEC_REGISTRY_STORE ?? path.join(path.dirname(resolvedCloneDir), "registry.db") });
+  const resolvedStoreFile = storeFile ?? env.SPEC_REGISTRY_STORE ?? path.join(path.dirname(resolvedCloneDir), "registry.db");
+  const store = await createStore({ file: resolvedStoreFile, driver: env.SPEC_REGISTRY_STORE_DRIVER ?? null });
+  const guideSecret = await loadInstructionKey(resolvedStoreFile, secretsKey);
   const { config, mounts } = await bootService({ configPath, cloneDir: resolvedCloneDir, git, identity, store, secretsKey, logger });
-  const stack = buildServiceStack({ mounts, config, identity, logger, store, secretsKey, syncIntervalMs, env });
-  const app = createServiceApp({ mounts, ...stack, webhookSecret: env.SPEC_REGISTRY_WEBHOOK_SECRET ?? null, env });
+  const stack = buildServiceStack({ mounts, config, identity, logger, store, secretsKey, guideSecret, syncIntervalMs, env, checkoutFaultInjector });
+  const app = createServiceApp({ mounts, ...stack, webhookSecret: env.SPEC_REGISTRY_WEBHOOK_SECRET ?? null, guideSecret, env });
   const server = app.listen(port, host);
   await new Promise((resolve, reject) => {
     server.once("listening", () => {

@@ -2,7 +2,7 @@
 /**
  * End-to-end proof for the DSH bundle against a stub Streamable HTTP registry.
  *
- * It creates isolated DSH, agent and user configuration homes, a headless profile, a temporary Git
+ * It creates an isolated $DSH_HOME, a headless profile, a temporary Git
  * workspace with a legacy project binding, installs the bundle, boots the real
  * DSH runtime with a probe plugin, and asserts:
  *   - the nine mcp__omp-spec-kit__* tools registered;
@@ -11,7 +11,7 @@
  *   - a spec call without project is denied with PROJECT_REQUIRED (legacy binding);
  *   - a spec call with project reaches the stub;
  *   - the three runtime skills are visible;
- *   - the documented legacy binding migration preserves the project and changes no other workspace files.
+ *   - the workspace and git status are unchanged.
  *
  * This is opt-in because it needs an installed DeepSeek Harness:
  *
@@ -84,12 +84,6 @@ function runDsh(args, { home, cwd = repositoryRoot, env = {} } = {}) {
         ...process.env,
         ELECTRON_RUN_AS_NODE: "1",
         DSH_HOME: home,
-        HOME: home,
-        USERPROFILE: home,
-        APPDATA: path.join(home, "AppData", "Roaming"),
-        LOCALAPPDATA: path.join(home, "AppData", "Local"),
-        XDG_CONFIG_HOME: path.join(home, ".config"),
-        DSH_AGENTS_HOME: path.join(home, ".agents"),
         ...env,
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -254,17 +248,8 @@ async function main() {
     );
 
     const after = walk(workspace);
-    const migratedPath = ".omp-spec-kit/project.json";
-    assert(JSON.stringify(after) === JSON.stringify(before.filter((file) => file !== migratedPath)), `unexpected workspace changes: ${JSON.stringify({ before, after })}`);
-    assert(beforeStatus === "", "fixture must start clean");
-    assert(git(workspace, "status", "--porcelain") === `D ${migratedPath}`, "only the migrated binding may be removed");
-    const configPath = process.platform === "win32"
-      ? path.join(home, "AppData", "Roaming", "omp-spec-kit", "config.json")
-      : process.platform === "darwin"
-        ? path.join(home, "Library", "Application Support", "omp-spec-kit", "config.json")
-      : path.join(home, ".config", "omp-spec-kit", "config.json");
-    const config = JSON.parse(readFileSync(configPath, "utf8"));
-    assert(config.repositories?.["github.com/owner/project"]?.project === "owner/project", "legacy project must be preserved in the isolated user config");
+    assert(JSON.stringify(after) === JSON.stringify(before), `workspace changed: ${JSON.stringify({ before, after })}`);
+    assert(git(workspace, "status", "--porcelain") === beforeStatus, "git status changed during the run");
     assert(!existsSync(path.join(workspace, ".omp-spec-kit", "projects.json")), "the bundle wrote a binding into the workspace");
 
     passed = true;

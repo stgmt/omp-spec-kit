@@ -1,6 +1,7 @@
 import { KERNEL_SCHEMA_VERSION } from "../../src/kernel/index.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { access, cp, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -10,18 +11,100 @@ import { classifyToolCall, DIRECT_PATH_READ_TOOLS } from "../../src/enforcement/
 import { commitDocuments, withWriteLock } from "../../src/authoring/transactions.js";
 import { createTempRepo, loadAuthoringRealCorpus, plantDirectoryJunction, removeTempRepo, sha256Hex, writeCorpus } from "../helpers/kernel-world.mjs";
 import { runExtensionProbe, spawnMcpServer } from "../helpers/mcp-world.mjs";
+import { patchWithMcpInstructions, previewWithInstructions } from "../helpers/instruction-client.mjs";
+import { buildKernelGraph } from "../../plugins/omp-spec-kit/dist/kernel/index.js";
+import { readRepositorySpecs } from "../../plugins/omp-spec-kit/dist/kernel/adapters/fs.js";
+import { approveSemanticReviews, replaceSemanticReviewRegion } from "../../plugins/omp-spec-kit/dist/authoring/semantic-review.js";
 
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, "..", "..");
 const SERVER_PATH = path.join(REPOSITORY_ROOT, "plugins", "omp-spec-kit", "dist", "mcp", "server.js");
 const SCHEMA_VERSION = KERNEL_SCHEMA_VERSION;
 const PACKAGE_VERSION = JSON.parse(await readFile(path.join(REPOSITORY_ROOT, "plugins", "omp-spec-kit", "package.json"), "utf8")).version;
 
-async function call(world, name, arguments_ = {}) {
+let requestSequence = 0;
+
+async function rawCall(world, name, arguments_ = {}) {
   const response = await world.server.request("tools/call", {
     name,
-    arguments: { schemaVersion: SCHEMA_VERSION, requestId: `safe-${name}-${Date.now()}`, ...arguments_ },
+    arguments: { schemaVersion: SCHEMA_VERSION, requestId: `safe-${name}-${++requestSequence}`, ...arguments_ },
   });
-  return response.result.structuredContent;
+  const envelope = response.result.structuredContent;
+  if (name === "spec_catalog" && arguments_.view === "instruction" && envelope.ok) {
+    const guide = envelope.data?.guide;
+    assert.equal(typeof guide?.text, "string", JSON.stringify(envelope));
+    assert.ok(guide.text.trim(), "the calling agent receives the full guide text");
+    assert.equal(typeof guide.version, "string");
+    assert.equal(guide.sha256, sha256Hex(Buffer.from(guide.text, "utf8")));
+    assert.deepEqual(guide.selector, {
+      documentKind: arguments_.documentKind,
+      entityKind: arguments_.entityKind ?? null,
+      action: arguments_.action,
+    });
+    assert.equal(typeof envelope.data?.receipt, "string");
+  }
+  return envelope;
+}
+
+async function call(world, name, arguments_ = {}) {
+  const request = { schemaVersion: SCHEMA_VERSION, requestId: `safe-${name}-${++requestSequence}`, ...arguments_ };
+  if (name === "spec_patch") {
+    return patchWithMcpInstructions(world.root, (tool, args) => rawCall(world, tool, args), request);
+  }
+  return rawCall(world, name, request);
+}
+
+async function preparedApply(world, arguments_) {
+  const prepared = await previewWithInstructions(
+    (args) => rawCall(world, "spec_patch", args),
+    (args) => rawCall(world, "spec_catalog", args),
+    arguments_,
+  );
+  assert.equal(prepared.result.ok, true, JSON.stringify(prepared.result));
+  assert.equal(prepared.result.data?.outcome, "PREVIEW", JSON.stringify(prepared.result));
+  return { ...arguments_, dryRun: false, clientContext: prepared.args.clientContext,
+    instructionReceipts: prepared.args.instructionReceipts,
+    instructionPreview: prepared.result.data.instructionPreview };
+}
+
+// Establish a deliberately reviewed test fixture through the same local
+// immutable-Git trust boundary that the owner CLI uses. This does not grant a
+// production caller any approval or bypass the BDD coverage check.
+async function approveFixtureSemantics(world, spec) {
+  const inspection = await call(world, "spec_patch", {
+    intent: "reviewSemantic", spec, reason: "Inspect reviewed BDD test fixture", dryRun: true,
+  });
+  assert.equal(inspection.ok, true, JSON.stringify(inspection));
+  assert.equal(inspection.data?.outcome, "REVIEW_TARGETS", JSON.stringify(inspection));
+  const repository = await readRepositorySpecs({ root: world.root });
+  assert.equal(repository.error, undefined, JSON.stringify(repository.error));
+  const { graph } = buildKernelGraph({ files: repository.files });
+  const reviewed = approveSemanticReviews({
+    graph, files: repository.files, spec, scope: inspection.data.scope,
+    reviewer: sha256Hex(Buffer.from("isolated BDD fixture owner", "utf8")),
+    decisions: inspection.data.targets.map(({ id, sha256 }) => ({
+      id, sha256, decision: "accept", reason: "Reviewed isolated BDD fixture",
+    })),
+  });
+  assert.equal(reviewed.ok, true, JSON.stringify(reviewed));
+  const readme = path.join(world.root, ".specs", spec, "README.md");
+  const content = await readFile(readme, "utf8");
+  await world.server.close();
+  await writeFile(readme, replaceSemanticReviewRegion(content, reviewed.map));
+  const git = (args) => {
+    const result = spawnSync("git", args, { cwd: world.root, encoding: "utf8", windowsHide: true,
+      env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(world.root, ".isolated-gitconfig") } });
+    assert.equal(result.status, 0, `git ${args[0]} failed: ${result.stderr}`);
+    return result.stdout.trim();
+  };
+  git(["init", "-q"]);
+  git(["add", "-f", "--", ".specs"]);
+  git(["-c", "user.name=BDD fixture owner", "-c", "user.email=bdd-fixture@example.invalid",
+    "-c", `core.hooksPath=${path.join(world.root, ".no-hooks")}`, "-c", "commit.gpgsign=false",
+    "commit", "-q", "-m", "Review isolated BDD fixture"]);
+  const commit = git(["rev-parse", "HEAD"]);
+  assert.match(commit, /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u);
+  world.server = spawnMcpServer({ serverPath: SERVER_PATH, root: world.root, cwd: world.root,
+    env: { OMP_SPEC_KIT_APPROVED_COVERAGE_REFS: JSON.stringify({ [spec]: commit }) } });
 }
 
 async function overview(world) {
@@ -57,13 +140,16 @@ async function requireRuntimeFixture() {
 }
 
 async function runCandidateManagerE2E() {
+  if (process.platform !== "linux" || process.env.OMP_SPEC_KIT_BDD_CONTAINER !== "1" || !existsSync("/.dockerenv")) {
+    throw new Error("The OMP manager scenario requires the disposable BDD container");
+  }
   const runtimeRoot = await requireRuntimeFixture();
   const probeRoot = await mkdtemp(path.join(tmpdir(), "omp-safe-manager-project-"));
   const probeHome = await mkdtemp(path.join(tmpdir(), "omp-safe-manager-home-"));
   try {
     await cp(path.join(REPOSITORY_ROOT, "tests", "fixtures", "kernel", "authoring-real-corpus", ".specs"), path.join(probeRoot, ".specs"), { recursive: true });
     const digest = async (file) => createHash("sha256").update(await readFile(file)).digest("hex");
-    const env = { ...process.env, HOME: probeHome, USERPROFILE: probeHome, PI_CODING_AGENT_DIR: path.join(probeHome, "agent"), OMP_PROFILE: "safe-authoring-e2e" };
+    const env = { ...process.env, PI_CONFIG_DIR: `.omp-safe-authoring-${path.basename(probeHome)}`, PI_CODING_AGENT_DIR: path.join(probeHome, "agent"), OMP_PROFILE: "safe-authoring-e2e" };
     delete env.OMP_SPEC_KIT_STAGE;
     delete env.OMP_SPEC_KIT_ROOT;
     const result = spawnSync("bun", [
@@ -118,13 +204,20 @@ When("the scenario {string} runs", { timeout: 120000 }, async function (scenario
   if (scenario === "proposal") {
     const before = await readFile(path.join(this.root, ".specs/plugin-distribution/README.md"));
     const graph = await overview(this);
-    const first = await this.server.request("tools/call", { name: "spec_patch", arguments: { ...proposalArgs(this, graph.graph.fingerprint, "safe-proposal-a"), dryRun: true } });
-    const second = await this.server.request("tools/call", { name: "spec_patch", arguments: proposalArgs(this, graph.graph.fingerprint, "safe-proposal-b") });
-    assert.equal(first.result.structuredContent.ok, true, JSON.stringify(first));
-    assert.equal(second.result.structuredContent.ok, true, JSON.stringify(second));
-    assert.equal(first.result.structuredContent.data.outcome, "PREVIEW");
-    assert.equal(second.result.structuredContent.data.outcome, "PREVIEW");
-    assert.deepEqual(first.result.structuredContent.data.operations, second.result.structuredContent.data.operations);
+    const first = await previewWithInstructions(
+      (args) => rawCall(this, "spec_patch", args),
+      (args) => rawCall(this, "spec_catalog", args),
+      { ...proposalArgs(this, graph.graph.fingerprint, "safe-proposal-a"), dryRun: true },
+    );
+    // Keep dryRun omitted on this actual MCP call: the test asserts the
+    // default, not just two copies of an explicitly selected preview.
+    const second = await rawCall(this, "spec_patch", { ...proposalArgs(this, graph.graph.fingerprint, "safe-proposal-b"),
+      clientContext: first.args.clientContext, instructionReceipts: first.args.instructionReceipts });
+    assert.equal(first.result.ok, true, JSON.stringify(first.result));
+    assert.equal(second.ok, true, JSON.stringify(second));
+    assert.equal(first.result.data.outcome, "PREVIEW");
+    assert.equal(second.data.outcome, "PREVIEW");
+    assert.deepEqual(first.result.data.operations, second.data.operations);
     assert.equal(sha256Hex(before), sha256Hex(await readFile(path.join(this.root, ".specs/plugin-distribution/README.md"))));
     this.result = true;
     return;
@@ -155,11 +248,11 @@ When("the scenario {string} runs", { timeout: 120000 }, async function (scenario
   if (scenario === "apply-cas") {
     const graph = await overview(this);
     const applyArgs = { ...proposalArgs(this, graph.graph.fingerprint, "safe-apply"), dryRun: false };
-    const applied = await this.server.request("tools/call", { name: "spec_patch", arguments: applyArgs });
-    const replay = await this.server.request("tools/call", { name: "spec_patch", arguments: applyArgs });
-    assert.equal(applied.result.structuredContent.ok, true, JSON.stringify(applied));
-    assert.equal(applied.result.structuredContent.data.outcome, "APPLIED", JSON.stringify(applied));
-    assert.equal(replay.result.structuredContent.data.outcome, "APPLIED", JSON.stringify(replay));
+    const applied = await call(this, "spec_patch", applyArgs);
+    const replay = await call(this, "spec_patch", applyArgs);
+    assert.equal(applied.ok, true, JSON.stringify(applied));
+    assert.equal(applied.data.outcome, "APPLIED", JSON.stringify(applied));
+    assert.equal(replay.data.outcome, "APPLIED", JSON.stringify(replay));
     assert.ok((await readFile(path.join(this.root, ".specs/plugin-distribution/README.md"), "utf8")).includes("safe authoring marker"));
     this.result = true;
     return;
@@ -168,11 +261,13 @@ When("the scenario {string} runs", { timeout: 120000 }, async function (scenario
     const graph = await overview(this);
     const aArgs = { ...proposalArgs(this, graph.graph.fingerprint, "safe-race-a", "race-a"), dryRun: false };
     const bArgs = { ...proposalArgs(this, graph.graph.fingerprint, "safe-race-b", "race-b"), dryRun: false };
-    const apply = (args) => this.server.request("tools/call", { name: "spec_patch", arguments: args });
-    const [first, second] = await Promise.all([apply(aArgs), apply(bArgs)]);
-    const outcomes = [first.result.structuredContent.data.outcome, second.result.structuredContent.data.outcome].sort();
+    // Both previews bind to the same initial snapshot before the writes race.
+    const a = await preparedApply(this, aArgs);
+    const b = await preparedApply(this, bArgs);
+    const [first, second] = await Promise.all([rawCall(this, "spec_patch", a), rawCall(this, "spec_patch", b)]);
+    const outcomes = [first.data.outcome, second.data.outcome].sort();
     assert.deepEqual(outcomes, ["APPLIED", "REFUSED"], JSON.stringify([first, second]));
-    const conflict = [first, second].find((response) => response.result.structuredContent.data.error?.code === "CONFLICT");
+    const conflict = [first, second].find((response) => response.data.error?.code === "CONFLICT");
     assert.ok(conflict, JSON.stringify([first, second]));
     const finalText = await readFile(path.join(this.root, ".specs/plugin-distribution/README.md"), "utf8");
     assert.equal(finalText.includes("race-a") || finalText.includes("race-b"), true);
@@ -184,7 +279,7 @@ When("the scenario {string} runs", { timeout: 120000 }, async function (scenario
     const target = path.join(this.root, ".specs/plugin-distribution/TASKS.md");
     const before = await readFile(target);
     for (const faultAt of ["after-staging", "during-swap", "during-cleanup"]) {
-      await assert.rejects(withWriteLock(this.root, `safe-fault-${faultAt}`, () => commitDocuments(this.root, `safe-fault-${faultAt}`, [{ spec: "plugin-distribution", document: "TASKS.md", afterBytes: Buffer.from(`${before}\nFAULT`), deleteAfter: false }], { faultAt })), /deterministic transaction fault/);
+      await assert.rejects(withWriteLock(this.root, `safe-fault-${faultAt}`, () => commitDocuments(this.root, `safe-fault-${faultAt}`, [{ spec: "plugin-distribution", document: "TASKS.md", beforeBytes: before, afterBytes: Buffer.from(`${before}\nFAULT`), deleteAfter: false }], { faultAt })), /deterministic transaction fault/);
       assert.equal(sha256Hex(before), sha256Hex(await readFile(target)));
     }
     try { await access(path.join(this.root, ".specs", ".omp-spec-kit-staging")); assert.fail("staging residue"); } catch (error) { assert.equal(error.code, "ENOENT"); }
@@ -195,8 +290,8 @@ When("the scenario {string} runs", { timeout: 120000 }, async function (scenario
     const graph = await overview(this);
     const redactionArgs = proposalArgs(this, graph.graph.fingerprint, "safe-redaction", "redacted marker");
     redactionArgs.reason = "SECRET / absolute C:\\private\\secret";
-    const proposal = await this.server.request("tools/call", { name: "spec_patch", arguments: redactionArgs });
-    const serialized = JSON.stringify(proposal.result.structuredContent);
+    const proposal = await call(this, "spec_patch", redactionArgs);
+    const serialized = JSON.stringify(proposal);
     assert.equal(serialized.includes("SECRET"), false);
     assert.equal(serialized.includes("C:\\\\private"), false);
     assert.equal(serialized.includes("proposalSha256"), false);
@@ -250,7 +345,7 @@ When("the scenario {string} runs", { timeout: 120000 }, async function (scenario
       dryRun: false,
       operations: documents.map((document) => ({ kind: "insert_at_eof", document, text: "multi-document-" + document })),
     };
-    const applied = (await this.server.request("tools/call", { name: "spec_patch", arguments: patchArgs })).result.structuredContent;
+    const applied = await call(this, "spec_patch", patchArgs);
     assert.equal(applied.data.outcome, "APPLIED", JSON.stringify(applied));
     for (const document of documents) assert.equal((await readFile(path.join(this.root, pfx, document), "utf8")).includes("multi-document-" + document), true);
     for (const [document, digest] of before) assert.notEqual(sha256Hex(await readFile(path.join(this.root, pfx, document))), digest);
@@ -504,6 +599,11 @@ When("the scenario {string} runs", { timeout: 120000 }, async function (scenario
     assert.deepEqual(receipt.manager.connectionResult.connectedServers, ["omp-spec-kit:omp-spec-kit"]);
     assert.equal(receipt.manager.connectionResult.toolCount, 9);
     assert.deepEqual(receipt.manager.connectionResult.managedAuthoring.toolNames, ["spec_catalog", "spec_patch"]);
+    const delivered = receipt.manager.connectionResult.managedAuthoring.instructionGuides;
+    assert.ok(Array.isArray(delivered) && delivered.length > 0, "OMP manager must receive the authoring guide");
+    assert.ok(delivered.some(({ selector, version, sha256, textBytes }) =>
+      selector?.documentKind === "README" && selector?.entityKind === "DOCUMENT" && selector?.action === "update" &&
+      typeof version === "string" && version.length > 0 && /^[a-f0-9]{64}$/u.test(sha256) && textBytes > 0));
     assert.equal(receipt.manager.connectionResult.managedAuthoring.applyOutcome, "APPLIED");
     assert.equal(receipt.manager.connectionResult.managedAuthoring.finalDocumentContainsMarker, true);
     assert.equal(receipt.manager.connectionResult.managedAuthoring.finalGraphValid, true);
@@ -834,11 +934,9 @@ When("the scenario {string} runs", { timeout: 120000 }, async function (scenario
       dryRun: false,
       operations: [{ kind: "replace_document", document: "README.md", content: "# Concurrent feature\n" }],
     };
-    const [left, right] = await Promise.all([
-      this.server.request("tools/call", { name: "spec_patch", arguments: { ...common, requestId: "safe-concurrent-1" } }),
-      this.server.request("tools/call", { name: "spec_patch", arguments: { ...common, requestId: "safe-concurrent-2" } }),
-    ]);
-    const results = [left.result.structuredContent, right.result.structuredContent];
+    const left = await preparedApply(this, { ...common, requestId: "safe-concurrent-1" });
+    const right = await preparedApply(this, { ...common, requestId: "safe-concurrent-2" });
+    const results = await Promise.all([rawCall(this, "spec_patch", left), rawCall(this, "spec_patch", right)]);
     const refusals = results.filter((result) => result.data?.error?.code === "ELICITATION_REQUIRED");
     assert.equal(refusals.length, 1, JSON.stringify(results));
     assert.equal(results.filter((result) => result.data?.error?.code === "CONFLICT").length, 1, JSON.stringify(results));
@@ -869,6 +967,7 @@ When("the scenario {string} runs", { timeout: 120000 }, async function (scenario
     assert.equal(proposal.data?.outcome, "APPLIED", JSON.stringify(proposal));
     const stored = await readFile(featurePath, "utf8");
     assert.equal(stored, before + draft);
+    await approveFixtureSemantics(this, "plugin-distribution");
     const scenarioContent = stored.replace("@id:SCEN-design-review-gate-proof", "@id:SCEN-design-review-gate-proof @spec-ready");
     const baseArgs = {
       intent: "patch",

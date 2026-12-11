@@ -11,6 +11,7 @@ import { after, describe, it } from "node:test";
 import { startService } from "../src/service/index.js";
 import { loadLiveFixture } from "./e2e/lib/live-fixture.mjs";
 import { seedSpecBranch } from "./service/lib/spec-repo.mjs";
+import { patchWithMcpInstructions } from "./helpers/instruction-client.mjs";
 
 const execFileAsync = promisify(execFile);
 const IDENTITY = { name: "spec-bot", email: "bot@example.invalid" };
@@ -28,7 +29,7 @@ after(async () => {
     service.store?.close?.();
   }
   await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
-  await Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }).catch(() => {})));
+  await Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch(() => {})));
 });
 
 async function tempDir(prefix) {
@@ -100,6 +101,7 @@ async function setup({ projects = ["stgmt/alpha"], tenants = null, extraSeed = n
     tokens: {
       alice: await fixture.userToken("alice"),
       bob: await fixture.userToken("bob"),
+      carol: await fixture.userToken("carol"),
       frank: await fixture.userToken("frank"),
     },
   };
@@ -114,17 +116,51 @@ async function rest(api, token, method, route, body) {
   return { status: response.status, body: await response.json().catch(() => null) };
 }
 
-async function flipActive(url, token, version) {
-  const result = await callTool(url, token, "spec_patch", {
+async function guidedPatch(url, token, input) {
+  return patchWithMcpInstructions(`${url}\0${token}`,
+    async (name, args) => (await callTool(url, token, name, args)).structuredContent, input);
+}
+
+async function reviewSemantic(url, token, requestId, topic = null) {
+  const review = { intent: "reviewSemantic", spec: "spec-kernel", requestId, ...(topic ? { topic } : {}),
+    reason: "The fixture owner reviews the current repository content" };
+  const listing = (await callTool(url, token, "spec_patch", { ...review, dryRun: true })).structuredContent;
+  assert.equal(listing.data?.outcome, "REVIEW_TARGETS", JSON.stringify(listing));
+  const decisions = listing.data.targets.map(({ id, sha256 }) => ({
+    id, sha256, decision: "accept", reason: "Fixture owner reviewed the content",
+  }));
+  const preview = await guidedPatch(url, token, { ...review, decisions, dryRun: true });
+  assert.equal(preview.data?.outcome, "PREVIEW", JSON.stringify(preview));
+  const result = await guidedPatch(url, token, { ...review, decisions, dryRun: false });
+  assert.equal(result.data?.outcome, "APPLIED", JSON.stringify(result));
+}
+
+async function flipActive(url, token, ownerToken, version) {
+  const current = (await callTool(url, token, "spec_documents", { action: "read", spec: "spec-kernel", doc: "README.md" })).structuredContent;
+  assert.equal(current.ok, true, JSON.stringify(current.error));
+  const prepared = current.data.content.replace(/^# Spec Kernel\r?\n/u, `$&\nStatus: DRAFT\nVersion: ${version}\n`);
+  assert.notEqual(prepared, current.data.content);
+  const draft = await guidedPatch(url, token, {
+    intent: "patch", spec: "spec-kernel", reason: "Prepare draft publication metadata", dryRun: false,
+    operations: [{ kind: "replace_document", document: "README.md", content: prepared }],
+    requestId: `prepare-${version}`,
+  });
+  assert.equal(draft.data?.outcome, "APPLIED", JSON.stringify(draft));
+  await reviewSemantic(url, ownerToken, `review-before-flip-${version}`);
+  const reviewed = (await callTool(url, token, "spec_documents", { action: "read", spec: "spec-kernel", doc: "README.md", readForEdit: true })).structuredContent;
+  assert.equal(reviewed.ok, true, JSON.stringify(reviewed.error));
+  const active = reviewed.data.content.replace("Status: DRAFT", "Status: ACTIVE");
+  assert.notEqual(active, reviewed.data.content);
+  const result = await guidedPatch(url, token, {
     intent: "patch",
     spec: "spec-kernel",
     reason: "byo test",
     dryRun: false,
-    operations: [{ kind: "insert_at_eof", document: "README.md", text: `\nStatus: ACTIVE\nVersion: ${version}\n` }],
+    operations: [{ kind: "replace_document", document: "README.md", content: active }],
     requestId: `flip-${version}`,
   });
-  assert.equal(result.isError, false, JSON.stringify(result.structuredContent?.error ?? {}));
-  assert.equal(result.structuredContent.data.outcome, "APPLIED");
+  assert.equal(result.ok, true, JSON.stringify(result.error ?? {}));
+  assert.equal(result.data?.outcome, "APPLIED", JSON.stringify(result));
 }
 
 /** Repository binding is an MCP tool call now: no REST mirror exists. */
@@ -214,7 +250,7 @@ describe("BYO specs repo (TASK-17): bindings, migration, routing", () => {
     assert.ok(catalog.structuredContent.data.specs.includes("spec-kernel"));
 
     const before = await gitDir(byoBare, ["rev-list", "--count", `refs/heads/${SPEC_BRANCH}`]);
-    const write = await callTool(url, tokens.alice, "spec_patch", {
+    const write = await guidedPatch(url, tokens.alice, {
       intent: "patch",
       spec: "spec-kernel",
       reason: "byo write",
@@ -222,7 +258,7 @@ describe("BYO specs repo (TASK-17): bindings, migration, routing", () => {
       operations: [{ kind: "insert_at_eof", document: "TASKS.md", text: "\nbound-repo write marker\n" }],
       requestId: "byo-write-1",
     });
-    assert.equal(write.structuredContent.data.outcome, "APPLIED");
+    assert.equal(write.data?.outcome, "APPLIED", JSON.stringify(write));
     const after = await gitDir(byoBare, ["rev-list", "--count", `refs/heads/${SPEC_BRANCH}`]);
     assert.ok(Number(after) > Number(before), "the write pushed to the bound repo");
     const tasks = await gitDir(byoBare, ["show", `${SPEC_BRANCH}:.specs/spec-kernel/TASKS.md`]);
@@ -233,32 +269,45 @@ describe("BYO specs repo (TASK-17): bindings, migration, routing", () => {
 
   it("records the bound repo in ledger rows and serves old versions from the old clone", async () => {
     const { url, bare, byoUrl, service, tokens } = await setup();
-    await flipActive(url, tokens.alice, "1.0.0");
+    await flipActive(url, tokens.alice, tokens.carol, "1.0.0");
     const v1 = service.store.getLedger(SPEC_KEY).find((r) => r.version === "1.0.0");
     assert.equal(v1.repoUrl, bare);
 
     await bind(url, tokens.alice, { repoUrl: byoUrl, migrate: true });
 
-    // Bump to a second version in the bound repo and publish it there.
-    const readme = await callTool(url, tokens.alice, "spec_documents", { action: "read", spec: "spec-kernel", doc: "README.md" });
-    const bumped = readme.structuredContent.data.content.replace("Version: 1.0.0", "Version: 2.0.0");
-    const write = await callTool(url, tokens.alice, "spec_patch", {
-      intent: "patch", spec: "spec-kernel", reason: "bump", dryRun: false,
+    // Prepare the next version as a draft in the new repository. The owner
+    // reviews that exact content before the status transition publishes it.
+    const readme = await callTool(url, tokens.alice, "spec_documents", { action: "read", spec: "spec-kernel", doc: "README.md", readForEdit: true });
+    const bumped = readme.structuredContent.data.content.replace("Version: 1.0.0", "Version: 2.0.0").replace("Status: ACTIVE", "Status: DRAFT");
+    assert.notEqual(bumped, readme.structuredContent.data.content, "the bound README must contain the prior publication version");
+    assert.match(bumped, /Status: DRAFT/u);
+    const write = await guidedPatch(url, tokens.alice, {
+      intent: "patch", spec: "spec-kernel", reason: "bump as draft", dryRun: false,
       operations: [{ kind: "replace_document", document: "README.md", content: bumped }],
       requestId: "bump-2.0",
     });
-    assert.equal(write.structuredContent.data.outcome, "APPLIED");
+    assert.equal(write.data?.outcome, "APPLIED", JSON.stringify(write));
+    await reviewSemantic(url, tokens.carol, "review-bound-repo-before-bump");
+    const reviewed = (await callTool(url, tokens.alice, "spec_documents", { action: "read", spec: "spec-kernel", doc: "README.md", readForEdit: true })).structuredContent;
+    const active = reviewed.data.content.replace("Status: DRAFT", "Status: ACTIVE");
+    assert.notEqual(active, reviewed.data.content);
+    const promoted = await guidedPatch(url, tokens.alice, {
+      intent: "patch", spec: "spec-kernel", reason: "publish reviewed bound version", dryRun: false,
+      operations: [{ kind: "replace_document", document: "README.md", content: active }], requestId: "publish-bound-version-bump",
+    });
+    assert.equal(promoted.data?.outcome, "APPLIED", JSON.stringify(promoted));
     const v2 = service.store.getLedger(SPEC_KEY).find((r) => r.version === "2.0.0");
+    assert.ok(v2, `missing bound publication; result=${JSON.stringify(write.data)} ledger=${JSON.stringify(service.store.getLedger(SPEC_KEY).map(({ version, repoUrl }) => ({ version, repoUrl })))}`);
     assert.equal(v2.repoUrl, byoUrl);
     assert.equal(v2.repoBranch, SPEC_BRANCH);
 
     // v1 still resolves — through the recorded repo, i.e. the old clone.
-    const frozen = await callTool(url, tokens.alice, "spec_documents", { action: "read", spec: "spec-kernel", doc: "README.md", version: "1.0.0" });
+    const frozen = await callTool(url, tokens.alice, "spec_documents", { action: "read", spec: "spec-kernel", doc: "README.md", version: "1.0.0", readForEdit: true });
     assert.equal(frozen.isError, false, JSON.stringify(frozen.structuredContent?.error ?? {}));
     assert.match(frozen.structuredContent.data.content, /Version: 1\.0\.0/u);
     assert.equal(frozen.structuredContent.data.published.commit, v1.commitSha);
 
-    const current = await callTool(url, tokens.alice, "spec_documents", { action: "read", spec: "spec-kernel", doc: "README.md", version: "2.0.0" });
+    const current = await callTool(url, tokens.alice, "spec_documents", { action: "read", spec: "spec-kernel", doc: "README.md", version: "2.0.0", readForEdit: true });
     assert.equal(current.isError, false);
     assert.equal(current.structuredContent.data.published.commit, v2.commitSha);
   });
@@ -287,7 +336,7 @@ describe("BYO specs repo (TASK-17): bindings, migration, routing", () => {
 
   it("unbind leaves the project unbound; published history stays readable", async () => {
     const { api, url, bare, byoUrl, service, tokens } = await setup();
-    await flipActive(url, tokens.alice, "1.0.0");
+    await flipActive(url, tokens.alice, tokens.carol, "1.0.0");
     await bind(url, tokens.alice, { repoUrl: byoUrl, migrate: true });
     const unbind = (await callTool(url, tokens.alice, "spec_repo", { action: "unbind", project: "stgmt/alpha" })).structuredContent;
     assert.equal(unbind.ok, true, JSON.stringify(unbind.error ?? {}));
@@ -309,7 +358,7 @@ describe("BYO specs repo (TASK-17): bindings, migration, routing", () => {
     // the repo it was published into.
     const rebound = await bind(url, tokens.alice, { repoUrl: byoUrl });
     assert.equal(rebound.ok, true, JSON.stringify(rebound.error ?? {}));
-    const frozen = await callTool(url, tokens.alice, "spec_documents", { action: "read", spec: "spec-kernel", doc: "README.md", version: "1.0.0" });
+    const frozen = await callTool(url, tokens.alice, "spec_documents", { action: "read", spec: "spec-kernel", doc: "README.md", version: "1.0.0", readForEdit: true });
     assert.equal(frozen.isError, false, JSON.stringify(frozen.structuredContent?.error ?? {}));
     assert.equal(frozen.structuredContent.data.published.commit, service.store.getLedger(SPEC_KEY).find((r) => r.version === "1.0.0").commitSha);
     const log = await gitDir(bare, ["log", "--format=%s", `refs/heads/${SPEC_BRANCH}`]);

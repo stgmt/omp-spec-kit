@@ -64,15 +64,44 @@ export const LIMITS = Object.freeze({
   toolCount: 9,
   readOnlyCount: 8,
   mutatingCount: 1,
-  // The nine-tool surface carries every spec_patch intent and the readiness
-  // selector; the budget is a growth cap, not a target. The gate measures
-  // 32274 bytes at 4.0.3: the FR-2 gitRepository transport field is advertised
-  // on every tool and adds ~250 bytes to the 4.0.2 surface. 33000 keeps the
-  // same headroom below the 38-tool baseline (42499) without letting the
-  // surface grow silently.
-  maxTotalCatalogBytes: 33000,
+  // Typed story/use-case creation and preservation-checked migrations add
+  // nested schemas. With shared local definitions the complete catalogue is
+  // 41,615 bytes (instruction guides plus the contract-skew fallback noted in
+  // the catalog/patch descriptions); 43,000 leaves ~3% headroom. Guard the
+  // largest schema separately so it cannot grow merely because unrelated
+  // tools became smaller.
+  maxTotalCatalogBytes: 43000,
+  maxPatchInputSchemaBytes: 22500,
+  // MCP clients may expand local references before sending parameters to a
+  // model. The complete dereferenced catalogue is 53,757 bytes. Both exceed
+  // the old 42,499 baseline; allow ~2% growth without pretending wire savings
+  // save tokens.
+  maxExpandedCatalogBytes: 55000,
   maxDescriptionChars: 2000,
 });
+
+// Measure the model-facing risk even when the wire schema deduplicates nodes.
+// Only the local, acyclic refs emitted by this repository are permitted: a new
+// reference form must be explicitly supported rather than silently undercounted.
+export function expandLocalSchemaReferences(schema) {
+  const definitions = schema?.$defs ?? {};
+  function expand(value, active, isRoot = false) {
+    if (value === null || typeof value !== "object") return value;
+    if (Array.isArray(value)) return value.map((item) => expand(item, active));
+    if (Object.hasOwn(value, "$ref")) {
+      const match = typeof value.$ref === "string" && /^#\/\$defs\/([A-Za-z][A-Za-z0-9]*)$/u.exec(value.$ref);
+      if (!match || Object.keys(value).length !== 1 || !Object.hasOwn(definitions, match[1])) {
+        throw new Error(`Unsupported or unresolved schema reference: ${String(value.$ref)}`);
+      }
+      if (active.has(match[1])) throw new Error(`Recursive schema reference: ${value.$ref}`);
+      return expand(definitions[match[1]], new Set([...active, match[1]]));
+    }
+    return Object.fromEntries(Object.entries(value)
+      .filter(([key]) => !(isRoot && key === "$defs"))
+      .map(([key, item]) => [key, expand(item, active)]));
+  }
+  return expand(schema, new Set(), true);
+}
 
 export function computeMetrics(tools) {
   const payload = { tools };
@@ -83,6 +112,10 @@ export function computeMetrics(tools) {
     (acc, t) => acc + Buffer.byteLength(JSON.stringify(t.inputSchema ?? {}), "utf8"),
     0,
   );
+  const patchTool = tools.find((tool) => tool.name === "spec_patch");
+  const patchInputSchemaBytes = patchTool ? Buffer.byteLength(JSON.stringify(patchTool.inputSchema ?? {}), "utf8") : 0;
+  const expandedTools = tools.map((tool) => ({ ...tool, inputSchema: expandLocalSchemaReferences(tool.inputSchema ?? {}) }));
+  const expandedCatalogBytes = Buffer.byteLength(JSON.stringify({ tools: expandedTools }), "utf8");
   const descriptionChars = tools.reduce((acc, t) => acc + (t.description?.length ?? 0), 0);
   const nameChars = tools.reduce((acc, t) => acc + (t.name?.length ?? 0), 0);
   const readOnlyCount = tools.filter((t) => t.annotations?.readOnlyHint === true).length;
@@ -95,6 +128,8 @@ export function computeMetrics(tools) {
     mutatingCount,
     totalCatalogBytes,
     schemaBytes,
+    patchInputSchemaBytes,
+    expandedCatalogBytes,
     descriptionChars,
     nameChars,
   };
@@ -107,6 +142,7 @@ export function computeDeltas(baselineMetrics, candidateMetrics) {
     "mutatingCount",
     "totalCatalogBytes",
     "schemaBytes",
+    "expandedCatalogBytes",
     "descriptionChars",
     "nameChars",
   ];
@@ -138,6 +174,8 @@ export function evaluateGates(candidateMetrics, candidateTools) {
   const mutatingCountIs1 = candidateMetrics.mutatingCount === LIMITS.mutatingCount;
   const noRetiredNames = retiredPresent.length === 0;
   const catalogBytesWithinLimit = candidateMetrics.totalCatalogBytes <= LIMITS.maxTotalCatalogBytes;
+  const patchInputSchemaWithinLimit = candidateMetrics.patchInputSchemaBytes <= LIMITS.maxPatchInputSchemaBytes;
+  const expandedCatalogWithinLimit = candidateMetrics.expandedCatalogBytes <= LIMITS.maxExpandedCatalogBytes;
   const descriptionCharsWithinLimit = candidateMetrics.descriptionChars <= LIMITS.maxDescriptionChars;
   const exactToolsMatch = missingExpected.length === 0 && unexpected.length === 0;
 
@@ -147,6 +185,8 @@ export function evaluateGates(candidateMetrics, candidateTools) {
     mutatingCountIs1 &&
     noRetiredNames &&
     catalogBytesWithinLimit &&
+    patchInputSchemaWithinLimit &&
+    expandedCatalogWithinLimit &&
     descriptionCharsWithinLimit &&
     exactToolsMatch;
 
@@ -159,6 +199,10 @@ export function evaluateGates(candidateMetrics, candidateTools) {
     retiredPresent,
     catalogBytesWithinLimit,
     maxAllowedCatalogBytes: LIMITS.maxTotalCatalogBytes,
+    patchInputSchemaWithinLimit,
+    maxAllowedPatchInputSchemaBytes: LIMITS.maxPatchInputSchemaBytes,
+    expandedCatalogWithinLimit,
+    maxAllowedExpandedCatalogBytes: LIMITS.maxExpandedCatalogBytes,
     descriptionCharsWithinLimit,
     maxAllowedDescriptionChars: LIMITS.maxDescriptionChars,
     exactToolsMatch,
@@ -219,7 +263,7 @@ async function main() {
   }
 
   const baselineRaw = JSON.parse(await readFile(baselinePath, "utf8"));
-  const baselineMetrics = baselineRaw.metrics;
+  const baselineMetrics = { ...baselineRaw.metrics, expandedCatalogBytes: computeMetrics(baselineRaw.tools).expandedCatalogBytes };
   const baselineTools = baselineRaw.tools;
 
   const candidateTools = queryServerTools(serverPath);
@@ -255,6 +299,8 @@ async function main() {
   console.log(`  Mutating Tools:  ${candidateMetrics.mutatingCount} (Expected: ${LIMITS.mutatingCount})`);
   console.log(`  Catalog Bytes:   ${candidateMetrics.totalCatalogBytes} (Max allowed: ${LIMITS.maxTotalCatalogBytes}, Baseline: ${baselineMetrics.totalCatalogBytes})`);
   console.log(`  Schema Bytes:    ${candidateMetrics.schemaBytes} (Baseline: ${baselineMetrics.schemaBytes})`);
+  console.log(`  Patch Schema:    ${candidateMetrics.patchInputSchemaBytes} (Max allowed: ${LIMITS.maxPatchInputSchemaBytes})`);
+  console.log(`  Expanded Bytes:  ${candidateMetrics.expandedCatalogBytes} (Max allowed: ${LIMITS.maxExpandedCatalogBytes}, Baseline: ${baselineMetrics.expandedCatalogBytes})`);
   console.log(`  Desc Chars:      ${candidateMetrics.descriptionChars} (Max allowed: ${LIMITS.maxDescriptionChars}, Baseline: ${baselineMetrics.descriptionChars})`);
   console.log(`  Gates Passed:    ${gates.passed}`);
 
@@ -265,6 +311,8 @@ async function main() {
     if (!gates.mutatingCountIs1) console.error(`  - Mutating count is ${candidateMetrics.mutatingCount}, expected ${LIMITS.mutatingCount}`);
     if (!gates.noRetiredNames) console.error(`  - Retired tool names present: ${gates.retiredPresent.join(", ")}`);
     if (!gates.catalogBytesWithinLimit) console.error(`  - Catalog bytes ${candidateMetrics.totalCatalogBytes} exceeds limit ${LIMITS.maxTotalCatalogBytes}`);
+    if (!gates.patchInputSchemaWithinLimit) console.error(`  - Patch schema bytes ${candidateMetrics.patchInputSchemaBytes} exceeds limit ${LIMITS.maxPatchInputSchemaBytes}`);
+    if (!gates.expandedCatalogWithinLimit) console.error(`  - Expanded catalog bytes ${candidateMetrics.expandedCatalogBytes} exceeds limit ${LIMITS.maxExpandedCatalogBytes}`);
     if (!gates.descriptionCharsWithinLimit) console.error(`  - Description characters ${candidateMetrics.descriptionChars} exceeds limit ${LIMITS.maxDescriptionChars}`);
     if (!gates.exactToolsMatch) {
       if (gates.missingExpected.length) console.error(`  - Missing expected tools: ${gates.missingExpected.join(", ")}`);
