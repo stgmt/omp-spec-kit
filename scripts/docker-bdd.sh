@@ -42,7 +42,12 @@ RESULTS_DIR="$ROOT/.omp-spec-kit/evidence/bdd-results"
 CANONICAL_RESULT="$ROOT/.omp-spec-kit/evidence/release-test-run.ndjson"
 CONTAINER_RESULTS_DIR="/omp-spec-kit-bdd-results"
 mkdir -p "$RESULTS_DIR"
+# The container runs as the node user while this directory and its mktemp
+# files are owned by the invoking user; make the results exchange-point
+# writable by both (CI runners are not uid 1000, so writes failed EACCES).
+chmod 777 "$RESULTS_DIR" || true
 HOST_RUN_FILE="$(mktemp "$RESULTS_DIR/run.XXXXXX.ndjson")"
+chmod 666 "$HOST_RUN_FILE" || true
 CONTAINER_RUN_FILE="$CONTAINER_RESULTS_DIR/$(basename "$HOST_RUN_FILE")"
 DOCKER_MOUNT_SOURCE="$RESULTS_DIR"
 if [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]]; then
@@ -100,6 +105,7 @@ if [[ ! "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]]; then
 fi
 
 selection_file="$(mktemp "$RESULTS_DIR/selection.XXXXXX.ndjson")"
+chmod 666 "$selection_file" || true
 container_selection="$CONTAINER_RESULTS_DIR/$(basename "$selection_file")"
 if ! MSYS_NO_PATHCONV=1 docker run --rm --user node \
   --mount "type=bind,src=$DOCKER_MOUNT_SOURCE,dst=$CONTAINER_RESULTS_DIR" \
@@ -207,4 +213,7 @@ if ! MSYS_NO_PATHCONV=1 docker run --rm \
 fi
 
 mv -f "$HOST_RUN_FILE" "$CANONICAL_RESULT"
+# The exchange file was widened to 0666 for the container node user; the
+# published canonical evidence keeps a restrictive mode (mv preserves it).
+chmod 644 "$CANONICAL_RESULT" || true
 echo "[docker-bdd] Published canonical Cucumber Messages: $CANONICAL_RESULT" >&2

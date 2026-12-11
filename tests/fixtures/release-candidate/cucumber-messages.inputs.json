@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "bece6f9c1f9e48b19caba36918a43a1d70d9fae157bc6309d46f7c7e9aec4588",
+  "aggregateSha256": "24fd19f4e6236b3d7b3e9f206ea32bc7e16065b38b40a6b675734a2e61cda865",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -465,8 +465,8 @@
     },
     {
       "path": "scripts/docker-bdd.sh",
-      "bytes": 8668,
-      "sha256": "f71cac7959be0d6db6156f671a798af7d91397305a672f505d705557096c887b"
+      "bytes": 9179,
+      "sha256": "3e20b85e2ecf47e00d0d2b4e5e9700d2b1ebc4f2fd151f8a90cacb7424d70ff2"
     },
     {
       "path": "scripts/dogfood-mcp.mjs",
@@ -485,8 +485,8 @@
     },
     {
       "path": "scripts/host-delivery.mjs",
-      "bytes": 32390,
-      "sha256": "d4b0b9f650b7536e90cc43238d00bd2744acac0fed101b19dd18045dc67cb412"
+      "bytes": 21356,
+      "sha256": "c10a95c3eaca1ea7c102159950adfd946ddd52e4b624f6cfa4c7f3bbaee465c7"
     },
     {
       "path": "scripts/install-codex-guard.mjs",
@@ -935,8 +935,8 @@
     },
     {
       "path": "src/authoring/service.js",
-      "bytes": 33479,
-      "sha256": "282d2db5baf8d5f191d37ad2665a2e5abd652c4240a052d5c7822ac0d42db942"
+      "bytes": 36283,
+      "sha256": "8d00d7aa5dad23055df5ac4c897a9df47e38cc8ece79c83d2e67ab9f69452592"
     },
     {
       "path": "src/authoring/task-reference-links.js",
@@ -1460,8 +1460,8 @@
     },
     {
       "path": "src/service/writepath.js",
-      "bytes": 95400,
-      "sha256": "f3239cf86fa8993ae96ec77bed6e843575637118c7b16ad0a93985334b4a0588"
+      "bytes": 95378,
+      "sha256": "528c874b77604c61044587f4b8330a27699e34230b2e6dee01c17d6ec79c5535"
     },
     {
       "path": "src/tools/endpoint-alloc.js",
@@ -2710,8 +2710,8 @@
     },
     {
       "path": "tests/host-delivery.test.mjs",
-      "bytes": 12294,
-      "sha256": "db9c36ab8fb793511afc5a6d8c7bd452d0441b9a3d736a4fa78e3a4d4a940f46"
+      "bytes": 11785,
+      "sha256": "804ccdd0c4fee264ee2e1a8bbeccfa0951ea0a5b21ba246020273484f12ccf90"
     },
     {
       "path": "tests/hosts/git-context-http.test.mjs",
@@ -2980,8 +2980,8 @@
     },
     {
       "path": "tests/service/combined-transfer-cancel-http.test.mjs",
-      "bytes": 32389,
-      "sha256": "132e80aca5f754cad32161c20627d36614e1320f08f671cafb52d6fe4da8d88a"
+      "bytes": 32863,
+      "sha256": "4bbb8f84c356f4e29b97f028d18107c592d62942cb226a6b9264f400c5685f05"
     },
     {
       "path": "tests/service/create-proof-replay-http.test.mjs",
@@ -3035,8 +3035,8 @@
     },
     {
       "path": "tests/service/instructions-http.test.mjs",
-      "bytes": 49531,
-      "sha256": "2366d6b4b65449bbd589b667dd1a9a9ae7c21907805cb07ffdf3aedd903a40d7"
+      "bytes": 50005,
+      "sha256": "fad2966c9a267d444975253a4165459756f8288a565ddaa0df8cd5bc405f1074"
     },
     {
       "path": "tests/service/instructions-live-auth.test.mjs",
@@ -3150,8 +3150,8 @@
     },
     {
       "path": "tests/service/semantic-completed-task-draft-regression.test.mjs",
-      "bytes": 15435,
-      "sha256": "13ecdfdfa7f3cb8ec04082a935f558fd668b6b0b2c72b556af583e6d15b11806"
+      "bytes": 15909,
+      "sha256": "676ee07a44e88c2c2cfb6f5b6b5d8a0c0b17550870940521b6426c6a923b910e"
     },
     {
       "path": "tests/service/semantic-jsonl-http-processes.test.mjs",
@@ -3165,18 +3165,18 @@
     },
     {
       "path": "tests/service/semantic-ready-examples-regression.test.mjs",
-      "bytes": 12655,
-      "sha256": "4de506c9005beb6de1e11dcaa38d38cbbfb1f515f14188a17a18534f2ba68722"
+      "bytes": 13129,
+      "sha256": "91191c3b097bbc81acbc77356e5d4e30886c8abf22c1040c86c5bf30b2eacc5f"
     },
     {
       "path": "tests/service/semantic-ready-mcp.test.mjs",
-      "bytes": 35331,
-      "sha256": "ece0b73e0da5d63b3060f04988ec432797c3f98de52971a2a9ac0c0d5c37d5b6"
+      "bytes": 35805,
+      "sha256": "51dd92def982123532b63ed0c19ac26b01922292228e60130f084cec19db04c5"
     },
     {
       "path": "tests/service/semantic-ready-review-regression.test.mjs",
-      "bytes": 17268,
-      "sha256": "eeb7eb2d065c02475d02c97d92df09eb31ce083a3b88bf6186eb2f745bcbebdd"
+      "bytes": 17742,
+      "sha256": "d40103cc4d223a37c3d52c98f3c46f6da360826c3069006fcbe8a0119071382b"
     },
     {
       "path": "tests/service/semantic-reservation-before-push-http.test.mjs",
@@ -3185,18 +3185,18 @@
     },
     {
       "path": "tests/service/semantic-review-http.test.mjs",
-      "bytes": 21375,
-      "sha256": "55f6b78cacf0196ee04c77ab09cf3b5f3818d8b2baa9e29a36011d701d48c928"
+      "bytes": 21849,
+      "sha256": "bd4e5be0da1813473fa8189cc7c8e4a1cdfc63a54569b73a4c2853266ecc09d2"
     },
     {
       "path": "tests/service/semantic-task-bdd-dependency-regression.test.mjs",
-      "bytes": 16456,
-      "sha256": "26e72519f56ae449abde7d4fcb4a1894704807289cfdb1602a0cb7ba556c6dd8"
+      "bytes": 16930,
+      "sha256": "ac72a2a1fdc32f20b791b4562437263a8a7942b925314351cd14eb59ebe2e636"
     },
     {
       "path": "tests/service/semantic-task-dependency-regression.test.mjs",
-      "bytes": 15913,
-      "sha256": "00436f3649d8386ddd90712f32f001776df0e5675a2a86e36db9f5276037d1ea"
+      "bytes": 16387,
+      "sha256": "11773f42cdf14b0a068ebe305a8e450d590deb89e98e9bcabef2f95a37066ec9"
     },
     {
       "path": "tests/service/service-errors.test.mjs",
@@ -3460,8 +3460,8 @@
     },
     {
       "path": "tests/unit/service/docker-bdd-safety.test.mjs",
-      "bytes": 4151,
-      "sha256": "1d00d8c4bd8bc2e2a8f6e0d9379022d30ece7caa7396adaef37b38bba6cfb890"
+      "bytes": 6081,
+      "sha256": "54edd0847d03fadf1721c17a6660b03d7d548a5f6c9e8b140d0c08a7b0b55660"
     },
     {
       "path": "tests/unit/service/dogfood-video.test.mjs",
@@ -3505,8 +3505,8 @@
     },
     {
       "path": "tests/unit/service/install-host.test.mjs",
-      "bytes": 11491,
-      "sha256": "75c88df425308ecf193c890dd04f6a09914590a9a35a6eedbe3b034c8da602a6"
+      "bytes": 8112,
+      "sha256": "ce52b511f2098d42269ff5974a98ba2980941fe7b07109907a369254524947d7"
     },
     {
       "path": "tests/unit/service/instruction-principal-boundary.test.mjs",
