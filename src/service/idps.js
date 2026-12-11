@@ -1,13 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
+import { assignServiceErrorFields } from "./error-fields.js";
 import { sealSecret, openSecret } from "./secrets.js";
 
 export class IdpError extends Error {
   constructor(status, code, message, extra = {}) {
     super(message);
-    this.name = "IdpError";
-    this.status = status;
-    this.code = code;
-    this.retryable = extra.retryable === true;
+    assignServiceErrorFields(this, "IdpError", status, code, extra);
   }
 }
 

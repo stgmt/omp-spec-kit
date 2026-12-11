@@ -225,11 +225,11 @@ export const TOOL_CONTRACTS = Object.freeze([
     discriminator: "action",
     variants: Object.freeze({
       list: Object.freeze({
-        description: "List readable documents and binary attachments under one specification. Set includeSnapshot to capture file hashes for a migration preview. On hosted transport topic selects a work branch; local stdio uses declaredWorktree instead.",
+        description: "List documents and attachments. includeSnapshot captures migration hashes. Hosted topic selects a branch; local stdio uses declaredWorktree.",
         fields: Object.freeze([field("spec", "string"), optionalField("includeSnapshot", "boolean"), optionalField("topic", "string")]),
       }),
       read: Object.freeze({
-        description: "Read a document by section or line window. For large files use byteOffset and byteLimit; continue with nextByteOffset. Archived documents require includeArchived: true.",
+        description: "Read by section or line window. For large files use byteOffset and byteLimit; continue with nextByteOffset. Archives require includeArchived: true.",
         fields: Object.freeze([
           field("spec", "string"),
           field("doc", "string"),
@@ -253,7 +253,7 @@ export const TOOL_CONTRACTS = Object.freeze([
         ]),
       }),
       glossaryStatus: Object.freeze({
-        description: "Report the project glossary: whether the file exists on the glossary branch, its content hash and term count. Served by the hosted transport for a registered project; the local stdio transport has no registry and refuses.",
+        description: "Report glossary existence, hash and term count for a registered project. Hosted only; local stdio refuses.",
         fields: Object.freeze([]),
       }),
       glossaryRead: Object.freeze({
@@ -261,7 +261,7 @@ export const TOOL_CONTRACTS = Object.freeze([
         fields: Object.freeze([]),
       }),
       glossarySearch: Object.freeze({
-        description: "Search the project glossary by canonical term, definition or forbidden form; each hit names the matched field and the canonical term for a forbidden form.",
+        description: "Search glossary terms, definitions or forbidden forms; hits identify the field and canonical term.",
         fields: Object.freeze([optionalField("query", "string"), optionalField("limit", "integer")]),
       }),
     }),
@@ -430,7 +430,7 @@ export const TOOL_CONTRACTS = Object.freeze([
         fields: Object.freeze([field("title", "string")]),
       }),
       approveBddCoverage: Object.freeze({
-        description: "Project owner approves the BDD outcome map and exact current examples on the canonical specification. Preview first, then pass baseGenerationSha256 as repositoryRootFingerprint to apply.",
+        description: "Owner approves the BDD outcome map and current examples. Preview, then apply with baseGenerationSha256 as repositoryRootFingerprint.",
         fields: Object.freeze([field("map", "json"), optionalField("repositoryRootFingerprint", "string")]),
       }),
       confirmTaskCreation: Object.freeze({
@@ -732,7 +732,7 @@ const MIGRATION_DECISIONS_SCHEMA = Object.freeze({
 
 const MIGRATION_REPAIRS_SCHEMA = Object.freeze({
   type: "array", maxItems: 32,
-  description: "Owner-approved exact changes to legacy scenario step lines; SHA-256 hashes cover the original source and the exact before/after fragments, including their newline bytes.",
+  description: "Owner-approved legacy step changes. SHA-256 hashes cover source and exact before/after fragments including newline bytes.",
   items: {
     type: "object", additionalProperties: false,
     required: ["sourceDocument", "sourceSha256", "scenarioId", "sourceStartLine", "sourceEndLine", "beforeSha256", "afterSha256", "replacement", "reason"],
@@ -1395,7 +1395,7 @@ export function annotationsFor(contract, action = null) {
   return contractIsMutating(contract) ? MUTATING_TOOL_ANNOTATIONS : READ_TOOL_ANNOTATIONS;
 }
 
-export const MCP_SERVER_INSTRUCTIONS = `Start with spec_catalog, then read the affected documents. Use spec_patch to preview or apply changes: omit dryRun or pass dryRun: true to review diffs and hashes in memory without writing, or pass dryRun: false to commit changes atomically under exclusive lock. Legacy documents remain readable. Before changing one legacy specification, list it with spec_documents includeSnapshot: true, read its source documents, and prepare spec_patch intent: "migrateSpec" with both canonical feature files and source-to-target mapping. Preserve source content; ask the owner to resolve ambiguous UC-to-US links and include their decisions with reasons. Preview, apply the same proposal with expectedProposalHash, then retry the requested change. Hosted migrations containing decisions require an owner to apply them. Every tool accepts an optional project (owner/project) that selects the project serving that call only; when it is omitted the host's session project or your default scope applies, and an unresolved or unauthorized project is refused instead of falling back. An ordinary hosted call may instead carry the canonical credential-free gitRepository identity; exactly one active authorized binding must match, zero or multiple matches fail closed. Specs live only in each project's own repository on orphan spec-<slug> branches; the selected project is a request scope, not a central storage location. declaredWorktree (absolute path) selects a corpus only on the local stdio/test transport; the hosted HTTP transport refuses it, so select a project there instead. Archived specifications are read-only and hidden from normal lists; request them explicitly with spec_catalog view: "branches" and spec_documents action: "read", both with includeArchived: true. ${READINESS_RULE_TEXT} ${ELICITATION_HINT}`;
+export const MCP_SERVER_INSTRUCTIONS = `Start with spec_catalog, then read the affected documents. Use spec_patch to preview or apply changes: omit dryRun or pass dryRun: true to review diffs and hashes in memory without writing, or pass dryRun: false to commit changes atomically under exclusive lock. Legacy documents remain readable. Before changing one legacy specification, list it with spec_documents includeSnapshot: true, read its source documents, and prepare spec_patch intent: "migrateSpec" with both canonical feature files and source-to-target mapping. Preserve source content; ask the owner to resolve ambiguous UC-to-US links and include their decisions with reasons. Preview, apply the same proposal with expectedProposalHash, then retry the requested change. Hosted migrations containing decisions require an owner to apply them. Every tool accepts an optional project (owner/project) that selects the project serving that call only; when it is omitted the host's session project or your default scope applies. Hosted calls may also supply gitRepository (the credential-free host/path of the workspace Git origin); it selects a matching authorized project and must agree with project when both are supplied. An unresolved, ambiguous, or unauthorized selection is refused instead of falling back. Specs live only in each project's own repository on orphan spec-<slug> branches; the selected project is a request scope, not a central storage location. declaredWorktree (absolute path) selects a corpus only on the local stdio/test transport; the hosted HTTP transport refuses it, so select a project there instead. Archived specifications are read-only and hidden from normal lists; request them explicitly with spec_catalog view: "branches" and spec_documents action: "read", both with includeArchived: true. ${READINESS_RULE_TEXT} ${ELICITATION_HINT}`;
 
 export const KERNEL_ENVELOPE_OUTPUT_SCHEMA = Object.freeze({
   type: "object",
