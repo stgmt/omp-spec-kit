@@ -44,6 +44,12 @@ jobs:
           node scripts/refresh-authoring-real-corpus-manifest.mjs --check
       - run: npm run build
       - run: npm run verify
+      - name: Verify automatic DSH updates in Linux
+        run: |
+          docker build -f tests/dsh/Dockerfile -t omp-dsh-update-e2e .
+          docker run --rm -v "$PWD:/workspace:ro" omp-dsh-update-e2e
+          docker run --rm -v "$PWD:/workspace:ro" omp-dsh-update-e2e --hmr
+          docker run --rm -v "$PWD:/workspace:ro" omp-dsh-update-e2e --invalid-candidate
       - run: npm run test:unit
       - run: npm run test:staged
       - run: npm run dogfood:mcp:candidate

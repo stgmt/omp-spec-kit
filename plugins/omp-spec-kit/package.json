@@ -35,6 +35,7 @@
     "./dsh/session": "./dsh/lib/session.js",
     "./dsh/skills": "./dsh/lib/skills.js",
     "./dsh/doctor": "./dsh/lib/doctor.js",
+    "./dsh/update": "./dsh/lib/update.js",
     "./package.json": "./package.json"
   },
   "dsh": {

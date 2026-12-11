@@ -31,6 +31,7 @@ const EXPECTED_LIB = Object.freeze([
   "session.js",
   "skills.js",
   "tool-names.js",
+  "update.js",
 ]);
 const EXPECTED_ROWS = Object.freeze([
   { id: "mcp-omp-spec-kit", name: "@deepseek-ai/dsh-mcp-client" },
@@ -38,6 +39,7 @@ const EXPECTED_ROWS = Object.freeze([
   { id: "omp-spec-kit-session", name: "omp-spec-kit-dsh/session" },
   { id: "omp-spec-kit-skills", name: "omp-spec-kit-dsh/skills" },
   { id: "omp-spec-kit-doctor", name: "omp-spec-kit-dsh/doctor" },
+  { id: "omp-spec-kit-update", name: "omp-spec-kit-dsh/update" },
 ]);
 const EXPECTED_PATCH_IDS = Object.freeze([
   "credentials",
@@ -46,6 +48,7 @@ const EXPECTED_PATCH_IDS = Object.freeze([
   "omp-spec-kit-session",
   "omp-spec-kit-skills",
   "omp-spec-kit-doctor",
+  "omp-spec-kit-update",
 ]);
 const EXPECTED_PATCH_NAMES = Object.freeze([
   "@deepseek-ai/dsh-credentials-local",
@@ -54,6 +57,7 @@ const EXPECTED_PATCH_NAMES = Object.freeze([
   "omp-spec-kit-dsh/session",
   "omp-spec-kit-dsh/skills",
   "omp-spec-kit-dsh/doctor",
+  "omp-spec-kit-dsh/update",
 ]);
 const EXPECTED_PATCH_LINES = Object.freeze([
   "serverName: omp-spec-kit",
@@ -185,7 +189,7 @@ function verifyPackageJson() {
   if (manifest.dependencies !== undefined || manifest.peerDependencies !== undefined) {
     fail("the bundle must stay dependency-free at runtime; declare no dependencies or peerDependencies");
   }
-  for (const subpath of [".", "./gate", "./session", "./skills", "./doctor", "./package.json"]) {
+  for (const subpath of [".", "./gate", "./session", "./skills", "./doctor", "./update", "./package.json"]) {
     const target = manifest.exports?.[subpath];
     if (typeof target !== "string") fail(`missing export: ${subpath}`);
     const file = path.join(packageRoot, ...target.replace(/^\.\//u, "").split("/"));

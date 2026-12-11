@@ -34,3 +34,5 @@
       name: 'omp-spec-kit/dsh/skills'
     - id: omp-spec-kit-doctor
       name: 'omp-spec-kit/dsh/doctor'
+    - id: omp-spec-kit-update
+      name: 'omp-spec-kit/dsh/update'
