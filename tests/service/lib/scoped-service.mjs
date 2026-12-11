@@ -105,10 +105,16 @@ export async function rpc(url, token, body, headers = {}) {
   return { status: response.status, json: await response.json().catch(() => null) };
 }
 
+export async function callTool(url, token, name, args, headers = {}) {
+  const { status, json } = await rpc(url, token, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, headers);
+  if (!json?.result) throw new Error(`tool call failed (${status}): ${JSON.stringify(json).slice(0, 300)}`);
+  return json.result;
+}
+
 export async function content(url, token, name, args, headers = {}) {
-  const { json } = await rpc(url, token, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, headers);
-  if (!json?.result) throw new Error(`${name} returned no result: ${JSON.stringify(json).slice(0, 300)}`);
-  return json.result.structuredContent;
+  const result = await callTool(url, token, name, args, headers);
+  if (!result.structuredContent) throw new Error(`${name} returned no structured content: ${JSON.stringify(result).slice(0, 300)}`);
+  return result.structuredContent;
 }
 
 export async function tools(url, token) {

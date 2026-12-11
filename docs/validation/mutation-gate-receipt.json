@@ -1,6 +1,6 @@
 {
   "schema": "omp-spec-kit-mutation-gate@2",
-  "timestamp": "2026-12-10T22:02:20.812Z",
+  "timestamp": "2026-12-11T00:22:53.683Z",
   "runtime": {
     "node": "v22.24.0",
     "platform": "win32",
@@ -9,7 +9,7 @@
   "workers": 4,
   "independentWorkerCopies": 25,
   "selfTest": "PASS",
-  "snapshotHash": "ffca61327f7c5ee74ce670c60de68a265c29acd49b87d82957198b9902a9fddc",
+  "snapshotHash": "2a43b080a2a3ea494bf7a085e69da0d818ba709194f331c47f5f3bc6120c0419",
   "legacyCases": 173,
   "legacyGroups": 19,
   "mapping": [
@@ -1765,11 +1765,11 @@
       "assertion": "contract-count"
     },
     {
-      "id": "duplicate-tool-name",
-      "group": 2,
+      "id": "retired-names",
+      "group": 4,
       "status": "KILLED",
-      "leaf": "duplicate-tool-name",
-      "assertion": "duplicate-tool-name"
+      "leaf": "retired-names",
+      "assertion": "retired-names\n\ntrue !== false\n"
     },
     {
       "id": "duplicate-operation",
@@ -1779,18 +1779,11 @@
       "assertion": "duplicate-operation"
     },
     {
-      "id": "retired-names",
-      "group": 4,
+      "id": "duplicate-tool-name",
+      "group": 2,
       "status": "KILLED",
-      "leaf": "retired-names",
-      "assertion": "retired-names\n\ntrue !== false\n"
-    },
-    {
-      "id": "patch-annotations",
-      "group": 5,
-      "status": "KILLED",
-      "leaf": "patch-annotations",
-      "assertion": "patch-annotations\n\ntrue !== false\n"
+      "leaf": "duplicate-tool-name",
+      "assertion": "duplicate-tool-name"
     },
     {
       "id": "reject-extra-mutating-tool",
@@ -1807,18 +1800,18 @@
       "assertion": "mutating-predicate\n\nfalse !== true\n"
     },
     {
+      "id": "patch-annotations",
+      "group": 5,
+      "status": "KILLED",
+      "leaf": "patch-annotations",
+      "assertion": "patch-annotations\n\ntrue !== false\n"
+    },
+    {
       "id": "declared-branches",
       "group": 7,
       "status": "KILLED",
       "leaf": "declared-branches",
       "assertion": "declared-branches"
-    },
-    {
-      "id": "cross-branch-fields",
-      "group": 9,
-      "status": "KILLED",
-      "leaf": "cross-branch-fields",
-      "assertion": "cross-branch-fields\n+ actual - expected\n\n+ 'canonicalId'\n- 'specSlugs'\n"
     },
     {
       "id": "unknown-fields",
@@ -1833,6 +1826,13 @@
       "status": "KILLED",
       "leaf": "branch-uniqueness",
       "assertion": "branch-uniqueness\n\n12 !== 6\n"
+    },
+    {
+      "id": "cross-branch-fields",
+      "group": 9,
+      "status": "KILLED",
+      "leaf": "cross-branch-fields",
+      "assertion": "cross-branch-fields\n+ actual - expected\n\n+ 'canonicalId'\n- 'specSlugs'\n"
     },
     {
       "id": "operations-validation",
@@ -1870,6 +1870,13 @@
       "assertion": "entity-descriptors"
     },
     {
+      "id": "branch-metadata",
+      "group": 15,
+      "status": "KILLED",
+      "leaf": "branch-metadata",
+      "assertion": "branch-metadata"
+    },
+    {
       "id": "edge-descriptors",
       "group": 14,
       "status": "KILLED",
@@ -1884,13 +1891,6 @@
       "assertion": "discriminator-metadata"
     },
     {
-      "id": "branch-metadata",
-      "group": 15,
-      "status": "KILLED",
-      "leaf": "branch-metadata",
-      "assertion": "branch-metadata"
-    },
-    {
       "id": "retired-inspect-branches",
       "group": 16,
       "status": "KILLED",
@@ -1898,11 +1898,11 @@
       "assertion": "retired-inspect-branches\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n"
     },
     {
-      "id": "scope-by-slug",
-      "group": 18,
+      "id": "internal-targets",
+      "group": 19,
       "status": "KILLED",
-      "leaf": "scope-by-slug",
-      "assertion": "scope-by-slug\n+ actual - expected\n\n  [\n+   'out'\n-   'in'\n  ]\n"
+      "leaf": "internal-targets",
+      "assertion": "internal-targets\n+ actual - expected\n\n+ 'INDETERMINATE'\n- 'NON_SPEC'\n"
     },
     {
       "id": "verdict-before-filters",
@@ -1912,11 +1912,11 @@
       "assertion": "verdict-before-filters\n\n'VALID' !== 'INVALID'\n"
     },
     {
-      "id": "internal-targets",
-      "group": 19,
+      "id": "scope-by-slug",
+      "group": 18,
       "status": "KILLED",
-      "leaf": "internal-targets",
-      "assertion": "internal-targets\n+ actual - expected\n\n+ 'INDETERMINATE'\n- 'NON_SPEC'\n"
+      "leaf": "scope-by-slug",
+      "assertion": "scope-by-slug\n+ actual - expected\n\n  [\n+   'out'\n-   'in'\n  ]\n"
     },
     {
       "id": "missing-spec-root",

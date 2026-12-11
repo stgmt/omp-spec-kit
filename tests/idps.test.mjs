@@ -1,3 +1,4 @@
+import { callTool } from "./service/lib/scoped-service.mjs";
 import { serviceKernelFixture } from "./service/lib/service-kernel-fixture.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -99,17 +100,6 @@ async function rest(api, token, method, route, body, headers = {}) {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   return { status: response.status, body: await response.json().catch(() => null) };
-}
-
-async function callTool(url, token, name, args, headers = {}) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}`, ...headers },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
-  });
-  const json = await response.json();
-  if (!json?.result) throw new Error(`tool call failed (${response.status}): ${JSON.stringify(json).slice(0, 300)}`);
-  return json.result;
 }
 
 describe("External IdP binding (TASK-13): probe, bind, auth, isolation", () => {

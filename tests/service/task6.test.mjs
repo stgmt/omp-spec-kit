@@ -1,3 +1,4 @@
+import { callTool } from "./lib/scoped-service.mjs";
 import { serviceKernelFixture } from "./lib/service-kernel-fixture.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -67,17 +68,6 @@ async function setup({ syncIntervalMs = 0 } = {}) {
     url: `http://127.0.0.1:${service.server.address().port}/mcp`,
     token: await fixture.userToken("alice"),
   };
-}
-
-async function callTool(url, token, name, args) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
-  });
-  const json = await response.json();
-  if (!json?.result) throw new Error(`tool call failed (${response.status}): ${JSON.stringify(json).slice(0, 200)}`);
-  return json.result;
 }
 
 async function get(url, pathname, token) {

@@ -1,7 +1,8 @@
+import { callTool } from "./lib/scoped-service.mjs";
 import { serviceKernelFixture } from "./lib/service-kernel-fixture.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -77,17 +78,6 @@ function patchArgs(overrides = {}) {
     requestId: "w1",
     ...overrides,
   };
-}
-
-async function callTool(url, token, name, args) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
-  });
-  const json = await response.json();
-  if (!json?.result) throw new Error(`tool call failed (${response.status}): ${JSON.stringify(json).slice(0, 200)}`);
-  return json.result;
 }
 
 describe("write path over POST /mcp (live-verified identity)", () => {
@@ -252,6 +242,7 @@ describe("write path over POST /mcp (live-verified identity)", () => {
     await mkdir(hooks);
     const shellPath = ready.replaceAll("\\", "/").replaceAll("'", "'\\''");
     await writeFile(path.join(hooks, "prepare-commit-msg"), `#!/bin/sh\necho ready > '${shellPath}'\nsleep 4\nexit 1\n`);
+    await chmod(path.join(hooks, "prepare-commit-msg"), 0o755);
     await git(worktree.cwd, ["config", "core.hooksPath", hooks]);
     const configPath = path.join(worktree.mirrorDir, "config");
     const relative = path.relative(base, configPath);

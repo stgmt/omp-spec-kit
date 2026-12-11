@@ -2,6 +2,11 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## 4.0.6 — 2026-12-11
+
+### Fixed
+- Make the recovery regression test hook executable on Linux so release verification exercises the intended Git failure.
+
 ## 4.0.5 — 2026-12-11
 
 ### Fixed

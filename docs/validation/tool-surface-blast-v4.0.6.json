@@ -1,0 +1,89 @@
+{
+  "schema": "omp-spec-kit-tool-surface-blast@1",
+  "timestamp": "2026-12-11T00:21:07.057Z",
+  "serverPath": "plugins/omp-spec-kit/dist/mcp/server.js",
+  "baseline": {
+    "sha256": "c00fb06179047427e9ba43cc5df312a0740df04ff9a0087e35462bd7804c28ef",
+    "metrics": {
+      "toolCount": 38,
+      "readOnlyCount": 37,
+      "mutatingCount": 1,
+      "totalCatalogBytes": 42499,
+      "schemaBytes": 12881,
+      "descriptionChars": 3362,
+      "nameChars": 598
+    }
+  },
+  "candidate": {
+    "sha256": "ebf300b98dc0de627bcb42cbc53c4b92a6b643b3f50211f1e1b4c097921e3439",
+    "metrics": {
+      "sha256": "ebf300b98dc0de627bcb42cbc53c4b92a6b643b3f50211f1e1b4c097921e3439",
+      "toolCount": 9,
+      "readOnlyCount": 8,
+      "mutatingCount": 1,
+      "totalCatalogBytes": 32274,
+      "schemaBytes": 25265,
+      "descriptionChars": 1889,
+      "nameChars": 107
+    }
+  },
+  "deltas": {
+    "toolCount": {
+      "baseline": 38,
+      "candidate": 9,
+      "absolute": -29,
+      "percentage": -76.32
+    },
+    "readOnlyCount": {
+      "baseline": 37,
+      "candidate": 8,
+      "absolute": -29,
+      "percentage": -78.38
+    },
+    "mutatingCount": {
+      "baseline": 1,
+      "candidate": 1,
+      "absolute": 0,
+      "percentage": 0
+    },
+    "totalCatalogBytes": {
+      "baseline": 42499,
+      "candidate": 32274,
+      "absolute": -10225,
+      "percentage": -24.06
+    },
+    "schemaBytes": {
+      "baseline": 12881,
+      "candidate": 25265,
+      "absolute": 12384,
+      "percentage": 96.14
+    },
+    "descriptionChars": {
+      "baseline": 3362,
+      "candidate": 1889,
+      "absolute": -1473,
+      "percentage": -43.81
+    },
+    "nameChars": {
+      "baseline": 598,
+      "candidate": 107,
+      "absolute": -491,
+      "percentage": -82.11
+    }
+  },
+  "gates": {
+    "passed": true,
+    "toolCountIs9": true,
+    "readOnlyCountIs8": true,
+    "mutatingCountIs1": true,
+    "noRetiredNames": true,
+    "retiredPresent": [],
+    "catalogBytesWithinLimit": true,
+    "maxAllowedCatalogBytes": 33000,
+    "descriptionCharsWithinLimit": true,
+    "maxAllowedDescriptionChars": 2000,
+    "exactToolsMatch": true,
+    "missingExpected": [],
+    "unexpected": []
+  }
+}
