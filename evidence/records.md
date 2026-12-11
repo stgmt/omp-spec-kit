@@ -18,3 +18,5 @@
 - In a Docker headless DeepSeek Harness 0.2.2-rc.5 with pnpm 11.28.5, the public plugin-manager path installed fixture version 4.0.7 and automatically updated to 4.0.8 from the controlled release and archive. The bundle remained enabled after a second profile start and the pre-existing project configuration was byte-identical. This passed both with and without HMR.
 - With the same installed version and controlled release, an invalid candidate commit was requested and rejected; version 4.0.7 stayed enabled and the project configuration remained byte-identical.
 - The DSH package suite completed with 63 passed, 1 skipped and 0 failed. The skipped case is the separately exercised opt-in real runtime E2E.
+
+- The three pinned pnpm 11.28.5 Docker E2E runs passed again with a distinct marker file inside each Git fixture package. Both successful updates installed and retained the 4.0.8 marker after restarting; the invalid-candidate run retained the original 4.0.7 marker.
