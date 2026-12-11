@@ -98,3 +98,19 @@ In a separate temporary source copy, the owner preflight test passed with the or
 - On the pending integrated 4.0.7 candidate after the package-verifier fix, `node scripts/verify-package.mjs` passed and the package verifier plus DSH package test suites ran 25 tests: 25 passed, none skipped.
 - On that candidate, `tests/dsh/auto-update.e2e.mjs:78` expected the host bundle to contain the updater row after update and restart; both normal and HMR Docker runs observed the row and passed. At line 93 the installed marker matched 4.0.8; an invalid candidate retained 4.0.7.
 - The 4.0.7 tool-surface report observed nine tools, eight read-only and one mutating, with all gates passing.
+
+- On the integrated candidate under Node 22, focused test duplicate-tool-name passed: the observed duplicate tool name was rejected by the contract invariant.
+- Focused test dryrun-advertised-schema passed: the observed spec_patch dryRun property type was boolean.
+- Focused test scope-by-slug passed: the target-spec result contained only diagnostic id in.
+- Focused test internal-targets passed: the listed internal URI inputs resolved to NON_SPEC.
+- The full Node 22 unit run passed the source mutation inventory test: it observed 25 unique mutant ids, 25 distinct selector names, groups 1 through 19 and five source files.
+- The same unit run passed the stale-selector integration test: the observed exit status was 1, the receipt was failed and incomplete, and the worker temp directory was empty.
+- The same unit run passed the concurrent-source-change integration test: the observed exit was nonzero, the receipt was failed and incomplete, and infrastructure included a snapshot issue.
+- The same unit run passed the filtered calibration integration test: its observed exit status was 1; a matching reference updated proof fields, and a mismatched reference left the old entry unchanged.
+
+- On the integrated candidate under Node 22, the focused public HTTP spec_patch concurrency test passed: six writes and 36 previews completed; spec_documents readback contained each of the six write markers exactly once and contained no preview marker. One selected test ran and passed.
+
+- Focused HTTP test tests/service/writepath.test.mjs:348: expected each of the six numbered write markers exactly once in public spec_documents readback; observed each marker exactly once. The test passed.
+- The same focused test tests/service/writepath.test.mjs:350: expected the preview marker to be absent in readback; observed content.includes("preview marker\n") equal to false. The test passed.
+
+- On integrated commit 002e9aa, a fresh unfiltered Docker BDD run executed 8 scenarios and 69 steps successfully; its unchanged Cucumber stream SHA-256 is 511ab9546d0543760165dd5a64fadc4c74dd9cf7214e2901deb349186f02f9e0. The five release-evidence identity tests then passed: matching evidence produced no identity-mismatch blocker, while a changed schema, an extra field, a different tag, and a different peeled commit each produced that blocker and an ineligible result.
