@@ -65,3 +65,10 @@
 **Given** DeepSeek Harness `0.2.2-rc.5` or newer on Node 22
 **When** the bundle is installed and composed
 **Then** it loads without DSH package imports beyond the host's own modules, uses the documented `agent/created` and `tools/pre-execute` seams, and leaves the OMP/Claude payload unchanged.
+
+
+## AC-9.1: Automatic release update
+
+**Given** a headless DSH profile with an older installed plugin and existing user settings
+**When** a newer stable GitHub release is published
+**Then** the plugin updates itself without a manual installation and the existing user settings remain unchanged.
