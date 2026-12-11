@@ -164,3 +164,19 @@ Feature: DeepSeek Harness support
       And a call without project is denied with PROJECT_REQUIRED
       And a call with project succeeds
       And the workspace and git status are unchanged
+
+  @story:US-7
+  Rule: A developer receives new stable plugin releases automatically
+    Actor: Developer using DeepSeek Harness
+    Goal: Receive the latest stable plugin release automatically
+    Benefit: The plugin stays current without repeated manual installation
+    Covers: FR-9
+    Outcome: updated | A newer stable release is installed and settings are preserved
+    ScenarioRef: updated | SCEN-dsh-auto-update-story
+
+    @feature9 @AC-9.1 @id:SCEN-dsh-auto-update-story
+    Scenario: A stable release updates an installed profile
+      Given a headless DSH profile with an older installed plugin and existing user settings
+      When a newer stable GitHub release is published
+      Then the plugin updates itself without a manual installation
+      And the existing user settings remain unchanged

@@ -158,3 +158,22 @@ Feature: DeepSeek Harness support
       Given a generated upstream file differs from src/
       When the verifier runs
       Then it exits non-zero and names the stale file
+
+  @case:UC-7 @story:US-7
+  Rule: Update a plugin from a stable release
+    Actor: Developer using DeepSeek Harness
+    Boundary: DSH profile and GitHub release
+    Trigger: A newer stable GitHub release is published
+    Precondition: The older plugin is installed and user settings exist
+    Success: The newer plugin is installed and settings remain unchanged
+    Step: detect | The plugin detects the newer stable release
+    Step: install | The host installs the new plugin
+    Branch: updated | install | the newer release is available | the profile has the new plugin and unchanged settings | end
+    ScenarioRef: updated | SCEN-dsh-auto-update-case
+
+    @feature9 @AC-9.1 @id:SCEN-dsh-auto-update-case
+    Scenario: A new stable release updates the profile
+      Given a headless DSH profile with an older installed plugin and existing user settings
+      When a newer stable GitHub release is published
+      Then the plugin updates itself without a manual installation
+      And the existing user settings remain unchanged
