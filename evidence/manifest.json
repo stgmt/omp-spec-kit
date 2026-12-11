@@ -13,6 +13,7 @@
     "docs/validation/mutation-legacy-case-inventory.json",
     "docs/validation/mutation-selector-catalog.json",
     "docs/validation/tool-surface-blast-v4.0.5.json",
+    "docs/validation/tool-surface-blast-v4.0.6.json",
     "hosts/dsh/omp-spec-kit-dsh/upstream/enforcement/project-binding.js",
     "hosts/dsh/omp-spec-kit-dsh/upstream/manifest.json",
     "package-lock.json",
