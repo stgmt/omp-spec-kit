@@ -86,3 +86,5 @@ service-error {"name":"AuthError","instance":true,"status":403,"code":"DENIED","
 service-error {"name":"IdpError","instance":true,"status":403,"code":"DENIED","retryable":true,"detail":null}
 service-error {"name":"RepoError","instance":true,"status":403,"code":"DENIED","retryable":true,"detail":null}
 In a separate temporary source copy, the owner preflight test passed with the original code; removing the gitRepository guard caused that same selected test to fail with ERR_ASSERTION.
+
+- Direct release-evaluator observation on the merged candidate: matching evidence produced no evidence-identity-mismatch blocker, although other blockers left the candidate ineligible. Changing the schema, adding a top-level key, changing the tag, or changing the commit each produced the evidence-identity-mismatch blocker and an ineligible result.

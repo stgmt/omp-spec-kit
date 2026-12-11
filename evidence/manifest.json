@@ -2,7 +2,7 @@
   "schema": "review-evidence@1",
   "provider": "local Node 22, Docker BDD and mutation gate runs",
   "records": "records.md",
-  "sha256": "20ad2eb6aed1519aee4dfb7cdb21872e44be98dc87651116caf5b328bc174b12",
+  "sha256": "7f8ef3a18c41048bb106fdc0c7ad3a47d74ebe8a96952243cf9966619663146a",
   "scope": [
     ".claude-plugin/marketplace.json",
     ".omp-spec-kit/evidence/release-test-run.ndjson",
