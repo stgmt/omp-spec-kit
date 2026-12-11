@@ -6,6 +6,7 @@ import { isValidSpecSlug } from "../kernel/identity.js";
 import { KERNEL_SCHEMA_VERSION } from "../kernel/types.js";
 import { specificationDirectoryDigest } from "../authoring/transactions.js";
 import { PLUGIN_VERSION } from "./plugin-version.js";
+import { contractSummary } from "./tool-contracts.js";
 
 const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
 const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
@@ -337,6 +338,7 @@ function mcpPreflight(root, args, context = {}) {
     lockMode: "owner",
     writeMode: "proposal-first",
     versions: { mcp: KERNEL_SCHEMA_VERSION, plugin: PLUGIN_VERSION, omp: "18.0.11" },
+    contract: contractSummary(),
     dependencies: { graph: "ready", watcher: "disabled", lock: "available", sqlite: "disabled" },
     mutationReady: corpusPresent && (project === null || binding === "active" || binding === "migrating"),
   });
