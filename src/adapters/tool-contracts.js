@@ -546,6 +546,60 @@ export const TOOL_CONTRACTS = Object.freeze([
   },
 ]);
 
+// Contract fingerprint published by mcp_preflight. A client package and a
+// hosted deployment are versioned independently, so their tool contracts can
+// skew: the client advertises a variant that the serving build's validator
+// does not know, and the call dead-ends with a bare "unknown variant"
+// refusal. The fingerprint plus the catalog variant list let a client or a
+// doctor detect that skew from preflight instead of discovering it mid-work.
+export function contractFingerprint(contracts = TOOL_CONTRACTS) {
+  let hash = 0xcbf29ce484222325n;
+  const prime = 0x100000001b3n;
+  const mask = 0xffffffffffffffffn;
+  const mix = (text) => {
+    for (let i = 0; i < text.length; i += 1) {
+      hash ^= BigInt(text.charCodeAt(i) & 0xff);
+      hash = (hash * prime) & mask;
+    }
+    hash ^= BigInt(text.length & 0xff);
+    hash = (hash * prime) & mask;
+  };
+  const mixFields = (fields) => {
+    for (const entry of fields ?? []) {
+      mix(entry.name + "=" + entry.kind + "=" + (entry.optional ? "1" : "0") + "=" + (entry.values ? entry.values.join(",") : "") + ";");
+    }
+  };
+  for (const contract of contracts) {
+    mix(contract.tool + "|" + (contract.discriminator ?? "") + "\n");
+    mixFields(contract.commonFields);
+    if (contract.variants) {
+      for (const [name, variant] of Object.entries(contract.variants)) {
+        mix(name + ":");
+        mixFields(variant.fields);
+        mix("\n");
+      }
+    } else {
+      mixFields(contract.fields);
+      mix("\n");
+    }
+  }
+  return "fnv1a64-" + hash.toString(16).padStart(16, "0");
+}
+
+export function catalogVariants(contracts = TOOL_CONTRACTS) {
+  const catalog = (contracts ?? []).find((contract) => contract.tool === "spec_catalog");
+  return catalog?.variants ? Object.keys(catalog.variants) : [];
+}
+
+export function contractSummary(contracts = TOOL_CONTRACTS) {
+  const variants = catalogVariants(contracts);
+  return Object.freeze({
+    fingerprint: contractFingerprint(contracts),
+    catalogVariants: Object.freeze([...variants]),
+    instructionGuides: variants.includes("instruction"),
+  });
+}
+
 export const OPERATION_SCHEMAS = Object.freeze([
   Object.freeze({
     type: "object",
@@ -1395,7 +1449,7 @@ export function annotationsFor(contract, action = null) {
   return contractIsMutating(contract) ? MUTATING_TOOL_ANNOTATIONS : READ_TOOL_ANNOTATIONS;
 }
 
-export const MCP_SERVER_INSTRUCTIONS = `Start with spec_catalog, then read the affected documents. Use spec_patch to preview or apply changes: omit dryRun or pass dryRun: true to review diffs and hashes in memory without writing, or pass dryRun: false to commit changes atomically under exclusive lock. Legacy documents remain readable. Before changing one legacy specification, list it with spec_documents includeSnapshot: true, read its source documents, and prepare spec_patch intent: "migrateSpec" with both canonical feature files and source-to-target mapping. Preserve source content; ask the owner to resolve ambiguous UC-to-US links and include their decisions with reasons. Preview, apply the same proposal with expectedProposalHash, then retry the requested change. Hosted migrations containing decisions require an owner to apply them. Every tool accepts an optional project (owner/project) that selects the project serving that call only; when it is omitted the host's session project or your default scope applies. Hosted calls may also supply gitRepository (the credential-free host/path of the workspace Git origin); it selects a matching authorized project and must agree with project when both are supplied. An unresolved, ambiguous, or unauthorized selection is refused instead of falling back. Specs live only in each project's own repository on orphan spec-<slug> branches; the selected project is a request scope, not a central storage location. declaredWorktree (absolute path) selects a corpus only on the local stdio/test transport; the hosted HTTP transport refuses it, so select a project there instead. Archived specifications are read-only and hidden from normal lists; request them explicitly with spec_catalog view: "branches" and spec_documents action: "read", both with includeArchived: true. ${READINESS_RULE_TEXT} ${ELICITATION_HINT}`;
+export const MCP_SERVER_INSTRUCTIONS = `Start with spec_catalog, then read the affected documents. Call mcp_preflight before relying on a newer tool variant: its contract block (fingerprint, catalogVariants) names the serving build's contract. If a call answers "unknown variant", the client schema and the serving deployment skew — report the preflight fingerprint instead of retrying blindly. Use spec_patch to preview or apply changes: omit dryRun or pass dryRun: true to review diffs and hashes in memory without writing, or pass dryRun: false to commit changes atomically under exclusive lock. Legacy documents remain readable. Before changing one legacy specification, list it with spec_documents includeSnapshot: true, read its source documents, and prepare spec_patch intent: "migrateSpec" with both canonical feature files and source-to-target mapping. Preserve source content; ask the owner to resolve ambiguous UC-to-US links and include their decisions with reasons. Preview, apply the same proposal with expectedProposalHash, then retry the requested change. Hosted migrations containing decisions require an owner to apply them. Every tool accepts an optional project (owner/project) that selects the project serving that call only; when it is omitted the host's session project or your default scope applies. Hosted calls may also supply gitRepository (the credential-free host/path of the workspace Git origin); it selects a matching authorized project and must agree with project when both are supplied. An unresolved, ambiguous, or unauthorized selection is refused instead of falling back. Specs live only in each project's own repository on orphan spec-<slug> branches; the selected project is a request scope, not a central storage location. declaredWorktree (absolute path) selects a corpus only on the local stdio/test transport; the hosted HTTP transport refuses it, so select a project there instead. Archived specifications are read-only and hidden from normal lists; request them explicitly with spec_catalog view: "branches" and spec_documents action: "read", both with includeArchived: true. ${READINESS_RULE_TEXT} ${ELICITATION_HINT}`;
 
 export const KERNEL_ENVELOPE_OUTPUT_SCHEMA = Object.freeze({
   type: "object",

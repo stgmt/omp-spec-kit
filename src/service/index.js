@@ -26,6 +26,7 @@ import { createIdpManager } from "./idps.js";
 import { createSpecBranchManager } from "./spec-branches.js";
 import { BRANCH_CONTRACTS, createBranchOps } from "./ops/branch.js";
 import { registerAction, registerCommand, serviceErrorEnvelope, serviceSuccess, setupAction, setupCommand } from "./dispatch.js";
+import { contractSummary } from "../adapters/tool-contracts.js";
 import { secretsKeyFromEnv, sealSecret } from "./secrets.js";
 import { readDocumentBytes, specificationDirectoryDigest } from "../authoring/transactions.js";
 import { canonicalDocumentFilename, GHERKIN_DOCUMENT_KINDS, isLegacySpecificationDocument } from "../kernel/types.js";
@@ -319,6 +320,7 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
           project: { selected: project, source: projectSource, selectedByCaller: (projectSource ?? null) === "explicit" },
           repository: { binding: bindingStatus, rootId: null },
           worktree: { transport: "http", declared: false },
+          contract: contractSummary(),
           corpus: { present: false, available: false },
           setup: {
             required: true,

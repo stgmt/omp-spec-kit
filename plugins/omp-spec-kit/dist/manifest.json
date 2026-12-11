@@ -3,7 +3,7 @@
   "pluginVersion": "4.0.7",
   "files": {
     "adapters/document-service.js": {
-      "sha256": "6312b9733dcd726e27f598a3ffe1ca8ed36ad8a4e39e108b0ceb36be162e9df0"
+      "sha256": "6d3749522d355c6c0265a98f740af4d9575132ec70167ff6488efca466075697"
     },
     "adapters/marker-secret.js": {
       "sha256": "9fa0f9d8ce03fcf5b55aea18576227fd051aefda059e2d15b7843f9e785e41c8"
@@ -18,7 +18,7 @@
       "sha256": "bbb1ea614b6fabf0cadb5ecc14466f26f253dc78927e8271b1595b9c12efa307"
     },
     "adapters/tool-contracts.js": {
-      "sha256": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6"
+      "sha256": "cfaa0a1f81d9ee757050e7bb624748341e92f5275593efdd6420f596861ed634"
     },
     "adapters/youtrack-links.js": {
       "sha256": "7974835d81b80da3ee129df08b17d91d3d527619ef3fbaeba5353a7112a7ee16"
