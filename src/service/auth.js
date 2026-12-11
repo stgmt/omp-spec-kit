@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { assignServiceErrorFields } from "./error-fields.js";
 
 const DEFAULT_CACHE_MS = 60_000;
 const YOUTRACK_TIMEOUT_MS = 5_000;
@@ -9,10 +10,7 @@ const USER_FIELDS = "id,login,name,banned,transitiveGroups(id,name)";
 export class AuthError extends Error {
   constructor(status, code, message, extra = {}) {
     super(message);
-    this.name = "AuthError";
-    this.status = status;
-    this.code = code;
-    this.retryable = extra.retryable === true;
+    assignServiceErrorFields(this, "AuthError", status, code, extra);
     Object.assign(this, { ...extra, retryable: extra.retryable === true });
   }
 }

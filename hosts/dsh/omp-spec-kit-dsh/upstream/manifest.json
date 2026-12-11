@@ -5,7 +5,7 @@
   "upstreamVersion": "4.0.7",
   "files": {
     "adapters/tool-contracts.js": {
-      "sha256": "ceef98cc85d94a30e7b143759cf0085e60895fb128c429349736973660214d21"
+      "sha256": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6"
     },
     "authoring/elicitation-guard.js": {
       "sha256": "4c86660e730306356037b5afbbfc8a96fa7033a1d0f70ca0fc7e66de40b3061c"

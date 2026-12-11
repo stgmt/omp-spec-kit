@@ -1,4 +1,5 @@
 import { mkdir } from "node:fs/promises";
+import { assignServiceErrorFields } from "./error-fields.js";
 import path from "node:path";
 import { GitClient } from "./git.js";
 import { isValidBranchName } from "./branch-policy.js";
@@ -10,10 +11,7 @@ import { requireScope } from "./scope.js";
 export class RepoError extends Error {
   constructor(status, code, message, extra = {}) {
     super(message);
-    this.name = "RepoError";
-    this.status = status;
-    this.code = code;
-    this.retryable = extra.retryable === true;
+    assignServiceErrorFields(this, "RepoError", status, code, extra);
   }
 }
 

@@ -339,6 +339,15 @@ describe("write path over POST /mcp (live-verified identity)", () => {
       }
     };
     await Promise.all([writer(), reader(1), reader(2), reader(3)]);
+    const saved = await callTool(url, tokens.alice, "spec_documents", {
+      action: "read", spec: "spec-kernel", doc: "DESIGN.md", requestId: "race-final-read",
+    });
+    assert.equal(saved.isError, false, JSON.stringify(saved.structuredContent?.error));
+    const content = saved.structuredContent.data.content;
+    for (let i = 0; i < 6; i += 1) {
+      assert.equal(content.split(`race writer ${i}\n`).length - 1, 1, `write ${i} must be saved exactly once`);
+    }
+    assert.equal(content.includes("preview marker\n"), false, "previews must not write their content");
   });
   it("lands a remote spec_patch as a bot commit with the verified login trailer", async () => {
     const { bare, url, tokens } = await setup();
