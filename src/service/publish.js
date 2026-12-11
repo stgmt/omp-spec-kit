@@ -354,8 +354,10 @@ export function createPublisher({ mounts, store, identity, logger = () => {} }) 
   }
 
   async function publishProject(projectId) {
-    const specsDir = path.join(await mounts.projectRoot(projectId), ".specs");
-    const entries = await readdir(specsDir, { withFileTypes: true }).catch(() => []);
+    const entries = await mounts.withProjectLock(projectId, async () => {
+      const specsDir = path.join(await mounts.projectRoot(projectId), ".specs");
+      return readdir(specsDir, { withFileTypes: true });
+    });
     const results = [];
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;

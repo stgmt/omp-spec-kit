@@ -79,7 +79,8 @@ describe("DSH bundle package contract", () => {
   it("keeps generated upstream bytes pinned by hash", () => {
     const manifest = readJson("upstream/manifest.json");
     assert.equal(manifest.schema, "omp-spec-kit-dsh-upstream@1");
-    assert.equal(manifest.upstreamVersion, "4.0.2");
+    const sourceVersion = JSON.parse(readFileSync(path.join(mainPackageRoot, "package.json"), "utf8")).version;
+    assert.equal(manifest.upstreamVersion, sourceVersion, "upstreamVersion must follow the live package version");
     const entries = Object.entries(manifest.files);
     assert.ok(entries.length >= 20);
     for (const [relative, value] of entries) {

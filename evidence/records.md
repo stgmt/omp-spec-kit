@@ -1,3 +1,25 @@
+# Measured review records
+
+- On the v4.0.4 base, the new hosted HTTP `spec_patch` concurrency test reproduced `PATH_FORBIDDEN: specification repository could not be read` in repeated runs while a second request wrote to the same project. A separate run returned `ADAPTER_READ_ERROR`; temporary diagnostics showed `ENOENT` while reading the corpus. This reproduces the reported symptom, not proof of the cause of the earlier production incident.
+- With the snapshot synchronization change, the hosted HTTP concurrency test and the existing concurrent-write test passed. The existing lock-order test confirmed release before Git push.
+- On Node 22, `npm run test:service` completed with 137 passed, 0 failed. Related mount, scaffold, lock-order and branch snapshot tests passed.
+- `npm run test:safe-authoring` completed with 27 scenarios and 162 steps passed. The unfiltered Docker BDD run completed with 8 scenarios and 69 steps passed. The release fixture was refreshed from that real run and the five release-evidence identity tests then passed.
+- The source mutation gate ran four independent workers and reported 25/25 source mutants killed, with zero missing or stale selectors. The former synthetic receipt is retained as a legacy inventory rather than evidence of source mutations.
+- The full unit run before refreshing the release fixture reported 787 passes, 4 skipped, and 5 cancelled because the old fixture manifest did not match the new version. Those five cases were rerun successfully after the Docker BDD capture; a full clean release preflight remains required.
+
+- A real Git staging failure and a separate commit-plus-recovery failure were exercised through hosted HTTP. The latter blocks both `spec_patch` and `spec_entities` until recovery succeeds; the recovery error preserves the served project.
+- Mutation gate safety tests cover cleanup boundaries, symlinks, atomic receipt replacement and selector proof freshness; the current gate reports 25 of 25 killed, with four workers and its safety self-test passing.
+- A real hosted publication scan and a simultaneous snapshot rebuild reproduced a missed specification; coordinating the inventory scan prevents the miss. A missing inventory now produces an error instead of an empty successful result. Both targeted regressions passed.
+- The staged release candidate includes the Codex routing fix from main commit 5f59d5a; the Codex hook suite passed on the staged candidate with the additional guard regressions. Integration tests exercise process timeouts and output limits, stale selector refusal and mutation inventory completeness. Removing each protection in four independent worker copies caused the expected test assertion to fail. Cleanup-only errors are reported as infrastructure without changing a completed mutation verdict.
+
+- After integrating main commit fe96d49, 40 focused Git-routing, error-scope, HTTP, loader and Codex-hook tests passed, including compatibility with the earlier registry guard. Five hosted recovery and snapshot concurrency cases passed. A separate combined-worktree Docker BDD capture passed 8 scenarios and 69 steps; its source manifest belongs to the pending code change rather than this evidence-only base commit.
+- Four isolated worker copies exercised the unmodified baseline and three source mutations: removing boot recovery marking, the branch operation lock or the topic-snapshot lock caused the expected assertion to fail. The baseline passed all four selected cases.
+
+- On the merged release/main candidate, the Node 22 service-error test passed: AuthError, IdpError and RepoError retained their name, message, status, code and boolean retryable behavior; only AuthError retained the extra detail, and AuthError extra fields could override status and code. The run included the associated HTTP, Codex routing, repository, identity-provider and write-path suites: 90 tests passed, zero failed or skipped.
+- On that same candidate, Docker BDD passed all 8 scenarios and 69 steps, and the five release-evidence identity tests passed.
+
+## Records preserved from origin/main
+
 # Observed Codex MCP routing
 
 Environment: Windows, Codex CLI 0.166.0, installed spec-kit guard, registry HTTP transport.
@@ -64,3 +86,21 @@ service-error {"name":"AuthError","instance":true,"status":403,"code":"DENIED","
 service-error {"name":"IdpError","instance":true,"status":403,"code":"DENIED","retryable":true,"detail":null}
 service-error {"name":"RepoError","instance":true,"status":403,"code":"DENIED","retryable":true,"detail":null}
 In a separate temporary source copy, the owner preflight test passed with the original code; removing the gitRepository guard caused that same selected test to fail with ERR_ASSERTION.
+
+- Direct release-evaluator observation on the merged candidate: matching evidence produced no evidence-identity-mismatch blocker, although other blockers left the candidate ineligible. Changing the schema, adding a top-level key, changing the tag, or changing the commit each produced the evidence-identity-mismatch blocker and an ineligible result.
+
+- On the integrated candidate under Node 22, focused test duplicate-tool-name passed: the observed duplicate tool name was rejected by the contract invariant.
+- Focused test dryrun-advertised-schema passed: the observed spec_patch dryRun property type was boolean.
+- Focused test scope-by-slug passed: the target-spec result contained only diagnostic id in.
+- Focused test internal-targets passed: the listed internal URI inputs resolved to NON_SPEC.
+- The full Node 22 unit run passed the source mutation inventory test: it observed 25 unique mutant ids, 25 distinct selector names, groups 1 through 19 and five source files.
+- The same unit run passed the stale-selector integration test: the observed exit status was 1, the receipt was failed and incomplete, and the worker temp directory was empty.
+- The same unit run passed the concurrent-source-change integration test: the observed exit was nonzero, the receipt was failed and incomplete, and infrastructure included a snapshot issue.
+- The same unit run passed the filtered calibration integration test: its observed exit status was 1; a matching reference updated proof fields, and a mismatched reference left the old entry unchanged.
+
+- On the integrated candidate under Node 22, the focused public HTTP spec_patch concurrency test passed: six writes and 36 previews completed; spec_documents readback contained each of the six write markers exactly once and contained no preview marker. One selected test ran and passed.
+
+- Focused HTTP test tests/service/writepath.test.mjs:348: expected each of the six numbered write markers exactly once in public spec_documents readback; observed each marker exactly once. The test passed.
+- The same focused test tests/service/writepath.test.mjs:350: expected the preview marker to be absent in readback; observed content.includes("preview marker\n") equal to false. The test passed.
+
+- On integrated commit 002e9aa, a fresh unfiltered Docker BDD run executed 8 scenarios and 69 steps successfully; its unchanged Cucumber stream SHA-256 is 511ab9546d0543760165dd5a64fadc4c74dd9cf7214e2901deb349186f02f9e0. The five release-evidence identity tests then passed: matching evidence produced no identity-mismatch blocker, while a changed schema, an extra field, a different tag, and a different peeled commit each produced that blocker and an ineligible result.

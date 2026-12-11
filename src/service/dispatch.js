@@ -11,8 +11,8 @@ import {
   normalizeToolArguments,
 } from "../adapters/tool-contracts.js";
 import { withServedProject } from "../adapters/query-service.js";
-import { requireScope } from "./scope.js";
 import { canonicalGitRepository } from "../kernel/repository-identity.js";
+import { requireScope } from "./scope.js";
 
 const SUPPORTED_SCHEMA_VERSIONS = new Set([undefined, "spec-kernel@1", KERNEL_SCHEMA_VERSION]);
 
@@ -156,7 +156,22 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
     };
   }
 
-  async function callTool({ tool, args, ctx }) {
+  async function callTool(input) {
+    try {
+      return await callToolInner(input);
+    } catch (error) {
+      if (error?.code !== "RECOVERY_REQUIRED" || error?.causeCode !== "CORPUS_RECOVERY_REQUIRED") throw error;
+      const operation = contractsByName.get(input.tool)?.operation ?? input.tool;
+      const requestId = typeof input.args?.requestId === "string" ? input.args.requestId : null;
+      return stampResult({
+        envelope: errorEnvelope(operation, requestId, "RECOVERY_REQUIRED", "The specification snapshot could not be restored; retry after repository recovery", {
+          retryable: true, causeCode: "CORPUS_RECOVERY_REQUIRED",
+        }),
+      }, error.projectId ?? null, null);
+    }
+  }
+
+  async function callToolInner({ tool, args, ctx }) {
     const contract = contractsByName.get(tool);
     if (!contract) return { unknownTool: true };
     const scope = requireScope(ctx?.scope, `tool ${tool}`);
@@ -178,11 +193,10 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
 
     const { project: rawProject, gitRepository, identity: _retiredIdentity, force, schemaVersion, requestId: _requestId, ...restArgs } = raw;
     void _retiredIdentity;
-    if (gitRepository !== undefined && rawProject !== undefined && (typeof rawProject !== "string" || rawProject.trim() === "")) {
-      return { envelope: invalidRequest(operation, requestId, "project must be a non-empty string when paired with gitRepository", { parameter: "project", expected: "owner/project", receivedType: typeof rawProject }) };
+    if (rawProject !== undefined && (typeof rawProject !== "string" || rawProject.trim() === "")) {
+      return { envelope: invalidRequest(operation, requestId, "project must be a non-empty string", { parameter: "project", expected: "owner/project", receivedType: typeof rawProject }) };
     }
-    if (gitRepository !== undefined && (typeof gitRepository !== "string" ||
-        (canonicalGitRepository(`https://${gitRepository}`) !== gitRepository && canonicalGitRepository(`ssh://${gitRepository}`) !== gitRepository))) {
+    if (gitRepository !== undefined && (typeof gitRepository !== "string" || (canonicalGitRepository(`https://${gitRepository}`) !== gitRepository && canonicalGitRepository(`ssh://${gitRepository}`) !== gitRepository))) {
       return { envelope: invalidRequest(operation, requestId, "gitRepository must be a canonical credential-free Git repository identity", { parameter: "gitRepository", expected: "host[:port]/full/path", receivedType: typeof gitRepository }) };
     }
     // declaredWorktree routes by a local filesystem path, which only the local
@@ -241,13 +255,17 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
       }
       resolved = { project: rawProject.trim(), source: "explicit" };
     } else {
-      if (gitRepository !== undefined && rawProject === undefined) {
+      if (gitRepository !== undefined && !(typeof rawProject === "string" && rawProject.trim().length > 0)) {
         const matches = scope.projects.filter((project) => {
           const binding = mounts.bindingFor?.(project);
           return binding && canonicalGitRepository(binding.repoUrl) === gitRepository;
         });
         if (matches.length !== 1) {
-          return { envelope: errorEnvelope(operation, requestId, matches.length === 0 ? "GIT_REPOSITORY_NOT_FOUND" : "GIT_REPOSITORY_AMBIGUOUS", matches.length === 0 ? "no active repository binding in the caller's scope matches gitRepository" : "multiple active repository bindings in the caller's scope match gitRepository", { parameter: "gitRepository" }) };
+          return {
+            envelope: errorEnvelope(operation, requestId, matches.length === 0 ? "GIT_REPOSITORY_NOT_FOUND" : "GIT_REPOSITORY_AMBIGUOUS", matches.length === 0
+              ? "no active repository binding in the caller's scope matches gitRepository"
+              : "multiple active repository bindings in the caller's scope match gitRepository", { parameter: "gitRepository" }),
+          };
         }
         resolved = { project: matches[0], source: "gitRepository" };
       } else {

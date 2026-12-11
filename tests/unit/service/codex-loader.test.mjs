@@ -16,7 +16,7 @@ test("the Codex installer keeps setup-warning beside project-binding and the Ses
   const home = mkdtempSync(path.join(tmpdir(), "codex-loader-"));
   const previous = { USERPROFILE: process.env.USERPROFILE, HOME: process.env.HOME };
   try {
-    const codexHome = path.join(home, ".codex");
+    const codexHome = path.join(home, "alternate codex home");
     mkdirSync(codexHome, { recursive: true });
     const project = path.join(home, "project");
     mkdirSync(project, { recursive: true });
@@ -100,6 +100,28 @@ test("the Codex installer keeps setup-warning beside project-binding and the Ses
       assert.equal(input.gitRepository, undefined, tool);
       assert.equal(input.project, "stgmt/omp-spec-kit", tool);
     }
+    const installedHooks = JSON.parse(readFileSync(path.join(codexHome, "hooks.json"), "utf8"));
+    const preToolCommand = installedHooks.hooks.PreToolUse.flatMap((group) => group.hooks)
+      .find((hook) => hook.command?.includes("spec-kit-guard"))?.command;
+    assert.ok(preToolCommand, "installer must register the guard command");
+    const installedCall = spawnSync(preToolCommand, {
+      shell: true, cwd: project, encoding: "utf8", timeout: 10_000,
+      input: JSON.stringify({ cwd: project, tool_name: "mcp__spec_registry__spec_catalog", tool_input: {} }),
+      env: { ...process.env, USERPROFILE: home, HOME: home, APPDATA: path.join(home, "appdata"), XDG_CONFIG_HOME: path.join(home, "config"), TMP: home, TEMP: home, TMPDIR: home },
+    });
+    assert.equal(installedCall.status, 0, installedCall.stderr);
+    assert.equal(JSON.parse(installedCall.stdout).hookSpecificOutput.updatedInput?.project, "stgmt/omp-spec-kit",
+      "the exact installed hook command must use the selected Codex home");
+    const sessionCommand = installedHooks.hooks.SessionStart.flatMap((group) => group.hooks)
+      .find((hook) => hook.command?.includes("spec-kit-guard"))?.command;
+    assert.ok(sessionCommand?.includes("--codex-home"), "SessionStart must receive the selected Codex home");
+    const installedSession = spawnSync(sessionCommand, {
+      shell: true, cwd: project, encoding: "utf8", timeout: 10_000,
+      input: JSON.stringify({ cwd: project }),
+      env: { ...process.env, USERPROFILE: home, HOME: home, APPDATA: path.join(home, "appdata"), XDG_CONFIG_HOME: path.join(home, "config"), TMP: home, TEMP: home, TMPDIR: home },
+    });
+    assert.equal(installedSession.status, 0, installedSession.stderr);
+    assert.doesNotMatch(installedSession.stdout, /not configured/iu, "the installed session hook must see the selected Codex configuration");
   } finally {
     if (previous.USERPROFILE === undefined) delete process.env.USERPROFILE;
     else process.env.USERPROFILE = previous.USERPROFILE;

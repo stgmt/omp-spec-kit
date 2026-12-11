@@ -30,6 +30,10 @@ export function decodeHostedSnapshot(value, { project, spec, topic = null, repos
 
 /** A private read/preview root for exactly the selected branch's immutable tip. */
 export async function materializeBranchRoot({ mounts, project, spec, worktree }) {
+  return mounts.withProjectLock(project, () => materializeBranchRootLocked({ mounts, project, spec, worktree }));
+}
+
+async function materializeBranchRootLocked({ mounts, project, spec, worktree }) {
   const source = await mounts.projectRoot(project, { fetch: false });
   const temporary = await mkdtemp(path.join(worktree.cwd, "..", "..", "spec-migration-"));
   try {

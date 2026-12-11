@@ -112,7 +112,7 @@ const kept = groups.filter(
 );
 kept.push({
   matcher: "Bash|apply_patch|Edit|Write|MultiEdit|mcp__.*",
-  hooks: [{ type: "command", command: `node "${hookPath}"`, timeout: 10 }],
+  hooks: [{ type: "command", command: `node "${hookPath}" --codex-home "${codexHome}"`, timeout: 10 }],
 });
 hooks.hooks.PreToolUse = kept;
 const sessionGroups = Array.isArray(hooks.hooks.SessionStart) ? hooks.hooks.SessionStart : [];
@@ -120,7 +120,7 @@ hooks.hooks.SessionStart = sessionGroups.filter(
   (group) => !(group?.hooks ?? []).some((hook) => typeof hook?.command === "string" && hook.command.includes("spec-kit-guard")),
 );
 hooks.hooks.SessionStart.push({
-  hooks: [{ type: "command", command: `node "${path.join(installRoot, "hosts", "codex", "sessionstart.mjs")}"`, timeout: 10 }],
+  hooks: [{ type: "command", command: `node "${path.join(installRoot, "hosts", "codex", "sessionstart.mjs")}" --codex-home "${codexHome}"`, timeout: 10 }],
 });
 if (existsSync(hooksPath)) copyFileSync(hooksPath, `${hooksPath}.bak-${new Date().toISOString().replaceAll(":", "-")}`);
 mkdirSync(codexHome, { recursive: true });

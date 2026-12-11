@@ -114,10 +114,11 @@ describe("setup warning", () => {
 
 describe("binding advice", () => {
   it("names the project implied by the origin remote without a record", () => {
+    const base = tempDir("spec-setup-remote-base-");
     const root = gitRepo("spec-setup-remote-");
     const warning = setupWarning({
       root,
-      env: { OMP_SPEC_REGISTRY_URL: "http://127.0.0.1:8650/mcp", OMP_SPEC_REGISTRY_TOKEN: "t" },
+      env: userEnv(base, { OMP_SPEC_REGISTRY_URL: "http://127.0.0.1:8650/mcp", OMP_SPEC_REGISTRY_TOKEN: "t" }),
     });
     assert.match(warning, /--project stgmt\/tokenplan/u);
     assert.doesNotMatch(warning, /"project":"stgmt\/tokenplan"/u);

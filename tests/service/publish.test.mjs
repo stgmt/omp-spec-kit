@@ -1,3 +1,4 @@
+import { callTool } from "./lib/scoped-service.mjs";
 import { serviceKernelFixture, copyServiceKernelFixture } from "./lib/service-kernel-fixture.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -76,17 +77,6 @@ function patchArgs(overrides = {}) {
   };
 }
 
-async function callTool(url, token, name, args) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
-  });
-  const json = await response.json();
-  if (!json?.result) throw new Error(`tool call failed (${response.status}): ${JSON.stringify(json).slice(0, 200)}`);
-  return json.result;
-}
-
 async function flipActive(url, token, version) {
   const result = await callTool(url, token, "spec_patch", patchArgs({
     operations: [{ kind: "insert_at_eof", document: "README.md", text: `\nStatus: ACTIVE\nVersion: ${version}\n` }],
@@ -125,6 +115,72 @@ describe("publish pipeline (TASK-9): ACTIVE → immutable tag + ledger", () => {
     assert.equal(again.outcome, "noop");
     assert.equal(service.store.getLedger(SPEC_KEY).length, 1);
     assert.equal((await git(bare, ["tag", "-l"])).split("\n").filter(Boolean).length, 1);
+  });
+
+  it("does not skip a spec while its project snapshot is being rebuilt", async () => {
+    const { service } = await setup();
+    const mounts = service.mounts;
+    const mount = mounts.readableRepo("stgmt/alpha");
+    const originalRoot = mounts.projectRoot.bind(mounts);
+    const originalRun = mount.git.run.bind(mount.git);
+    let releaseRebuild;
+    let notifyPaused;
+    let notifyRoot;
+    let startRebuild;
+    const resume = new Promise((resolve) => { releaseRebuild = resolve; });
+    const paused = new Promise((resolve) => { notifyPaused = resolve; });
+    const rootSeen = new Promise((resolve) => { notifyRoot = resolve; });
+    const started = new Promise((resolve) => { startRebuild = resolve; });
+    let rebuild;
+    let armRoot = true;
+    let armGit = true;
+    mount.git.run = async (args, ...rest) => {
+      if (armGit && args[0] === "ls-tree") {
+        armGit = false;
+        notifyPaused();
+        await resume;
+      }
+      return originalRun(args, ...rest);
+    };
+    mounts.projectRoot = async (...args) => {
+      const root = await originalRoot(...args);
+      if (armRoot && args[0] === "stgmt/alpha") {
+        armRoot = false;
+        notifyRoot();
+        await started;
+        await Promise.race([paused, new Promise((resolve) => setTimeout(resolve, 1500))]);
+      }
+      return root;
+    };
+    const timer = setTimeout(() => releaseRebuild(), 6000);
+    try {
+      const publishing = service.publisher.publishAll();
+      await rootSeen;
+      rebuild = mounts.refreshProject("stgmt/alpha");
+      startRebuild();
+      const results = await publishing;
+      assert.equal(results.length, 1, "the draft spec must remain visible during snapshot replacement");
+      assert.equal(results[0].outcome, "skipped");
+    } finally {
+      clearTimeout(timer);
+      releaseRebuild();
+      await rebuild;
+      mounts.projectRoot = originalRoot;
+      mount.git.run = originalRun;
+    }
+  });
+
+  it("reports an unreadable project instead of silently publishing nothing", async () => {
+    const { service, cloneDir } = await setup();
+    const originalRoot = service.mounts.projectRoot;
+    service.mounts.projectRoot = async () => path.join(cloneDir, "nonexistent-publish-root");
+    try {
+      const results = await service.publisher.publishAll();
+      assert.equal(results.length, 1);
+      assert.equal(results[0].outcome, "error");
+    } finally {
+      service.mounts.projectRoot = originalRoot;
+    }
   });
 
   it("leaves DRAFT specs unpublished", async () => {

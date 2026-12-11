@@ -62,13 +62,14 @@ it("releases the project write lock before pushing", async () => {
   };
   const mounts = {
     migrating: () => false,
-    acquireWriteLock: async () => {
+    withProjectLock: async (_project, run) => {
       locked = true;
       lockEvents.push("acquired");
-      return () => {
+      const release = () => {
         locked = false;
         lockEvents.push("released");
       };
+      return run(release);
     },
     worktreeFor: async () => ({ git: gitClient, cwd: clone, branch: BRANCH }),
     projectRoot: async () => root,

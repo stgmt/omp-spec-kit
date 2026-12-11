@@ -2,9 +2,29 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
-## Unreleased
+## 4.0.6 — 2026-12-11
 
 ### Fixed
+- Make the recovery regression test hook executable on Linux so release verification exercises the intended Git failure.
+
+## 4.0.5 — 2026-12-11
+
+### Fixed
+- **Codex routing preserves unrelated MCP tools while guarding the registry.** The current main-branch routing fix is included; missing or invalid guard configuration and a renamed registry endpoint now refuse specification calls until the guard is configured again.
+- **Background publication keeps a stable project inventory.** A concurrent snapshot rebuild can no longer make an existing specification disappear from the publication scan; an unreadable inventory is reported as an error.
+- **Concurrent previews no longer read a specification while it is being replaced or rebuilt.** Hosted reads, writes, branch snapshots and corpus refreshes coordinate access per project. A failed Git staging step restores the snapshot before waiting readers continue; if restoration fails, access returns `RECOVERY_REQUIRED` until it succeeds. The Git push still runs after the write lock is released. HTTP regressions exercise concurrent previews, writes and failed recovery.
+- **The tool-surface mutation gate uses actual source mutations.** Independent worker copies and verified assertion failures replace the former synthetic receipt, which could count infrastructure errors as killed mutants. The historical cases remain an inventory, not a claim that each was independently mutated.
+
+## 4.0.4 — 2026-12-08
+
+### Fixed
+- **The unit suite no longer reads the developer's real user configuration.** `npm run test:unit` now imports `tests/helpers/isolate-user-env.mjs`, which points `HOME`, `USERPROFILE`, `APPDATA` and `XDG_CONFIG_HOME` at a fresh temporary directory before test modules load. The `setup-warning` case that passed an explicit endpoint environment without a home used the machine's real `omp-spec-kit/config.json`, so a developer with a `stgmt/tokenplan` binding saw a false failure while CI stayed green. Product behavior is unchanged; this is test isolation only.
+
+## 4.0.3 — 2026-12-08
+
+### Fixed
+- **Hosted calls select a project by Git repository again.** Ordinary hosted MCP calls may carry the canonical credential-free `gitRepository` identity. The server advertises the field, resolves exactly one active binding inside the caller's authorized scope, and fails closed with `GIT_REPOSITORY_NOT_FOUND` or `GIT_REPOSITORY_AMBIGUOUS`; an explicit `project` still wins and, when both are supplied, must match the same binding. Local stdio advertises the field but refuses it with `GIT_REPOSITORY_ROUTING_UNSUPPORTED` and points at `declaredWorktree`. This closes the 4.0.2 mismatch where the OMP/DSH adapters, their README and the session context sent a field the server rejected as `UNKNOWN_FIELD` — with no hint at the argument that would work.
+- **A refused first `createSpec` no longer leaves an empty branch.** The scaffold is applied to the read root first; the canonical branch is created with the validated documents in a single initial commit only after `APPLIED`. The first-write elicitation refusal (`ELICITATION_REQUIRED`) therefore returns with no remote branch, and the retry publishes `.spec-kit.json` plus the full scaffold together. Previously the branch was pushed before the guard ran, leaving exactly the empty `.spec-kit.json` branch the incident reported. A `createSpec` that names a work-branch `topic` is now refused with a typed `INVALID_REQUEST` instead of dereferencing a branch that does not exist.
 - **Legacy specifications can be archived with an explicit forced warning.** `archiveSpec` no longer requires the canonical Gherkin layout: archiving moves a spec read-only and does not write its content. When the graph is incomplete, `force: true` is required and the preview/result carries an `INCOMPLETE_SPEC_GRAPH` warning naming the unverified specs. Without `force`, the refusal is unchanged and now names the exact force call. Covered by the legacy archive test in `tests/authoring-migration.test.mjs`.
 
 ## 4.0.2 — 2026-12-07

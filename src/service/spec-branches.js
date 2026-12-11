@@ -14,7 +14,7 @@ import { changedReadyCoverageFindings, changedTaskCoverageFindings, coverageRegi
 import { introducedDefinitionFindings } from "../authoring/definition-integrity.js";
 import { readRepositorySpecs } from "../kernel/adapters/fs.js";
 import { buildKernelGraph } from "../kernel/graph/build.js";
-import { canonicalDocumentFilename, GHERKIN_DOCUMENT_KINDS, isLegacySpecificationDocument } from "../kernel/types.js";
+import { canonicalDocumentFilename, canonicalDocumentKind, GHERKIN_DOCUMENT_KINDS, isLegacySpecificationDocument } from "../kernel/types.js";
 import { gherkinPairFindings, parseGherkinDocument } from "../kernel/parsers/gherkin.js";
 
 const SPEC_BINDING_FILE = ".spec-kit.json";
@@ -81,7 +81,7 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
     }
   }
 
-  async function createCanonical({ project, spec, requestId, login, skeleton = true, role = null, demo = false }) {
+  async function createCanonical({ project, spec, requestId, login, skeleton = true, role = null, demo = false, specFiles = null }) {
     const mount = await mounts.ensureRepo(project);
     const branch = specBranchName(spec);
     // A branch with this name means the slug is taken repository-wide, even
@@ -112,6 +112,18 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
         const specDir = path.join(dir, ".specs", spec);
         await mkdir(specDir, { recursive: true });
         await writeFile(path.join(specDir, "README.md"), `# ${spec}\n\nStatus: DRAFT\n`);
+      }
+      // A validated createSpec scaffold is published as the branch's initial
+      // commit, so a refused apply never leaves an empty branch behind.
+      if (specFiles !== null) {
+        const specDir = path.join(dir, ".specs", spec);
+        await mkdir(specDir, { recursive: true });
+        for (const file of specFiles) {
+          if (!canonicalDocumentKind(file.document, spec) || !Buffer.isBuffer(file.bytes)) {
+            throw new Error("invalid validated scaffold file");
+          }
+          await writeFile(path.join(specDir, file.document), file.bytes);
+        }
       }
       await mount.git.run(["-C", dir, "add", "-A"], { cwd: mount.cwd });
       await mount.git.run([
@@ -744,14 +756,15 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
 
   return {
     /** Used by the spec_patch write path when createSpec targets a new slug. */
-    async ensureCanonical({ project, spec, requestId, login, demo = false }) {
-      return createCanonical({ project, spec, requestId, login, skeleton: false, demo });
+    async ensureCanonical(request) {
+      return createCanonical({ ...request, skeleton: false });
     },
     async run({ args, project, requestId, login, force = false, role = null }) {
       const parsed = parseArgs(args);
       if (parsed.error) return failure(requestId, "INVALID_REQUEST", parsed.error[0], parsed.error[1]);
       const { action, spec, topic } = parsed;
-      const release = await mounts.acquireWriteLock(project);
+      const request = { ...parsed, project, requestId, login, role, force, demo: args.demo === true };
+      return mounts.withProjectLock(project, async (release) => {
       try {
         // A merge/delete is a spec write: honor the same lease as spec_patch.
         // Creating a brand-new canonical spec has no prior claim to honor.
@@ -767,27 +780,28 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
           }
         }
         if (action === "deleteSpec") {
-          return await deleteCanonical({ project, spec, requestId, login, role, force });
+          return await deleteCanonical(request);
         }
         if (action === "delete" && topic === null) {
           return failure(requestId, "BRANCH_PROTECTED", `spec ${spec} is canonical; delete a work branch or delete a Demo: true spec`, { parameter: "topic" });
         }
         if (action === "create") {
           return topic === null
-            ? await createCanonical({ project, spec, requestId, login, role, demo: args.demo === true })
-            : await createWork({ project, spec, topic, requestId, login, role });
+            ? await createCanonical(request)
+            : await createWork(request);
         }
         if (action === "merge") {
           if (topic === null) return failure(requestId, "INVALID_REQUEST", "merge needs a topic (the work branch suffix)", { parameter: "topic" });
-          return await mergeWork({ project, spec, topic, requestId, login, role });
+          return await mergeWork(request);
         }
-        return await deleteWork({ project, spec, topic, requestId, login, force, role });
+        return await deleteWork(request);
       } catch (error) {
         const code = error?.code === "SPEC_BINDING_INVALID" ? "SPEC_BINDING_INVALID" : "INTERNAL_ERROR";
         return failure(requestId, code, String(error?.message ?? error).split("\n")[0], { causeCode: error?.code ?? null });
       } finally {
         release();
       }
+      });
     },
   };
 }

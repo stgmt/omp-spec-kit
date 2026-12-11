@@ -66,10 +66,11 @@ export const LIMITS = Object.freeze({
   mutatingCount: 1,
   // The nine-tool surface carries every spec_patch intent and the readiness
   // selector; the budget is a growth cap, not a target. The gate measures
-  // 25375 bytes on the shipped server after the readiness gate, against 24158
-  // at v3.6.3 and 42499 for the 38-tool baseline it replaced, so 32000 is 75%
-  // of that baseline and leaves the surface about 6.6 KB of headroom.
-  maxTotalCatalogBytes: 32000,
+  // 32274 bytes at 4.0.3: the FR-2 gitRepository transport field is advertised
+  // on every tool and adds ~250 bytes to the 4.0.2 surface. 33000 keeps the
+  // same headroom below the 38-tool baseline (42499) without letting the
+  // surface grow silently.
+  maxTotalCatalogBytes: 33000,
   maxDescriptionChars: 2000,
 });
 

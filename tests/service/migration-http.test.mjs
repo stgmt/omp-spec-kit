@@ -1,3 +1,4 @@
+import { content as tool } from "./lib/scoped-service.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { access, chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -52,17 +53,6 @@ const useCase = `Feature: Cases
 
 async function git(cwd, args) {
   return (await exec("git", args, { cwd, maxBuffer: 32 * 1024 * 1024 })).stdout.trim();
-}
-
-async function tool(url, token, name, args) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
-  });
-  const body = await response.json();
-  assert.ok(body.result?.structuredContent, `HTTP ${response.status}: ${JSON.stringify(body)}`);
-  return body.result.structuredContent;
 }
 
 async function setup(t, { sourceLink = false, userStories = oldStory } = {}) {
