@@ -28,6 +28,7 @@ const setVersion = (version) => {
   const manifest = JSON.parse(readFileSync(file, "utf8"));
   manifest.version = version;
   writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+  writeFileSync(path.join(bundle, "dsh", "release-e2e-marker.txt"), `fixture content ${version}\n`);
 };
 git("init", "-q");
 git("config", "user.name", "E2E");
@@ -84,6 +85,8 @@ try {
 assert.match(output, /CANDIDATE_REQUEST/u, "release candidate was not checked");
 assert.match(output, invalid ? /AUTO_UPDATE_REJECTED/u : /AUTO_UPDATE_PASS/u);
 if (!invalid) assert.match(output, /HOST_UPDATE_STAGE .*"step":"installing"/u, "host did not install the new release");
+const marker = path.join(home, "profiles/update-e2e/node_modules/omp-spec-kit/dsh/release-e2e-marker.txt");
+assert.equal(readFileSync(marker, "utf8"), `fixture content ${invalid ? "4.0.7" : "4.0.8"}\n`, "installed package content has the wrong release");
 assert.equal(readFileSync(config, "utf8"), settings, "project settings changed during update");
 if (invalid) {
   console.log("headless DSH rejected an invalid candidate and kept the installed plugin and project settings");
@@ -93,5 +96,6 @@ const restarted = run("dsh", ["--profile", "update-e2e", "--patch", patch, "--js
   env: { ...env, NODE_OPTIONS: `--import=${preload}` }, timeout: 90_000,
 });
 assert.match(restarted, /AUTO_UPDATE_PASS/u, "updated plugin was not enabled after restart");
+assert.equal(readFileSync(marker, "utf8"), "fixture content 4.0.8\n", "updated content was not retained after restart");
 assert.equal(readFileSync(config, "utf8"), settings, "project settings changed after restart");
 console.log("headless DSH automatically updated 4.0.7 to 4.0.8; plugin enabled after restart; project settings preserved");
