@@ -1,15 +1,12 @@
 import { writeSync } from "node:fs";
-import { toClassifierEvent } from "./normalize.mjs";
+import { CLAUDE_MCP_PREFIX, toClassifierEvent } from "./normalize.mjs";
 
 // Claude Code PreToolUse hook: exit 0 with no stdout allows the call, exit 2
 // with the reason on stderr blocks it, and a `hookSpecificOutput` JSON object
 // on stdout may allow with replacement input. Every failure path blocks (fail
 // closed).
 //
-// Session project: an allowed registry spec call that omits `project` receives
-// the project recorded for this session's workspace
-// (`<root>/.omp-spec-kit/project.json`) through `updatedInput`. A workspace
-// with no record is refused with `PROJECT_REQUIRED`.
+// Resolve the current session's Git identity only for project-scoped calls.
 const MAX_STDIN_BYTES = 1024 * 1024;
 const CLASSIFIER_URL = new URL("../dist/enforcement/classifier.js", import.meta.url).href;
 const PROJECT_BINDING_URL = new URL("../dist/enforcement/project-binding.js", import.meta.url).href;
@@ -42,9 +39,6 @@ function allowWithInput(input) {
   writeSync(1, `${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: input } })}\n`);
 }
 
-function nonEmptyString(value) {
-  return typeof value === "string" && value.trim() !== "";
-}
 
 async function readStdin() {
   const chunks = [];
@@ -64,7 +58,7 @@ async function main() {
   const hookInput = JSON.parse(text);
   const { event, root } = toClassifierEvent(hookInput);
   const { classifyToolCall } = await import(CLASSIFIER_URL);
-  const decision = classifyToolCall(event, { root });
+  const decision = classifyToolCall(event, { root, trustedMcpServer: hookInput.tool_name.startsWith(CLAUDE_MCP_PREFIX) });
   if (decision?.action === "block") {
     block(typeof decision.reason === "string" && decision.reason !== "" ? decision.reason : `SPEC_HOOK_BLOCKED: ${decision.code ?? "blocked"}`);
     return;
@@ -75,14 +69,13 @@ async function main() {
   if (decision?.touchesSpecs !== true) return;
 
   const toolInput = hookInput?.tool_input ?? {};
-  if (nonEmptyString(toolInput.project)) return;
-  const { projectRequiredMessage, readProjectBinding } = await import(PROJECT_BINDING_URL);
-  const binding = readProjectBinding(root);
-  if (binding === null) {
-    block(projectRequiredMessage(root));
+  const { workspaceGitContext } = await import(PROJECT_BINDING_URL);
+  const context = workspaceGitContext(toolInput, event.cwd ?? root, decision.logicalName);
+  if (context.reason) {
+    block(context.reason);
     return;
   }
-  allowWithInput({ ...toolInput, project: binding.project });
+  if (context.input) allowWithInput(context.input);
 }
 
 try {

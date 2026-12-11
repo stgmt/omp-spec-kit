@@ -14,15 +14,23 @@ function cleanup(dir) {
 
 test("the OpenCode installer writes a loadable .js bridge, not only .mjs", async () => {
   const home = mkdtempSync(path.join(tmpdir(), "opencode-loader-"));
-  const previous = { USERPROFILE: process.env.USERPROFILE, HOME: process.env.HOME };
+  const appData = path.join(home, "appdata");
+  const xdgConfigHome = path.join(home, "xdg-config");
+  const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: appData, XDG_CONFIG_HOME: xdgConfigHome };
   try {
     const configDir = path.join(home, ".config", "opencode");
     const pluginsDir = path.join(configDir, "plugins");
     const configPath = path.join(configDir, "opencode.json");
+    const guardConfigPath = path.join(home, "custom guard", "spec-kit-guard.json");
+    mkdirSync(path.dirname(guardConfigPath), { recursive: true });
     mkdirSync(configDir, { recursive: true });
     const project = path.join(home, "project");
     mkdirSync(path.join(project, ".specs", "demo"), { recursive: true });
     writeFileSync(path.join(project, ".specs", "demo", "README.md"), "# demo\n");
+    for (const args of [["init", "-q"], ["remote", "add", "origin", "https://github.com/Demo/Foo.git"]]) {
+      const git = spawnSync("git", ["-C", project, ...args], { encoding: "utf8", env });
+      assert.equal(git.status, 0, git.stderr);
+    }
 
     const installer = spawnSync(
       process.execPath,
@@ -30,16 +38,17 @@ test("the OpenCode installer writes a loadable .js bridge, not only .mjs", async
         path.join(REPO_ROOT, "scripts", "install-opencode-guard.mjs"),
         "--url", "http://127.0.0.1:8650/mcp",
         "--token", "test-token",
-        "--project", "stgmt/omp-spec-kit",
         "--workspace", project,
         "--config", configPath,
         "--plugins-dir", pluginsDir,
+        "--guard-config", guardConfigPath,
+        "--skills-dir", path.join(home, "skills"),
       ],
       {
         cwd: REPO_ROOT,
         encoding: "utf8",
         timeout: 120_000,
-        env: { ...process.env, USERPROFILE: home, HOME: home },
+        env,
       },
     );
     assert.equal(installer.status, 0, installer.stderr || installer.stdout);
@@ -51,13 +60,17 @@ test("the OpenCode installer writes a loadable .js bridge, not only .mjs", async
       readFileSync(path.join(pluginsDir, "omp-spec-kit-guard.mjs"), "utf8").includes("OmpSpecKitGuard"),
       "the legacy .mjs loader stays for older hosts",
     );
-    const guard = JSON.parse(readFileSync(path.join(configDir, "spec-kit-guard.json"), "utf8"));
+    const guard = JSON.parse(readFileSync(guardConfigPath, "utf8"));
     assert.equal(guard.opencodeConfigPath, configPath, "the guard reads the config it wrote");
     assert.equal(guard.project, undefined, "the guard config stores no project");
 
-    // The workspace record is the only project carrier.
-    const record = JSON.parse(readFileSync(path.join(project, ".omp-spec-kit", "project.json"), "utf8"));
-    assert.deepEqual(record, { schema: "omp-spec-kit/project-binding@1", project: "stgmt/omp-spec-kit" });
+    assert.equal(existsSync(path.join(project, ".omp-spec-kit", "project.json")), false);
+    const userConfigBase = process.platform === "win32" ? appData
+      : process.platform === "darwin" ? path.join(home, "Library", "Application Support")
+        : xdgConfigHome;
+    const userConfig = JSON.parse(readFileSync(path.join(userConfigBase, "omp-spec-kit", "config.json"), "utf8"));
+    assert.equal(userConfig.registryUrl, "http://127.0.0.1:8650/mcp");
+    assert.doesNotMatch(JSON.stringify(userConfig), /test-token/u);
     const opencodeConfig = JSON.parse(readFileSync(configPath, "utf8"));
     assert.equal(opencodeConfig.mcp["spec-registry"].headers["X-Spec-Project"], undefined);
     // opencode.json is a shared, committable file: the token is referenced,
@@ -67,8 +80,6 @@ test("the OpenCode installer writes a loadable .js bridge, not only .mjs", async
 
     // OpenCode 1.19.3 loads `.js` plugins. Run the installed bridge against a
     // temporary home so the test proves the loader, not only the source text.
-    process.env.USERPROFILE = home;
-    process.env.HOME = home;
     const loaded = await import(`${pathToFileURL(bridgePath).href}?v=${Date.now()}`);
     const definition = loaded.default;
     assert.equal(definition.id, "omp-spec-kit-guard");
@@ -78,6 +89,13 @@ test("the OpenCode installer writes a loadable .js bridge, not only .mjs", async
     // publish that key.
     assert.equal(definition.effect, undefined, "default.effect must stay absent");
     assert.equal(definition.setup, undefined, "default.setup must stay absent");
+    const guardBytes = readFileSync(guardConfigPath);
+    rmSync(guardConfigPath);
+    try {
+      await assert.rejects(() => definition.server({ directory: project }), /ENOENT/u);
+    } finally {
+      writeFileSync(guardConfigPath, guardBytes);
+    }
     const hooks = await definition.server({ directory: project });
     await assert.rejects(
       () => hooks["tool.execute.before"](
@@ -86,6 +104,14 @@ test("the OpenCode installer writes a loadable .js bridge, not only .mjs", async
       ),
       /SPEC_READ_REDIRECT/u,
     );
+    const request = { args: { view: "specs" } };
+    await hooks["tool.execute.before"]({ tool: "spec-registry_spec_catalog" }, request);
+    assert.equal(request.args.gitRepository, "github.com/demo/foo");
+    const legacy = await import(`${pathToFileURL(path.join(pluginsDir, "omp-spec-kit-guard.mjs")).href}?legacy=${Date.now()}`);
+    const legacyHooks = await legacy.OmpSpecKitGuard({ directory: project });
+    const legacyRequest = { args: { view: "specs" } };
+    await legacyHooks["tool.execute.before"]({ tool: "spec-registry_spec_catalog" }, legacyRequest);
+    assert.equal(legacyRequest.args.gitRepository, "github.com/demo/foo");
     // The built setup-warning must land beside its `./project-binding.js`
     // import; the host copy is only a re-export. A wrong destination or depth
     // leaves the setup half unloadable while text-only assertions stay green.
@@ -123,11 +149,11 @@ test("the OpenCode installer writes a loadable .js bridge, not only .mjs", async
     assert.equal(typeof setupDefinition.server, "function", "setup default.server must be callable");
     assert.equal(setupDefinition.effect, undefined, "setup default.effect must stay absent");
     assert.equal(setupDefinition.setup, undefined, "setup default.setup must stay absent");
+    const setupHooks = await setupDefinition.server({ directory: project });
+    const output = { parts: [] };
+    await setupHooks["chat.message"]({}, output);
+    assert.deepEqual(output.parts, [], "the custom installed guard config is recognized");
   } finally {
-    if (previous.USERPROFILE === undefined) delete process.env.USERPROFILE;
-    else process.env.USERPROFILE = previous.USERPROFILE;
-    if (previous.HOME === undefined) delete process.env.HOME;
-    else process.env.HOME = previous.HOME;
     cleanup(home);
   }
 });

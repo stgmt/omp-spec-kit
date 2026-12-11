@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { access, chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -10,6 +10,9 @@ import { specWorkBranchName } from "../../src/service/spec-binding.js";
 import { commitToSpecBranch, seedSpecBranch } from "./lib/spec-repo.mjs";
 import { startMigrationAuthMock } from "./lib/migration-http-auth.mjs";
 import { isolateGitEnvironment } from "../helpers/git-env.mjs";
+import { patchWithMcpInstructions } from "../helpers/instruction-client.mjs";
+import { instructionPrincipal } from "../../src/service/instruction-context.js";
+import { holdAuthorityLock } from "./lib/hold-authority-lock.mjs";
 
 const exec = promisify(execFile);
 const project = "stgmt/alpha";
@@ -20,6 +23,7 @@ const caseDoc = `${spec}-use-cases.feature`;
 const oldFeatureDoc = `${spec}.feature`;
 const identity = { name: "spec-bot", email: "bot@example.invalid" };
 const rmOptions = { recursive: true, force: true, maxRetries: 20, retryDelay: 250 };
+const endpointScopes = new Map();
 
 const oldStory = "# Stories\n## US-1: Review\nActor: Author\nGoal: Inspect\nBenefit: Safety\n";
 const oldCase = "# Cases\n## UC-1: Review\nActor: Author\n";
@@ -54,7 +58,7 @@ async function git(cwd, args) {
   return (await exec("git", args, { cwd, maxBuffer: 32 * 1024 * 1024 })).stdout.trim();
 }
 
-async function tool(url, token, name, args) {
+async function rawTool(url, token, name, args) {
   const response = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
@@ -64,8 +68,13 @@ async function tool(url, token, name, args) {
   assert.ok(body.result?.structuredContent, `HTTP ${response.status}: ${JSON.stringify(body)}`);
   return body.result.structuredContent;
 }
+async function tool(url, token, name, args) {
+  if (name !== "spec_patch") return rawTool(url, token, name, args);
+  const key = `${endpointScopes.get(url) ?? url}\0${token}`;
+  return patchWithMcpInstructions(key, (toolName, toolArgs) => rawTool(url, token, toolName, toolArgs), args);
+}
 
-async function setup(t, { sourceLink = false, userStories = oldStory } = {}) {
+async function setup(t, { sourceLink = false, userStories = oldStory, storeDriver = null } = {}) {
   isolateGitEnvironment();
   const base = await mkdtemp(path.join(tmpdir(), "spec-migration-http-"));
   let service;
@@ -108,11 +117,13 @@ async function setup(t, { sourceLink = false, userStories = oldStory } = {}) {
   const configPath = path.join(base, "config.json");
   const authUrl = authMock.url;
   await writeFile(configPath, JSON.stringify(authMock.config(project, bare)));
-  const env = { ...process.env, SPEC_REGISTRY_YT_URL: authUrl, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0" };
+  const env = { ...process.env, SPEC_REGISTRY_YT_URL: authUrl, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0",
+    ...(storeDriver ? { SPEC_REGISTRY_STORE_DRIVER: storeDriver } : {}) };
   const start = () => startService({ configPath, cloneDir: path.join(base, "clone"), storeFile: path.join(base, "registry.db"), port: 0, identity, logger: () => {}, env });
   service = await start();
   const ctx = { base, bare, sentinel, service, authCalls: authMock.calls, owner: authMock.owner, writer: authMock.writer };
   ctx.url = `http://127.0.0.1:${service.server.address().port}/mcp`;
+  endpointScopes.set(ctx.url, base);
   ctx.restart = async () => {
     service.sync?.stop();
     service.store?.close?.();
@@ -121,6 +132,7 @@ async function setup(t, { sourceLink = false, userStories = oldStory } = {}) {
     service = await start();
     ctx.service = service;
     ctx.url = `http://127.0.0.1:${service.server.address().port}/mcp`;
+    endpointScopes.set(ctx.url, base);
   };
   return ctx;
 }
@@ -173,6 +185,63 @@ async function preview(ctx, data, topic) {
 async function remoteFile(ctx, ref, file) {
   return git(ctx.bare, ["show", `${ref}:.specs/${spec}/${file}`]);
 }
+
+test("hosted migration replay reports a locked JSONL receipt as retryable unavailable", { timeout: 60000 }, async (t) => {
+  const ctx = await setup(t, { storeDriver: "jsonl" });
+  const data = await inventory(ctx);
+  const { args, hash } = await preview(ctx, data);
+  const apply = { ...args, expectedProposalHash: hash, dryRun: false };
+  const applied = await tool(ctx.url, ctx.owner, "spec_patch", apply);
+  assert.equal(applied.data?.outcome, "APPLIED", JSON.stringify(applied));
+  const before = await git(ctx.bare, ["rev-parse", branch]);
+  const store = ctx.service.store;
+  const getReceipt = store.getPreservedMigration.bind(store);
+  let release, savedScope, savedRequestHash;
+  store.getPreservedMigration = async (scope, requestHash) => {
+    if (!release) {
+      savedScope = scope; savedRequestHash = requestHash;
+      release = await holdAuthorityLock(t, path.join(ctx.base, "registry.db"), scope, requestHash);
+    }
+    return getReceipt(scope, requestHash);
+  };
+  let unavailable;
+  try { unavailable = await tool(ctx.url, ctx.owner, "spec_patch", apply); }
+  finally { store.getPreservedMigration = getReceipt; await release?.(); }
+  assert.ok(release, "the replay must reach the real receipt read");
+  assert.equal(unavailable.error?.code, "PRESERVATION_STORE_UNAVAILABLE", JSON.stringify(unavailable));
+  assert.equal(unavailable.error?.causeCode, "SEMANTIC_STORE_BUSY");
+  assert.equal(unavailable.error?.retryable, true);
+  assert.equal(await git(ctx.bare, ["rev-parse", branch]), before);
+  const guard = path.join(store.authorityDirectory(savedScope), ".authority-guard");
+  const guardBefore = await stat(guard);
+  const retried = await tool(ctx.url, ctx.owner, "spec_patch", apply);
+  assert.equal(retried.data?.outcome, "APPLIED", JSON.stringify(retried));
+  assert.equal(await git(ctx.bare, ["rev-parse", branch]), before);
+
+  const receipt = { ...savedScope, requestHash: savedRequestHash, sourceSnapshot: "1".repeat(64), mappingHash: "2".repeat(64),
+    baseCommit: before, targetCommit: before, targetTree: await git(ctx.bare, ["rev-parse", `${before}:.specs/${spec}`]),
+    guideSetHash: "3".repeat(64), principal: instructionPrincipal({ idp: null, identity: { login: "carol", userId: "carol" } }) };
+  assert.equal((await store.reservePreservedMigration(receipt)).ok, true);
+  let reads = 0;
+  store.getPreservedMigration = async (scope, requestHash) => {
+    reads += 1;
+    if (reads === 2) release = await holdAuthorityLock(t, path.join(ctx.base, "registry.db"), scope, requestHash);
+    return getReceipt(scope, requestHash);
+  };
+  let confirmUnavailable;
+  try { confirmUnavailable = await tool(ctx.url, ctx.owner, "spec_patch", apply); }
+  finally { store.getPreservedMigration = getReceipt; await release(); }
+  assert.equal(reads, 2);
+  assert.equal(confirmUnavailable.error?.code, "PRESERVATION_CONFIRM_UNAVAILABLE", JSON.stringify(confirmUnavailable));
+  assert.equal(confirmUnavailable.error?.retryable, true);
+  assert.equal(await git(ctx.bare, ["rev-parse", branch]), before);
+  assert.equal((await stat(guard)).ino, guardBefore.ino);
+  assert.equal((await getReceipt(savedScope, savedRequestHash)).state, "pending");
+  const confirmed = await tool(ctx.url, ctx.owner, "spec_patch", apply);
+  assert.equal(confirmed.data?.outcome, "APPLIED", JSON.stringify(confirmed));
+  assert.equal((await getReceipt(savedScope, savedRequestHash)).state, "confirmed");
+  assert.equal(await git(ctx.bare, ["rev-parse", branch]), before);
+});
 
 test("hosted HTTP MCP reads legacy and atomically migrates exactly one specification", async (t) => {
   const ctx = await setup(t);

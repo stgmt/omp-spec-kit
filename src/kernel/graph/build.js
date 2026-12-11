@@ -8,6 +8,7 @@ import {
   DOCUMENT_KINDS,
   canonicalDocumentFilename,
   GHERKIN_DOCUMENT_KINDS,
+  YAML_DOCUMENT_KINDS,
   isLegacySpecificationDocument,
   NODE_KINDS,
   EDGE_TYPES,
@@ -275,6 +276,10 @@ export function buildKernelGraph({ files, limits: limitsOverride, cancel } = {})
   usableEntries.forEach((entry, index) => {
     checkCancelled();
     if ((index & 0x3ff) === 0x3ff) checkCancelled();
+    if (YAML_DOCUMENT_KINDS.includes(entry.documentKind)) {
+      parsedByPath.set(entry.row.path, { kind: "YAML" });
+      return;
+    }
     if (GHERKIN_DOCUMENT_KINDS.includes(entry.documentKind)) {
       parsedByPath.set(entry.row.path, { kind: "GHERKIN", parsed: parseGherkinDocument({
         path: entry.row.path,
@@ -454,6 +459,46 @@ export function buildKernelGraph({ files, limits: limitsOverride, cancel } = {})
     nodes.push(node);
     nodeById.set(canonicalId, node);
     generatedRoadmapNodes += 1;
+  }
+
+  // ---- Phase 4b: retired identifiers in structured reference fields ----
+  // A retired identifier cannot form a reference edge, so a field such as
+  // `Requirements: NFR-5` would otherwise disappear as prose. Surface it with
+  // the canonical ids that may have replaced it.
+  for (const entry of usableEntries) {
+    const holder = parsedByPath.get(entry.row.path);
+    if (holder.kind !== "MARKDOWN") continue;
+    const stale = holder.parsed.staleReferences ?? [];
+    if (stale.length === 0) continue;
+    const docPath = entry.row.path;
+    const documentCanonicalId = makeCanonicalId(entry.specSlug, documentLocalId(entry.filename));
+    for (const item of stale) {
+      const sourceCanonicalId = sourceForOffset(holder, definitionOccurrences, nodeById, docPath, documentCanonicalId, item.span.startOffset);
+      const source = nodeById.get(sourceCanonicalId) ?? null;
+      const owner = source?.localId ?? entry.filename;
+      const criterion = /^AC-([1-9][0-9]*)$/u.exec(item.token);
+      const kind = item.token.startsWith("NFR-")
+        ? "NON_FUNCTIONAL_REQUIREMENT"
+        : criterion ? "ACCEPTANCE_CRITERION" : null;
+      const candidates = kind === null ? [] : nodes
+        .filter((node) => node.specSlug === entry.specSlug && node.kind === kind &&
+          (criterion === null || node.localId.startsWith(`AC-${criterion[1]}.`)))
+        .map((node) => node.localId)
+        .sort((left, right) => left.localeCompare(right))
+        .slice(0, 6);
+      const grammar = item.token.startsWith("NFR-")
+        ? "NFR ids carry a category (NFR-<CATEGORY>-<N>)"
+        : "acceptance criteria are AC-<FR>.<index>";
+      const hint = candidates.length > 0 ? `; existing ids: ${candidates.join(", ")}` : "";
+      diagnostics.push(makeDiagnostic({
+        code: "STALE_LOCAL_ID",
+        message: `${owner} field "${item.field}" names retired identifier "${item.token}"; ${grammar}${hint}`,
+        span: { ...item.span, path: docPath },
+        specSlug: entry.specSlug,
+        localId: source?.localId ?? null,
+        canonicalId: source?.canonicalId ?? null,
+      }));
+    }
   }
 
   // ---- Phase 5: reference collection ----
@@ -906,6 +951,8 @@ function assembleDefinitionOccurrences(entry, holder, definitionOccurrences, gro
     return;
   }
 
+  if (holder.kind === "YAML") return;
+
   // Gherkin Rule and Scenario definitions share the duplicate election.
   for (const scenarioDiagnostic of holder.parsed.diagnostics) {
     diagnostics.push(
@@ -1040,7 +1087,7 @@ function collectReferences(parsedByPath, usableEntries, definitionOccurrences, n
           specSlug: entry.specSlug,
         });
       }
-    } else {
+    } else if (holder.kind === "GHERKIN") {
       const reference = (record, rawTarget, requestedEdgeType, span) => pending.push({
         rank: 4, startOffset: span.startOffset, sourceCanonicalId: record, rawTarget,
         requestedEdgeType, span, specSlug: entry.specSlug,

@@ -3,7 +3,7 @@ import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { SpecPatchService } from "../src/authoring/service.js";
+import { SpecPatchService } from "./helpers/instruction-client.mjs";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
 import { buildKernelGraph } from "../src/kernel/graph/build.js";
 import { executeExtendedQuery } from "../src/kernel/query/extended.js";
@@ -33,7 +33,7 @@ describe("task comments in the listing", () => {
   });
 
   afterEach(async () => {
-    await rm(tempRoot, { recursive: true, force: true });
+    await rm(tempRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   async function addComment(requestId, actor, text) {

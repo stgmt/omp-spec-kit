@@ -15,17 +15,19 @@
  *   - the host config: entry present, URL matches, no removed `X-Spec-Project`
  *     header, no literal token where an environment reference belongs.
  *
- * `--project` is only needed for a repair: the audit reads the workspace
- * record `<workspace>/.omp-spec-kit/project.json` and never writes it.
+ * Project selection uses the workspace Git origin and user configuration;
+ * audit and repair do not create or update a workspace project record.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assertOutsideGitRepository, preflightClaudeMcpConfig, preflightUserConfig, resolveOmpUserPaths } from "./install-host.mjs";
 
 import { PLUGIN_VERSION } from "../src/adapters/plugin-version.js";
 import { isProjectIdentity } from "../src/enforcement/project-binding.js";
+import { readUserConfig } from "../src/enforcement/user-config.js";
 import { readCodexServer } from "../src/hosts/codex/hook.mjs";
 import { inspectCopy } from "./install-stamp.mjs";
 import { installerArguments } from "./lib/installer-arguments.mjs";
@@ -54,7 +56,8 @@ export function parseArgs(argv, env = process.env) {
     if (!HOSTS.includes(host)) throw new Error(`--host must be a comma list of ${HOSTS.join(", ")}; received ${host}`);
   }
   const explicitUrl = flag(argv, "url", null);
-  const url = explicitUrl ?? env.OMP_SPEC_REGISTRY_URL ?? null;
+  const configuredUrl = explicitUrl === null ? readUserConfig({ env }).registryUrl ?? null : null;
+  const url = explicitUrl ?? configuredUrl ?? env.OMP_SPEC_REGISTRY_URL ?? null;
   const project = flag(argv, "project", null);
   if (project !== null && !isProjectIdentity(project)) {
     throw new Error(`--project must be an owner/project registry identity, received ${JSON.stringify(project)}`);
@@ -63,7 +66,7 @@ export function parseArgs(argv, env = process.env) {
     hosts: requested,
     fix: argv.includes("--fix"),
     url,
-    urlSource: explicitUrl !== null ? "--url" : url !== null ? "$" + "OMP_SPEC_REGISTRY_URL" : null,
+    urlSource: explicitUrl !== null ? "--url" : configuredUrl !== null ? "user config" : url !== null ? "$" + "OMP_SPEC_REGISTRY_URL" : null,
     project,
     workspace: path.resolve(flag(argv, "workspace", process.cwd())),
   };
@@ -95,16 +98,23 @@ export function auditEntry(entry, { url = null, envReference = ENV_REFERENCE } =
   if (entry === null || entry === undefined) return ["no entry"];
   const problems = [];
   if (typeof entry !== "object" || Array.isArray(entry)) return ["entry is not an object"];
+  if (entry.enabled === false) problems.push("entry is disabled");
   if (typeof entry.command === "string") problems.push("entry launches a command instead of an HTTP endpoint");
+  const expectedType = envReference === OPENCODE_ENV_REFERENCE ? "remote" : "http";
+  if (entry.type !== undefined && entry.type !== expectedType) problems.push("entry is not an HTTP endpoint");
   // Hosts may point at the environment instead of a literal; OMP and Claude
   // both expand `${VAR}` at load time, so that form is a valid target.
   if (url !== null && entry.url !== url && entry.url !== URL_ENV_REFERENCE) {
-    problems.push(`url is ${JSON.stringify(entry.url ?? null)}, expected ${url}`);
+    problems.push("url is not the expected registry endpoint");
   }
-  const headers = entry.headers ?? {};
-  if (typeof headers !== "object" || Array.isArray(headers)) {
+  const headers = entry.headers === undefined ? {} : entry.headers;
+  if (headers === null || typeof headers !== "object" || Array.isArray(headers)) {
     problems.push("headers is not an object");
   } else {
+    const authorizations = Object.entries(headers).filter(([name]) => name.toLowerCase() === "authorization");
+    if (authorizations.length !== 1 || authorizations[0][1] !== envReference) {
+      problems.push("Authorization must reference the registry token environment variable");
+    }
     for (const [name, value] of Object.entries(headers)) {
       if (name.toLowerCase() === "x-spec-project") problems.push("sends the removed X-Spec-Project header");
       if (typeof value !== "string") continue;
@@ -141,12 +151,9 @@ export function auditCodexEntry(table, { url = null } = {}) {
 }
 
 function hostPaths() {
-  const ompHome = process.env.PI_CONFIG_DIR ? path.resolve(process.env.PI_CONFIG_DIR) : path.join(homedir(), ".omp");
+  const omp = resolveOmpUserPaths();
   return {
-    omp: {
-      config: path.join(ompHome, "agent", "mcp.json"),
-      plugins: path.join(ompHome, "plugins", "node_modules", "omp-spec-kit"),
-    },
+    omp,
     claude: {
       workspaceConfig: null,
       homeConfig: path.join(homedir(), ".claude.json"),
@@ -163,8 +170,8 @@ function hostPaths() {
   };
 }
 
-function cliJson(command, args) {
-  const result = spawnSync(command, args, { encoding: "utf8", windowsHide: true, timeout: 120000, shell: process.platform === "win32" });
+function cliJson(command, args, cwd = process.cwd()) {
+  const result = spawnSync(command, args, { cwd, encoding: "utf8", windowsHide: true, timeout: 120000, shell: process.platform === "win32" });
   if (result.error || result.status !== 0) return null;
   try {
     return JSON.parse(result.stdout);
@@ -173,56 +180,217 @@ function cliJson(command, args) {
   }
 }
 
-function auditOmp({ paths, url }) {
-  const config = readJson(paths.omp.config);
-  const problems = auditEntry(config?.mcpServers?.["omp-spec-kit"], { url });
-  const listed = cliJson("omp", ["plugin", "list", "--json"]);
-  const entry = (listed?.npm ?? []).find((candidate) => candidate?.name === "omp-spec-kit") ?? null;
-  const version = entry?.version ?? null;
+function ancestorDirectories(workspace) {
+  const dirs = [];
+  let current = path.resolve(workspace);
+  const home = path.resolve(homedir());
+  while (current !== home) {
+    dirs.push(current);
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return dirs;
+}
+
+function isDirectory(file) {
+  try { return statSync(file).isDirectory(); } catch { return false; }
+}
+
+/** Resolve the runtime link that the workspace can load, not just a cache entry. */
+export function resolveOmpPlugin(listed, { workspace, userPlugins }) {
+  if (!listed || !Array.isArray(listed.npm) || !Array.isArray(listed.marketplace)) {
+    return { version: null, enabled: false, note: "OMP plugin list unavailable or incomplete" };
+  }
+  const name = "omp-spec-kit";
+  const overrides = [".omp", ".claude", ".codex", ".gemini"]
+    .map((dir) => path.join(workspace, dir, "plugin-overrides.json"))
+    .find((file) => existsSync(file));
+  if (overrides) {
+    const value = readJson(overrides);
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { version: null, enabled: false, note: "OMP project overrides could not be read" };
+    if (value.disabled !== undefined && !Array.isArray(value.disabled)) return { version: null, enabled: false, note: "OMP project disabled list has an invalid shape" };
+    if (Array.isArray(value.disabled) && value.disabled.includes(name)) return { version: null, enabled: false, note: "plugin disabled by project override" };
+  }
+  const dirs = ancestorDirectories(workspace);
+  const anchor = dirs.find((dir) => isDirectory(path.join(dir, ".omp"))) ?? dirs.find((dir) => existsSync(path.join(dir, ".git"))) ?? null;
+  const projectRoot = anchor && path.join(anchor, ".omp", "plugins");
+  const projectPackageFile = projectRoot && path.join(projectRoot, "node_modules", name, "package.json");
+  const projectPackage = projectPackageFile && readJson(projectPackageFile);
+  const projectLockPath = projectRoot && path.join(projectRoot, "omp-plugins.lock.json");
+  const projectPackagePath = projectRoot && path.join(projectRoot, "package.json");
+  const projectLock = projectLockPath && readJson(projectLockPath);
+  const projectRegistry = projectPackagePath && readJson(projectPackagePath);
+  if ((projectLockPath && existsSync(projectLockPath) && !projectLock) ||
+      (projectPackagePath && existsSync(projectPackagePath) && !projectRegistry)) {
+    return { version: null, enabled: false, note: "OMP project plugin state could not be read" };
+  }
+  const projectState = projectLock?.plugins?.[name];
+  const projectRegistered = projectState !== undefined || Object.hasOwn(projectRegistry?.dependencies ?? {}, name);
+  if (projectRegistered && projectPackageFile && existsSync(projectPackageFile) && !projectPackage) {
+    return { version: null, enabled: false, note: "OMP project runtime package could not be read" };
+  }
+  if (projectRegistered && projectPackage && (projectPackage.omp || projectPackage.pi) && projectState?.enabled !== false) {
+    return { version: projectPackage.version ?? null, enabled: true, scope: "project", path: path.join(projectRoot, "node_modules", name), note: null };
+  }
+  const npm = listed.npm.find((candidate) => candidate?.name === name) ?? null;
+  if (npm?.enabled === true && typeof npm.path === "string") {
+    return { version: npm.version ?? null, enabled: true, scope: "user", path: npm.path, note: null };
+  }
+  if (npm?.enabled === false) return { version: npm.version ?? null, enabled: false, note: "plugin is disabled" };
+  // Some OMP releases omit marketplace runtime links from the npm array. The
+  // actual runtime package and lock must still agree with the listed cache.
+  const userEntries = listed.marketplace.filter((item) => item?.id === `${name}@${name}` && (item.scope ?? "user") === "user")
+    .flatMap((item) => item.entries ?? []);
+  const userPackage = readJson(path.join(userPlugins, name, "package.json"));
+  const userLockFile = path.join(path.dirname(userPlugins), "omp-plugins.lock.json");
+  const userLock = readJson(userLockFile);
+  if (existsSync(userLockFile) && !userLock) return { version: null, enabled: false, note: "OMP user plugin state could not be read" };
+  const userState = userLock?.plugins?.[name];
+  const userRegistryPath = path.join(path.dirname(userPlugins), "package.json");
+  const userRegistry = readJson(userRegistryPath);
+  if (existsSync(userRegistryPath) && !userRegistry) return { version: null, enabled: false, note: "OMP user plugin registry could not be read" };
+  const userRegistered = userState !== undefined || Object.hasOwn(userRegistry?.dependencies ?? {}, name);
+  if (userRegistered && userPackage && (userPackage.omp || userPackage.pi) && userState?.enabled !== false &&
+      userEntries.some((entry) => entry?.enabled !== false && entry?.version === userPackage.version)) {
+    return { version: userPackage.version ?? null, enabled: true, scope: "user", path: path.join(userPlugins, name), note: null };
+  }
+  if (npm?.enabled === false || projectState?.enabled === false || userEntries.some((entry) => entry?.enabled === false)) {
+    return { version: npm?.version ?? projectPackage?.version ?? null, enabled: false, note: "plugin is disabled" };
+  }
+  if (userEntries.length || listed.marketplace.some((item) => item?.id === `${name}@${name}`)) {
+    return { version: null, enabled: false, note: "marketplace entry found but its active runtime link could not be verified" };
+  }
+  return { version: null, enabled: false, note: "plugin not installed" };
+}
+
+export function auditOmp({ paths, url, workspace }, list = cliJson) {
+  // OMP's native provider processes project entries before user entries, and
+  // disabled entries still reserve their names at deduplication time.
+  const files = [...new Set([
+    path.join(workspace, ".omp", "mcp.json"),
+    path.join(workspace, ".omp", ".mcp.json"),
+    paths.omp.config,
+    path.join(path.dirname(paths.omp.config), ".mcp.json"),
+  ])];
+  const problems = [];
+  let selected = null;
+  let userConfig = null;
+  for (const file of files) {
+    const result = inspectMcpConfig(file);
+    if (file === paths.omp.config) userConfig = result.config ?? null;
+    if (result.state === "invalid" || result.state === "unreadable") {
+      problems.push(`${file}: MCP config is ${result.state}`);
+    }
+    if (selected === null && result.config?.mcpServers && Object.hasOwn(result.config.mcpServers, "omp-spec-kit")) {
+      selected = { file, entry: result.config.mcpServers["omp-spec-kit"] };
+    }
+  }
+  let unknown = false;
+  if (selected === null) {
+    // The low-priority mcp-json provider can load these files, but settings,
+    // command-line overlays and other providers determine whether it wins.
+    // A static config audit cannot prove that runtime state.
+    for (const file of [path.join(workspace, "mcp.json"), path.join(workspace, ".mcp.json")]) {
+      const result = inspectMcpConfig(file);
+      if (result.state === "invalid" || result.state === "unreadable") problems.push(`${file}: MCP config is ${result.state}`);
+      if (selected === null && result.config?.mcpServers && Object.hasOwn(result.config.mcpServers, "omp-spec-kit")) {
+        selected = { file, entry: result.config.mcpServers["omp-spec-kit"] };
+      }
+    }
+    if (selected !== null) {
+      unknown = true;
+      problems.push("UNKNOWN: project-root MCP fallback provider and effective precedence were not verified");
+    }
+  }
+  for (const key of ["disabledServers", "enabledServers"]) {
+    if (userConfig?.[key] !== undefined && (!Array.isArray(userConfig[key]) || userConfig[key].some((item) => typeof item !== "string"))) {
+      problems.push(`OMP user ${key} is invalid`);
+    }
+  }
+  const disabled = userConfig?.disabledServers?.includes?.("omp-spec-kit") === true;
+  const forced = userConfig?.enabledServers?.includes?.("omp-spec-kit") === true;
+  if (disabled) problems.push("omp-spec-kit is disabled by the OMP user disabledServers list");
+  let effectiveEntry = selected?.entry;
+  if (effectiveEntry && typeof effectiveEntry === "object" && !Array.isArray(effectiveEntry)) {
+    const enabled = effectiveEntry.enabled;
+    if (typeof enabled === "string" && ["false", "0"].includes(enabled.toLowerCase())) {
+      effectiveEntry = { ...effectiveEntry, enabled: false };
+    } else if (enabled !== undefined && enabled !== null && typeof enabled !== "boolean" &&
+        !(typeof enabled === "string" && ["true", "1"].includes(enabled.toLowerCase()))) {
+      problems.push("OMP entry has an invalid enabled value");
+    }
+    if (forced && !disabled && effectiveEntry.enabled === false) effectiveEntry = { ...effectiveEntry, enabled: true };
+  }
+  problems.push(...auditEntry(effectiveEntry, { url }));
+  const listed = list("omp", ["plugin", "list", "--json"], workspace);
+  const entry = resolveOmpPlugin(listed, { workspace, userPlugins: path.dirname(paths.omp.plugins) });
+  const version = entry.version;
   return {
     host: "omp",
-    configPath: paths.omp.config,
+    configPath: selected?.file ?? paths.omp.config,
     problems,
     version,
-    versionOk: version === PLUGIN_VERSION,
-    note: entry?.path === undefined ? "plugin not installed" : null,
+    versionOk: entry.enabled && version === PLUGIN_VERSION,
+    unknown,
+    note: entry.note,
   };
 }
 
-function auditClaude({ paths, url }) {
-  const listed = cliJson("claude", ["plugin", "list", "--json"]);
-  const entry = (Array.isArray(listed) ? listed : []).find((candidate) => candidate?.id === "omp-spec-kit@omp-spec-kit") ?? null;
-  const installPath = entry?.installPath ?? null;
-  const candidates = [path.join(paths.claude.homeConfig)];
+function selectClaudePlugin(listed) {
+  if (!Array.isArray(listed)) return { entry: null, note: "Claude plugin list unavailable" };
+  const entries = listed.filter((candidate) => candidate?.id === "omp-spec-kit@omp-spec-kit");
+  if (entries.length > 1) return { entry: null, note: "multiple Claude plugin installations; active scope could not be verified" };
+  const entry = entries[0] ?? null;
+  return { entry, note: entry === null ? "plugin not installed" : entry.enabled === false ? "plugin is disabled" : null };
+}
+
+function inspectMcpConfig(file) {
+  let contents;
+  try {
+    contents = readFileSync(file, "utf8");
+  } catch (error) {
+    return { state: error?.code === "ENOENT" ? "absent" : "unreadable" };
+  }
+  try {
+    const config = JSON.parse(contents);
+    if (!config || typeof config !== "object" || Array.isArray(config) ||
+        (config.mcpServers !== undefined && (!config.mcpServers || typeof config.mcpServers !== "object" || Array.isArray(config.mcpServers)))) {
+      return { state: "invalid" };
+    }
+    return { state: "read", config };
+  } catch {
+    return { state: "invalid" };
+  }
+}
+
+export function auditClaude({ paths, url, workspace }, list = cliJson) {
+  const listed = list("claude", ["plugin", "list", "--json"], workspace);
+  const selection = selectClaudePlugin(listed);
+  const entry = selection.entry;
+  const candidates = [paths.claude.homeConfig];
   const problems = [];
-  const workspaceConfig = path.join(process.cwd(), ".mcp.json");
-  if (existsSync(workspaceConfig)) candidates.push(workspaceConfig);
   let inspected = null;
   for (const file of candidates) {
-    const config = readJson(file);
+    const result = inspectMcpConfig(file);
+    if (result.state === "unreadable" || result.state === "invalid") {
+      problems.push(`${path.basename(file)}: MCP config is ${result.state}`);
+      continue;
+    }
+    const config = result.config;
     if (config?.mcpServers?.["omp-spec-kit"] !== undefined) {
       inspected = file;
       problems.push(...auditEntry(config.mcpServers["omp-spec-kit"], { url }).map((problem) => `${path.basename(file)}: ${problem}`));
     }
   }
-  // The packaged plugin carries its own entry; it is the one Claude loads
-  // when no host-level config overrides it.
-  if (inspected === null && installPath !== null) {
-    const packaged = readJson(path.join(installPath, ".mcp.json"));
-    if (packaged?.mcpServers?.["omp-spec-kit"] !== undefined) {
-      inspected = path.join(installPath, ".mcp.json");
-      problems.push(
-        ...auditEntry(packaged.mcpServers["omp-spec-kit"], { url }).map((problem) => `plugin .mcp.json: ${problem}`),
-      );
-    }
-  }
+  if (inspected === null) problems.push("active MCP configuration for omp-spec-kit could not be verified");
   return {
     host: "claude",
     configPath: inspected,
     problems,
     version: entry?.version ?? null,
-    versionOk: entry?.version === PLUGIN_VERSION,
-    note: entry === null ? "plugin not installed" : null,
+    versionOk: entry?.enabled !== false && entry?.version === PLUGIN_VERSION,
+    note: selection.note,
   };
 }
 
@@ -258,16 +426,10 @@ function auditOpenCode({ paths, url }) {
 
 const AUDITS = { omp: auditOmp, claude: auditClaude, codex: auditCodex, opencode: auditOpenCode };
 
-function resolveProject(options) {
-  if (options.project !== null) return options.project;
-  const record = readJson(path.join(options.workspace, ".omp-spec-kit", "project.json"));
-  const project = typeof record?.project === "string" ? record.project : null;
-  return project !== null && isProjectIdentity(project) ? project : null;
-}
 
 
 /** Repairs go through the installers, never through hand-written config. */
-function repair(host, { url, project, workspace }) {
+function repair(host, { url, project, workspace, env }) {
   const shared = installerArguments(null, { url, project, workspace });
   const plans = {
     omp: ["install-host.mjs", ["--host", "omp", ...shared]],
@@ -277,8 +439,10 @@ function repair(host, { url, project, workspace }) {
   };
   const [script, args] = plans[host];
   const result = spawnSync(process.execPath, [path.join(REPOSITORY_ROOT, "scripts", script), ...args], {
+    cwd: workspace,
     encoding: "utf8",
     windowsHide: true,
+    env: { ...process.env, ...env },
     timeout: 300000,
   });
   const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
@@ -286,7 +450,14 @@ function repair(host, { url, project, workspace }) {
   return { ok: true, detail: output.split("\n").find((line) => line.includes("installed copy")) ?? "reinstalled" };
 }
 
-function repairClaude({ url, project, workspace }) {
+function repairClaude({ url, project, workspace, configPath, env }, { spawn = spawnSync, list = cliJson } = {}) {
+  try {
+    preflightUserConfig(env);
+    assertOutsideGitRepository(configPath);
+    preflightClaudeMcpConfig(configPath, url);
+  } catch (error) {
+    return { ok: false, detail: `Claude preflight failed: ${error.message}` };
+  }
   // Claude owns its plugin copies, so the version is moved by its own CLI;
   // the config half is still written by the installer.
   const commands = [
@@ -294,16 +465,23 @@ function repairClaude({ url, project, workspace }) {
     ["claude", ["plugin", "update", "omp-spec-kit@omp-spec-kit"]],
   ];
   for (const [command, args] of commands) {
-    spawnSync(command, args, { encoding: "utf8", windowsHide: true, timeout: 300000, shell: process.platform === "win32" });
+    const result = spawn(command, args, { cwd: workspace, encoding: "utf8", windowsHide: true, timeout: 300000, shell: process.platform === "win32", env: { ...process.env, ...env } });
+    if (result.error || result.status !== 0) return { ok: false, detail: `Claude plugin update failed (${result.status ?? result.error?.code ?? "unknown"})` };
   }
-  const config = spawnSync(
+  const config = spawn(
     process.execPath,
-    [path.join(REPOSITORY_ROOT, "scripts", "install-host.mjs"), ...installerArguments("claude", { url, project, workspace })],
-    { encoding: "utf8", windowsHide: true, timeout: 300000 },
+    [path.join(REPOSITORY_ROOT, "scripts", "install-host.mjs"), ...installerArguments("claude", { url, project, workspace }), "--config", configPath],
+    { cwd: workspace, encoding: "utf8", windowsHide: true, timeout: 300000, env: { ...process.env, ...env } },
   );
-  const listed = cliJson("claude", ["plugin", "list", "--json"]);
-  const entry = (Array.isArray(listed) ? listed : []).find((candidate) => candidate?.id === "omp-spec-kit@omp-spec-kit");
-  if (entry?.version !== PLUGIN_VERSION) {
+  if (config.error || config.status !== 0) {
+    const detail = `${config.stderr ?? ""}${config.stdout ?? ""}`.trim().split("\n").slice(-2).join(" ").slice(0, 300);
+    return { ok: false, detail: `Claude MCP config installation failed (${config.status ?? config.error?.code ?? "unknown"})${detail ? `: ${detail}` : ""}` };
+  }
+  const listed = list("claude", ["plugin", "list", "--json"], workspace);
+  const selection = selectClaudePlugin(listed);
+  const entry = selection.entry;
+  if (entry === null) return { ok: false, detail: selection.note };
+  if (entry?.enabled === false || entry?.version !== PLUGIN_VERSION) {
     return { ok: false, detail: `claude still reports ${entry?.version ?? "nothing"}; ${(config.stderr ?? "").trim().slice(0, 120)}` };
   }
   return { ok: true, detail: `claude plugin updated to ${entry.version}` };
@@ -409,32 +587,30 @@ function discoverUrl(paths) {
   return null;
 }
 
-export async function run(argv, env = process.env, out = console.log) {
+export async function run(argv, env = process.env, out = console.log, dependencies = {}) {
   const options = parseArgs(argv, env);
-  const paths = hostPaths();
+  const paths = dependencies.paths ?? hostPaths();
+  const list = dependencies.list ?? cliJson;
   const discovered = options.url === null ? discoverUrl(paths) : null;
   if (options.url === null && discovered === null) {
     throw new Error("--url or OMP_SPEC_REGISTRY_URL is required: no installed host config declares a registry url");
   }
   const url = options.url ?? discovered.url;
   const urlSource = options.urlSource ?? discovered.source;
-  const project = options.fix ? resolveProject(options) : null;
-  if (options.fix && project === null) {
-    throw new Error("--project owner/project (or a workspace record) is required to repair a host");
-  }
+  const project = options.project;
 
   const repairs = [];
   for (const host of options.hosts) {
     if (!options.fix) continue;
-    const audit = AUDITS[host]({ paths, url });
+    const audit = AUDITS[host]({ paths, url, workspace: options.workspace }, list);
     if (audit.problems.length === 0 && audit.versionOk) continue;
-    const result = host === "claude" ? repairClaude({ url, project, workspace: options.workspace }) : repair(host, { url, project, workspace: options.workspace });
+    const result = host === "claude" ? repairClaude({ url, project, workspace: options.workspace, configPath: paths.claude.homeConfig, env }, { spawn: dependencies.spawn ?? spawnSync, list }) : repair(host, { url, project, workspace: options.workspace, env });
     repairs.push({ host, ...result });
   }
 
-  const rows = options.hosts.map((host) => AUDITS[host]({ paths, url }));
-  const registry = await probeWithFallback(url, resolveTokens(env));
-  const tokenDrift = persistedTokenDiffers(env);
+  const rows = options.hosts.map((host) => AUDITS[host]({ paths, url, workspace: options.workspace }, list));
+  const registry = await probeWithFallback(url, (dependencies.resolveTokens ?? resolveTokens)(env));
+  const tokenDrift = (dependencies.persistedTokenDiffers ?? persistedTokenDiffers)(env);
 
   out(`omp-spec-kit@${PLUGIN_VERSION} — host delivery (${options.fix ? "repair" : "audit"})`);
   out(`registry url: ${url} (from ${urlSource})`);
@@ -443,7 +619,8 @@ export async function run(argv, env = process.env, out = console.log) {
   let healthy = true;
   for (const row of rows) {
     const version = row.version === null ? "not installed" : `${row.version}${row.versionOk ? "" : ` (repo ${PLUGIN_VERSION})`}`;
-    const state = row.problems.length === 0 && row.versionOk ? "ok" : "BROKEN";
+    const concreteProblems = row.problems.some((problem) => !problem.startsWith("UNKNOWN:"));
+    const state = concreteProblems || !row.versionOk ? "BROKEN" : row.unknown ? "UNKNOWN" : "ok";
     if (state !== "ok") healthy = false;
     out(formatRow([row.host, version, row.configPath === null ? "none" : path.basename(row.configPath), state], widths));
     for (const problem of row.problems) out(`           - ${problem}`);

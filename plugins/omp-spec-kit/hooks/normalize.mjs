@@ -4,7 +4,7 @@ import path from "node:path";
 // Claude Code names this plugin's MCP tools mcp__plugin_<plugin>_<server>__<tool>.
 // The classifier derives the same tools as mcp__omp_spec_kit_<tool> (see
 // createMCPToolName in src/enforcement/classifier.js).
-const CLAUDE_MCP_PREFIX = "mcp__plugin_omp-spec-kit_omp-spec-kit__";
+export const CLAUDE_MCP_PREFIX = "mcp__plugin_omp-spec-kit_omp-spec-kit__";
 const CLASSIFIER_MCP_PREFIX = "mcp__omp_spec_kit_";
 
 // Git Bash and Cygwin hand tools /c/Users/x (or /cygdrive/c/Users/x). The

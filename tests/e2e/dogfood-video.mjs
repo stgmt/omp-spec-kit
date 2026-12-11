@@ -4,14 +4,23 @@
  * cursor + click ripple + per-action captions, chapter title cards,
  * ffmpeg concat → one mp4.
  *
+ * First prepare a fresh run-owned contour, then bootstrap it with
+ * `node tests/e2e/run-live.mjs --bootstrap-only` and run this script with
+ * the same SPEC_AUTH_E2E_* environment. It refuses an unowned contour.
+ * PowerShell, from the repository root:
+ *   $owned = node --input-type=module -e 'import {prepareOwnedContour} from "./tests/e2e/lib/owned-contour.mjs"; console.log(JSON.stringify(await prepareOwnedContour()))' | ConvertFrom-Json
+ *   $owned.PSObject.Properties | ForEach-Object { [Environment]::SetEnvironmentVariable($_.Name, $_.Value, "Process") }
+ *   node tests/e2e/run-live.mjs --bootstrap-only
  *   node tests/e2e/dogfood-video.mjs
+ *   node tests/e2e/spec-board-lineage.mjs  # optional, before cleanup
+ *   node scripts/cleanup-owned-delivery.mjs
  *
- * Output: %TEMP%/spec-dogfood-video/omp-spec-kit-onboarding.mp4
+ * Output: omp-spec-kit-onboarding.mp4 in a new %TEMP%/omp-spec-video-<id> directory.
+ * The printed output directory is not removed by contour cleanup.
  */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { chromium } from "playwright-core";
@@ -19,7 +28,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { browserLogin } from "./lib/browser.mjs";
 import { ADMIN_PASSWORD, APP_NAME } from "./lib/bootstrap.mjs";
-import { createYouTrackAdmin } from "./lib/youtrack.mjs";
+import { createYouTrackAdmin, withTemporaryPermanentToken } from "./lib/youtrack.mjs";
 import {
   EXT_TENANT,
   EXT_USERS,
@@ -28,13 +37,22 @@ import {
   extAdmin,
   extBindBody,
 } from "./lib/idp-fixture.mjs";
-import { compose, SERVICE_URL, waitFor } from "./lib/compose.mjs";
+import { compose, SERVICE_URL } from "./lib/compose.mjs";
+import { safeDockerEnvironment } from "./lib/owned-contour.mjs";
+import { dogfoodFixtureSlugs, guardDogfoodMcp, prepareDogfoodVideo, protectDogfoodBrowser, verifyDogfoodTarget, verifyDogfoodUrl } from "./lib/dogfood-video-context.mjs";
+import { seedDeliveryDemo } from "../helpers/delivery-demo.mjs";
+import { projectDogfoodFixture } from "./lib/dogfood-projection.mjs";
+import { provisionSpecProjection } from "../../skills/spec-stack-setup/provision-spec.mjs";
+import { cardKey } from "../../src/adapters/youtrack-projection.js";
+import { assertDogfoodLineage } from "./lib/dogfood-lineage.mjs";
+import { concatDogfoodVideo } from "./lib/dogfood-video-output.mjs";
 
 const execFileAsync = promisify(execFile);
-const OUT = "C:/Users/stigm/AppData/Local/Temp/spec-dogfood-video";
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
-const APP_ZIP_FILE = (await readdir(path.join(REPO_ROOT, "dist"))).filter((f) => f.startsWith(`${APP_NAME}-`) && f.endsWith(".zip")).sort().pop();
-const APP_ZIP_PATH = path.join(REPO_ROOT, "dist", APP_ZIP_FILE);
+let VIDEO;
+let VIDEO_SPECS;
+let OUT;
+let APP_ZIP_PATH;
 const EXT_REPO_URL = "git://spec-git/acme-specs.git";
 const EXT_REPO_PATH = "/srv/git/acme-specs.git";
 const basicAuth = `Basic ${Buffer.from(`admin:${ADMIN_PASSWORD}`).toString("base64")}`;
@@ -80,9 +98,9 @@ const CURSOR_JS = `(() => {
 
 async function newRecording(browser, name) {
   const dir = path.join(OUT, name);
-  await rm(dir, { recursive: true, force: true });
-  await mkdir(dir, { recursive: true });
+  await mkdir(dir);
   const context = await browser.newContext({ viewport: VP, recordVideo: { dir, size: VP }, acceptDownloads: true });
+  await protectDogfoodBrowser(context, VIDEO);
   await context.addInitScript(CURSOR_JS);
   const page = await context.newPage();
   page.setDefaultTimeout(60_000);
@@ -223,14 +241,16 @@ function mcpTransportFromSnippet(snippet) {
   const url = new URL(server.url);
   if (url.hostname === "spec-registryd") {
     url.hostname = "127.0.0.1";
-    url.port = "8643";
+    url.port = new URL(SERVICE_URL).port;
   }
+  assert.equal(url.origin, SERVICE_URL, "MCP snippet must address this run's registry service");
+  assert.equal(url.pathname, "/mcp");
+  verifyDogfoodUrl(VIDEO, url);
   return new StreamableHTTPClientTransport(url, { requestInit: { headers: server.headers } });
 }
-
 async function mcpCallWithSnippet(snippet, toolName, args) {
   const transport = mcpTransportFromSnippet(snippet);
-  const client = new Client({ name: "dogfood-video", version: "1.0.0" }, { capabilities: {} });
+  const client = guardDogfoodMcp(new Client({ name: "dogfood-video", version: "1.0.0" }, { capabilities: {} }), VIDEO);
   await client.connect(transport);
   try {
     const tools = await client.listTools();
@@ -243,7 +263,7 @@ async function mcpCallWithSnippet(snippet, toolName, args) {
 
 async function mcpSession(snippet) {
   const transport = mcpTransportFromSnippet(snippet);
-  const client = new Client({ name: "dogfood-video-agent", version: "1.0.0" }, { capabilities: {} });
+  const client = guardDogfoodMcp(new Client({ name: "dogfood-video-agent", version: "1.0.0" }, { capabilities: {} }), VIDEO);
   await client.connect(transport);
   return client;
 }
@@ -404,6 +424,7 @@ async function currentPassword(browser, login, password, baseUrl) {
     // users carry passwordChangeRequired; the wizard-created admin does
     // not, so re-probe afterwards and return whichever value truly works.
     const ctx = await browser.newContext();
+    await protectDogfoodBrowser(ctx, VIDEO);
     const warm = await ctx.newPage();
     await browserLogin(warm, login, password, baseUrl).catch(() => {});
     await ctx.close();
@@ -519,6 +540,7 @@ async function openIssue(page, idReadable, cap, quest = null) {
 
 /** REST helper for the customer YouTrack (admin basic auth). */
 async function extRest(method, route, body) {
+  verifyDogfoodUrl(VIDEO, `${EXT_YT_HOST_URL}${route}`);
   const r = await fetch(`${EXT_YT_HOST_URL}${route}`, {
     method,
     headers: { authorization: basicAuth, "content-type": "application/json", accept: "application/json" },
@@ -535,209 +557,26 @@ async function extRest(method, route, body) {
  * project and its fields are one-time admin work — exactly what a customer
  * admin does once, so it lives in pre-stage, not on camera.
  */
-async function provisionSpecProject() {
-  const me = (await extRest("GET", "/api/users/me?fields=id")).body;
-  const projects = (await extRest("GET", "/api/admin/projects?fields=id,shortName")).body ?? [];
-  let spec = projects.find((p) => p.shortName === "SPEC");
-  if (!spec) {
-    const res = await extRest("POST", "/api/admin/projects?fields=id,shortName", { name: "Spec", shortName: "SPEC", leader: { id: me.id } });
-    assert.equal(res.status, 200, `SPEC project create failed: ${JSON.stringify(res.body)}`);
-    spec = res.body;
-  }
-  // Drop stale cards from a previous recording — the projection reconciles
-  // but a clean slate keeps the dashboard honest.
-  const stale = (await extRest("GET", "/api/issues?query=project:SPEC&fields=id&$top=500")).body ?? [];
-  for (const it of stale) await extRest("DELETE", `/api/issues/${it.id}`);
+/** Shared setup provisioner supplies every supported SpecKind and Type. */
 
-  // The customer's team must be able to READ the SPEC project — the board
-  // widget queries `project: SPEC` as the viewer, and an invisible project
-  // is an invalid query value, not just an empty result.
-  const specHub = (await extRest("GET", "/hub/api/rest/projects?query=SPEC&fields=id,key,name")).body?.projects?.find((p) => p.key === "SPEC");
-  for (const login of ["mia", "noa"]) {
-    const u = (await extRest("GET", `/hub/api/rest/users?query=login:${login}&fields=id,login`)).body?.users?.find((x) => x.login === login);
-    if (u && specHub) await extRest("POST", `/hub/api/rest/projects/${specHub.id}/team/users`, { id: u.id });
-  }
-
-  const globals = { SpecId: "text", ContentHash: "text", Evidence: "text", SpecKind: "enum[1]" };
-  const existing = (await extRest("GET", "/api/admin/customFieldSettings/customFields?fields=id,name")).body ?? [];
-  const ids = new Map(existing.map((f) => [f.name, f.id]));
-  for (const [name, fieldType] of Object.entries(globals)) {
-    if (ids.has(name)) continue;
-    const res = await extRest("POST", "/api/admin/customFieldSettings/customFields?fields=id,name", { fieldType: { id: fieldType }, name });
-    assert.equal(res.status, 200, `field ${name} create failed: ${JSON.stringify(res.body)}`);
-    ids.set(name, res.body.id);
-  }
-  const attached = new Set(((await extRest("GET", `/api/admin/projects/${spec.id}/customFields?fields=field(name)`)).body ?? []).map((r) => r.field?.name));
-  for (const name of ["SpecId", "ContentHash", "Evidence"]) {
-    if (attached.has(name)) continue;
-    const res = await extRest("POST", `/api/admin/projects/${spec.id}/customFields?fields=id`, {
-      $type: "TextProjectCustomField", field: { id: ids.get(name) }, canBeEmpty: true,
-    });
-    assert.equal(res.status, 200, `attach ${name} failed: ${JSON.stringify(res.body)}`);
-  }
-  if (!attached.has("SpecKind")) {
-    let bundle = (await extRest("GET", "/api/admin/customFieldSettings/bundles/enum?fields=id,name&query=SpecKind")).body?.[0];
-    if (!bundle) {
-      const res = await extRest("POST", "/api/admin/customFieldSettings/bundles/enum?fields=id", {
-        name: "SpecKind values",
-        values: [{ name: "ROADMAP" }, { name: "FUNCTIONAL_REQUIREMENT" }, { name: "TASK" }],
-      });
-      assert.equal(res.status, 200, `SpecKind bundle failed: ${JSON.stringify(res.body)}`);
-      bundle = res.body;
-    }
-    // Typed entity refs are mandatory here — bare ids return 500.
-    const res = await extRest("POST", `/api/admin/projects/${spec.id}/customFields?fields=id`, {
-      $type: "EnumProjectCustomField",
-      field: { id: ids.get("SpecKind"), $type: "CustomField" },
-      bundle: { id: bundle.id, $type: "EnumBundle" },
-      canBeEmpty: true, emptyFieldText: "No SpecKind",
-    });
-    assert.equal(res.status, 200, `attach SpecKind failed: ${JSON.stringify(res.body)}`);
-  }
-  // The stock duplicates workflow throws runtime errors on this fixture
-  // instance (dangling duplicate links from deleted probe issues) and blocks
-  // ALL issue creation — detach it from every project.
-  const allProjects = (await extRest("GET", "/api/admin/projects?fields=id,shortName")).body ?? [];
-  for (const p of allProjects) {
-    const workflows = (await extRest("GET", `/api/admin/projects/${p.id}/workflows?fields=id,workflow(name)`)).body ?? [];
-    for (const w of workflows) {
-      if (w.workflow?.name?.includes("duplicates")) await extRest("DELETE", `/api/admin/projects/${p.id}/workflows/${w.id}`);
-    }
-  }
-  return spec;
-}
-
-/** The envelope's `ok` only means the call parsed — a refused patch carries
- *  `data.outcome === "REFUSED"` (e.g. ELICITATION_REQUIRED) and commits
- *  nothing. Returns { j, refused } — callers decide how to surface it. */
-function patchOutcome(r) {
-  const j = JSON.parse(r.content?.[0]?.text ?? "{}");
-  return { j, refused: j.data?.outcome === "REFUSED" ? j.data.error ?? { code: "REFUSED" } : (j.ok === false ? j.error ?? { code: "ERR" } : null) };
-}
-
-/** Seed corpus via real MCP calls — the customer's pre-existing specs. */
-async function seedTenantCorpus(mcp, issueId) {
-  let n = 0;
-  // requestIds must be unique per run — the service replays a cached APPLIED
-  // for a known (requestId, payload) pair without committing anything.
-  const stamp = Date.now();
-  const patch = async (spec, intent, extra = {}) => {
-    const args = { intent, requestId: `seed-${stamp}-${++n}`, reason: "existing specs", spec, dryRun: false, ...extra };
-    // ELICITATION_REQUIRED is a one-shot gate per (spec, doc); CONFLICT can
-    // be a post-migrate read race — both resolve on a clean retry.
-    let { j, refused } = patchOutcome(await mcp.callTool({ name: "spec_patch", arguments: args }));
-    for (const code of ["ELICITATION_REQUIRED", "CONFLICT"]) {
-      if (refused?.code !== code) continue;
-      await new Promise((r) => setTimeout(r, 2_000));
-      ({ j, refused } = patchOutcome(await mcp.callTool({ name: "spec_patch", arguments: { ...args, requestId: `seed-${stamp}-${++n}-${code}` } })));
-    }
-    log(`seed ${intent} ${spec}: ok=${j.ok} outcome=${j.data?.outcome ?? "-"} ${refused?.code ?? j.error?.message ?? ""}`.slice(0, 140));
-    assert.ok(j.ok !== false && !refused, `seed ${intent} ${spec}: ${refused?.code ?? j.error?.message ?? "failed"} ${refused?.message ?? ""}`);
-    assert.equal(j.data?.outcome, "APPLIED", `seed ${intent} ${spec}: expected APPLIED, got ${j.data?.outcome}`);
-    return j;
+/** The synthetic owner accepts only the exact checked-in demo fixture.
+ * seedDeliveryDemo reads every document at one snapshot, uses guided typed
+ * authoring and makes an explicitly test-only review before creating tasks. */
+async function seedVideoFixture(mcp, spec) {
+  const call = async (name, args) => {
+    const result = await mcp.callTool({ name, arguments: args });
+    return result.structuredContent ?? JSON.parse(result.content?.[0]?.text ?? "{}");
   };
-  const claim = async (spec) => {
-    const r = await mcp.callTool({ name: "spec_claim", arguments: { spec } });
-    assert.ok(JSON.parse(r.content[0].text).ok !== false, `claim ${spec} failed`);
-  };
-  const release = (spec) => mcp.callTool({ name: "spec_release", arguments: { spec } }).catch(() => {});
-  // Doc-level append tolerant of partial state: insert_at_eof when the doc
-  // exists, replace_document (create) when it doesn't.
-  const appendDoc = async (spec, document, text, title) => {
-    try {
-      await patch(spec, "patch", { operations: [{ kind: "insert_at_eof", document, text }] });
-    } catch (e) {
-      if (!/does not exist/.test(e.message)) throw e;
-      await patch(spec, "patch", { operations: [{ kind: "replace_document", document, content: `# ${title}\n\nStatus: DRAFT\n${text}` }] });
-    }
-  };
-  // AC-3.1: task definitions enter TASKS.md only through the canonical
-  // operation, and admission needs L2 (criteria plus a non-stub design).
-  const createTask = async (spec, { entity, subject, requirements, description }) => {
-    try {
-      await patch(spec, "patch", {
-        operations: [{ kind: "create_task", document: "TASKS.md", entity, subject, requirements, description }],
-      });
-    } catch (e) {
-      // A re-run finds the definition already there; that is not a failure.
-      if (!/already exists|CONFLICT/u.test(e.message)) throw e;
-    }
-  };
-  const writeDesign = (spec, text) =>
-    patch(spec, "patch", {
-      operations: [
-        {
-          kind: "replace_document",
-          document: "DESIGN.md",
-          content: `# ${spec} — дизайн\n\nStatus: DRAFT\n\n${text}\n`,
-        },
-      ],
-    });
-  // Idempotent: a re-run may find leftovers — skip what already exists.
-  // The catalog returns { kind: "specs", specs: ["slug", ...] }.
-  const cat = await mcp.callTool({ name: "spec_catalog", arguments: { view: "specs" } });
-  const catData = JSON.parse(cat.content?.[0]?.text ?? "{}").data ?? {};
-  const have = new Set(Array.isArray(catData.specs) ? catData.specs : []);
-
-  if (!have.has("acme-portal")) {
-    // Their existing spec — the portal work that predates this demo.
-    await claim("acme-portal");
-    try { await patch("acme-portal", "createSpec", { title: "Acme Portal" }); }
-    catch (e) { if (!/already exists|SPEC_EXISTS|EXISTS/i.test(e.message)) throw e; }
-    await appendDoc("acme-portal", "FR.md",
-      "\n## FR-1 — Журнал аудита админ-действий\n\nСистема ДОЛЖНА записывать каждое действие администратора: кто, когда и что изменил.\n", "Acme Portal");
-    await appendDoc("acme-portal", "NFR.md",
-      "\n## NFR-SEC-1 — Журнал не редактируется\n\nЗаписи аудита ДОЛЖНЫ быть append-only: ни администратор, ни сама система не могут изменить или удалить запись задним числом.\n", "Acme Portal");
-    await appendDoc("acme-portal", "ACCEPTANCE_CRITERIA.md",
-      "\n## AC-1.1 — Видимость записи\n\n**Given** админ изменил настройку, **when** открыт журнал аудита, **then** запись содержит автора, время и diff изменения.\n", "Acme Portal");
-    await writeDesign(
-      "acme-portal",
-      "Журнал аудита пишется в append-only таблицу: каждая запись хранит автора, время, тип действия и diff настройки. " +
-        "Чтение журнала идёт через отдельный эндпоинт с ролевым фильтром; редактирование запрещено на уровне прав базы. " +
-        "Ретенция — три года, экспорт раз в сутки, целостность проверяется хэшем каждой записи.",
-    );
-    await createTask("acme-portal", {
-      entity: "TASK-1",
-      subject: "Аудит-лог в админке",
-      requirements: ["FR-1"],
-      description: "действия админов видны в журнале аудита",
-    });
-    await release("acme-portal");
-  }
-
-  if (!have.has("roadmap-growth")) {
-    // Their roadmap — a milestone task refs the covered spec's FR, which is
-    // what deriveScope reads: REFS/IMPLEMENTS edges from the roadmap spec's
-    // own FR/TASK nodes define coverage and feed assembleRoadmap.
-    await claim("roadmap-growth");
-    try { await patch("roadmap-growth", "createSpec", { title: "Growth roadmap" }); }
-    catch (e) { if (!/already exists|SPEC_EXISTS|EXISTS/i.test(e.message)) throw e; }
-    try { await patch("roadmap-growth", "createRoadmap", { title: "Growth roadmap" }); }
-    catch (e) { if (!/already|exist|marker/i.test(e.message)) throw e; }
-    await appendDoc("roadmap-growth", "ROADMAP.md", `\n## Scope\n\n**Refs:** acme-portal:FR-1\n`, "Growth roadmap");
-    await appendDoc("roadmap-growth", "FR.md",
-      "\n## FR-1 — Портал показывает аудит и выкат\n\nПортал ДОЛЖЕН показывать администраторам журнал аудита и статус выката изменений.\n", "Growth roadmap");
-    await appendDoc("roadmap-growth", "ACCEPTANCE_CRITERIA.md",
-      "\n## AC-1.1 — Аудит виден в портале\nCovers: FR-1\n\nGiven админ открыл портал, when он смотрит журнал аудита, then записи читаются из Acme Portal без ручной выгрузки.\n", "Growth roadmap");
-    await writeDesign(
-      "roadmap-growth",
-      "Роадмап держит только вехи: каждая веха ссылается на требование покрываемой спеки и не дублирует её формулировку. " +
-        "Скоуп собирается из REFS/IMPLEMENTS рёбер узлов самого роадмапа, поэтому ручной список специй не ведётся. " +
-        "Порядок вех задаётся milestone-полями, а выкат отмечается сменой статуса задачи, а не правкой документа.",
-    );
-    await createTask("roadmap-growth", {
-      entity: "TASK-1",
-      subject: "Портал: аудит и контроль",
-      requirements: ["acme-portal:FR-1"],
-      description: "аудит выкачен на портал",
-    });
-    try { await patch("roadmap-growth", "assembleRoadmap"); }
-    catch (e) { log(`assembleRoadmap skipped: ${e.message.slice(0, 100)}`); }
-    await release("roadmap-growth");
-  }
+  let proof;
+  const result = await seedDeliveryDemo({ call, project: "acme/gamma", spec, onCreated: (created) => { proof = created; } });
+  assert.deepEqual(result.pendingReviews ?? [], []);
+  assert.equal(proof?.spec, spec, "video fixture must be created by this run");
+  VIDEO.fixtureProofs.push(proof);
+  log("synthetic fixture " + spec + " reviewed by test owner (not a user approval)");
 }
 
 async function serviceRest(token, method, route, body) {
+  verifyDogfoodUrl(VIDEO, `${SERVICE_URL}${route}`);
   const response = await fetch(`${SERVICE_URL}${route}`, {
     method,
     headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
@@ -751,55 +590,37 @@ async function serviceRest(token, method, route, body) {
  * specs repo and project the graph into their YouTrack (spec-graph-sync).
  * Runs off-camera with a caption — a cron job, not a person.
  */
-async function runProjectionSync(extA2, adminUserId, extServiceIds) {
-  const cloneDir = path.join(OUT, "acme-specs-sync");
-  await rm(cloneDir, { recursive: true, force: true });
-  await execFileAsync("git", ["clone", "-q", "git://127.0.0.1:9418/acme-specs.git", cloneDir], { timeout: 60_000 });
-  const syncToken = (await extA2.createPermanentToken({ userId: adminUserId, name: "video-sync", serviceIds: extServiceIds })).token;
-  const { stdout } = await execFileAsync(
-    process.execPath,
-    [path.join(REPO_ROOT, "scripts", "spec-graph-sync.mjs"), "--host", EXT_YT_HOST_URL, "--project", "SPEC"],
-    {
-      cwd: REPO_ROOT,
-      env: { ...process.env, OMP_SPEC_KIT_ROOT: path.join(cloneDir, "acme", "gamma"), YOUTRACK_TOKEN: syncToken },
-      timeout: 120_000,
-    },
-  );
-  assert.match(stdout, /"outcome":"SYNCED"/, `sync failed: ${stdout.slice(-400)}`);
-  return stdout;
+async function runProjectionSync(extA, adminUserId, extServiceIds, reviewerToken, projectId) {
+  const syncToken = (await extA.createPermanentToken({ userId: adminUserId, name: "video-sync", serviceIds: extServiceIds })).token;
+  return projectDogfoodFixture({ context: VIDEO, trackerToken: syncToken, registryToken: reviewerToken, projectId });
 }
-
 async function collectVideos(dir) {
   const files = (await readdir(dir)).filter((f) => f.endsWith(".webm")).map((f) => path.join(dir, f));
   files.sort();
   return files;
 }
 
-async function concatToMp4(parts, outFile) {
-  const listFile = path.join(OUT, "concat.txt");
-  await writeFile(listFile, parts.map((p) => `file '${p.replace(/\\/g, "/")}'`).join("\n"));
-  await execFileAsync("ffmpeg", [
-    "-y", "-f", "concat", "-safe", "0", "-i", listFile,
-    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-movflags", "+faststart",
-    outFile,
-  ], { timeout: 300_000 });
-}
-
 async function main() {
-  await mkdir(OUT, { recursive: true });
-  const admin = createYouTrackAdmin({ login: "admin", password: ADMIN_PASSWORD });
+  VIDEO = await prepareDogfoodVideo();
+  VIDEO.fixtureProofs = [];
+  VIDEO_SPECS = dogfoodFixtureSlugs(VIDEO.owner.id);
+  OUT = VIDEO.scratch;
+  log(`video output (preserved after cleanup): ${VIDEO.outputFile}`);
+  const zip = (await readdir(path.join(REPO_ROOT, "dist"))).filter((f) => f.startsWith(APP_NAME + "-") && f.endsWith(".zip")).sort().pop();
+  assert.ok(zip, "build the app ZIP before recording");
+  APP_ZIP_PATH = path.join(REPO_ROOT, "dist", zip);
+  const beforeMutation = (url) => verifyDogfoodUrl(VIDEO, url);
+  const admin = createYouTrackAdmin({ login: "admin", password: ADMIN_PASSWORD, beforeMutation });
   const app = await admin.appByName(APP_NAME).catch(() => null);
   assert.ok(app, "spec-graph-app must be installed on the operator YouTrack");
 
   // Pre-stage the tenant world so the story flows without dead air. The
   // customer YouTrack already exists — the demo shows only OUR app install.
   log("pre-staging ext YouTrack + ACME project + tenant repo");
-  const ext = await ensureExtYoutrack({ logger: log });
-  const carol = await admin.findUserByLogin("carol");
-  const serviceIds = [await admin.youtrackServiceId(), await admin.hubServiceId()];
-  const ownerToken = await admin.createPermanentToken({ userId: carol.id, name: "video-owner", serviceIds });
-  await serviceRest(ownerToken.token, "POST", "/idp/unbind", { tenant: EXT_TENANT });
-  const extA = extAdmin();
+  compose(["up", "-d", "youtrack-ext"]);
+  verifyDogfoodTarget(VIDEO, "youtrack-ext");
+  const ext = await ensureExtYoutrack({ logger: log, beforeMutation });
+  const extA = extAdmin({ beforeMutation });
   const extProject = await extA.createProject({ name: "Acme E2E", shortName: "ACME", leaderId: (await extA.meNative()).id });
   const hubProjectId = await extA.hubProjectId("ACME");
   for (const login of ["mia", "noa", "oda"]) {
@@ -809,55 +630,38 @@ async function main() {
   // camera. The project has the customer's own backlog (nothing about
   // spec-kit) — mia just opens her normal task and the panel is there.
   const extApp = await extA.appByName(APP_NAME).catch(() => null);
-  if (extApp) await extA.uninstallApp(extApp.id);
+  assert.equal(extApp, null, "the external fixture must not already contain the app");
   // The system-wide banner persists across runs — reset it so clip 1 shows
   // the admin enabling it from a clean slate and Mia meets it on camera.
   await extRest("POST", "/api/admin/globalSettings/appearanceSettings", { globalBanner: "", globalBannerEnabled: false });
-  const staleIssues = await fetch(`${EXT_YT_HOST_URL}/api/issues?query=project:ACME&fields=id`, {
-    headers: { authorization: basicAuth }, signal: AbortSignal.timeout(30_000),
-  }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
-  for (const it of staleIssues ?? []) {
-    await fetch(`${EXT_YT_HOST_URL}/api/issues/${it.id}`, { method: "DELETE", headers: { authorization: basicAuth }, signal: AbortSignal.timeout(30_000) });
-  }
   const seededIssues = [];
-  for (const summary of ["Перевести портал на SSO", "Лимиты API для мобильного клиента"]) {
-    const created = await fetch(`${EXT_YT_HOST_URL}/api/issues?fields=idReadable`, {
-      method: "POST",
-      headers: { authorization: basicAuth, "content-type": "application/json" },
-      body: JSON.stringify({ summary, project: { id: extProject.id } }),
-      signal: AbortSignal.timeout(30_000),
-    }).then(async (r) => {
-      assert.ok(r.ok, `seed issue failed: ${r.status}`);
-      return r.json();
-    });
-    seededIssues.push(created.idReadable);
+  for (const summary of ["Подготовить демонстрационную спеку", "Проверить демонстрационный граф"]) {
+    const created = await extRest("POST", "/api/issues?fields=idReadable", { summary, project: { id: extProject.id } });
+    assert.equal(created.status, 200, "seed issue failed: " + created.status);
+    seededIssues.push(created.body.idReadable);
   }
-  // Fresh tenant repo every recording — stale migrations break bind-verify.
-  // And drop the service's cached clone: after a bare-repo reset the old
-  // checkout still carries acme-portal etc., so the migration verify fails.
-  const mountKey = createHash("sha256").update(`${EXT_REPO_URL}|main`, "utf8").digest("hex").slice(0, 12);
-  await execFileAsync("docker", ["exec", "spec-auth-e2e-spec-git-1", "sh", "-c",
-    `rm -rf "${EXT_REPO_PATH}" && git init --bare --initial-branch=main "${EXT_REPO_PATH}"`]);
-  // Restart the service: its in-memory graph/services/claims/replay-map only
-  // refresh when git reports movement — a deleted-and-recreated clone leaves
-  // last run's specs visible forever. A restart is the honest reset.
-  await execFileAsync("docker", ["restart", "spec-auth-e2e-spec-registryd-1"], { timeout: 60_000 });
-  await waitFor(`${SERVICE_URL}/mcp`, {
-    timeoutMs: 90_000,
-    accept: (r) => r.status === 400 || r.status === 401 || r.status === 405 || r.ok,
-    label: "spec-registryd after restart",
-  });
-  await execFileAsync("docker", ["exec", "spec-auth-e2e-spec-registryd-1", "rm", "-rf", `/data/clones/${mountKey}`]);
+
+  // This is a new repository under the verified bind mount; never reset or
+  // delete a repository, including on a repeated or ambiguous run.
+  verifyDogfoodTarget(VIDEO, "spec-git");
+  await mkdir(VIDEO.repoPath, { mode: 0o777 });
+  if (process.platform !== "win32") await chmod(VIDEO.repoPath, 0o777);
+  assert.equal(await realpath(VIDEO.repoPath), VIDEO.repoPath, "tenant repository is not a real owned directory");
+  const gitTarget = verifyDogfoodTarget(VIDEO, "spec-git");
+  await execFileAsync("docker", ["exec", gitTarget.gitContainerId, "git", "init", "--bare",
+    "--initial-branch=main", EXT_REPO_PATH], { env: safeDockerEnvironment() });
 
   // Vendor-side step, off-camera — binding the customer's IdP is the
   // operator's job, not the customer's. One REST call binds their YouTrack
   // AND their specs repo (server migrates it). The response carries the
   // one-time install block the admin pastes into the app settings on camera.
-  const bindRes = await serviceRest(ownerToken.token, "POST", "/idp/bind", {
-    ...extBindBody({ serviceToken: ext.serviceToken }),
-    repo: { url: EXT_REPO_URL, token: "e2e-unused-git-daemon", branch: "main" },
-  });
-  await admin.revokePermanentTokens({ userId: carol.id, name: "video-owner" });
+  const carol = await admin.findUserByLogin("carol");
+  const serviceIds = [await admin.youtrackServiceId(), await admin.hubServiceId()];
+  const bindRes = await withTemporaryPermanentToken(admin, { userId: carol.id, name: "video-owner", serviceIds },
+    (token) => serviceRest(token, "POST", "/idp/bind", {
+      ...extBindBody({ serviceToken: ext.serviceToken }),
+      repo: { url: EXT_REPO_URL, token: "e2e-unused-git-daemon", branch: "main" },
+    }));
   assert.equal(bindRes.status, 200, `idp/bind failed: ${JSON.stringify(bindRes.body).slice(0, 300)}`);
   assert.ok(bindRes.body?.install?.serviceBridgeToken, "idp/bind returned no install block");
   assert.ok(bindRes.body?.repos?.["acme/gamma"]?.migrated?.commit, `repo bind did not migrate: ${JSON.stringify(bindRes.body?.repos)}`);
@@ -865,42 +669,26 @@ async function main() {
 
   // The SPEC projection target exists on any real customer instance once
   // the sync is adopted — project + fields are plain admin REST work.
-  await provisionSpecProject();
+  const projectionProject = await provisionSpecProjection(extA);
+  const specHub = (await extRest("GET", "/hub/api/rest/projects?query=SPEC&fields=id,key,name")).body?.projects?.find((p) => p.key === "SPEC");
+  if (!specHub) throw new Error("SPEC Hub project was not provisioned");
+  for (const login of ["mia", "noa"]) await extA.addUserToProjectTeam({ hubProjectId: specHub.id, userId: ext.users[login].id });
 
-  // Their pre-existing spec corpus: real spec_patch commits as mia, so the
-  // board already has a roadmap → requirement → task chain before the demo.
+  // An explicit synthetic owner reviews only newly-created, exact demo
+  // fixtures inside this fresh contour. This is never a real user decision.
   const extServiceIds = [await extA.youtrackServiceId(), await extA.hubServiceId()];
-  const miaSeedToken = (await extA.createPermanentToken({ userId: ext.users.mia.id, name: "video-seed", serviceIds: extServiceIds })).token;
-  // Previous recordings leave Mia's dashboards behind — wipe them so the
-  // on-camera "New dashboard" is the only one.
-  for (const d of (await fetch(`${EXT_YT_HOST_URL}/api/dashboards?fields=id`, { headers: { authorization: `Bearer ${miaSeedToken}` } }).then((r) => r.json()).catch(() => [])) ?? []) {
-    await fetch(`${EXT_YT_HOST_URL}/api/dashboards/${d.id}`, { method: "DELETE", headers: { authorization: `Bearer ${miaSeedToken}` } }).catch(() => {});
-  }
-  // Scope comes from the per-call project argument — the snippet never pins a
-  // connection-wide project, and writes must land in the customer's bound repo.
-  const seedMcp = await mcpSession({ mcpServers: { "omp-spec-kit": { url: `${SERVICE_URL}/mcp`, headers: { Authorization: `Bearer ${miaSeedToken}`, "X-Spec-Idp": EXT_TENANT } } } });
-  // The bind's migrate commit just landed — wait until the service's corpus
-  // view is FRESH (SPEC_REGISTRY_SYNC_MS=5000): gamma-spec present AND none
-  // of the previous recording's specs still visible. A stale view makes the
-  // seed skip creation entirely, and the agent later hits PATH_FORBIDDEN on
-  // documents that were never written.
-  {
-    const stale = /acme-portal|roadmap-growth|acme-sso|zz-probe/;
-    const deadline = Date.now() + 30_000;
-    for (;;) {
-      const cat = await seedMcp.callTool({ name: "spec_catalog", arguments: { project: "acme/gamma", view: "specs" } });
-      const specs = JSON.parse(cat.content?.[0]?.text ?? "{}").data?.specs ?? [];
-      if (specs.includes("gamma-spec") && !specs.some((s) => stale.test(s))) break;
-      if (Date.now() > deadline) throw new Error(`tenant corpus never settled: ${JSON.stringify(specs)}`);
-      await new Promise((r) => setTimeout(r, 1_000));
-    }
-  }
+  const reviewer = await extA.createUser({ login: "video-fixture-owner", password: "FixtureOwner!2026", email: "video-fixture-owner@example.invalid" });
+  await extA.addUserToGroup(ext.groups["ext-spec-users"].id, reviewer.id);
+  await extA.addUserToGroup(ext.groups["ext-spec-owners"].id, reviewer.id);
+  const reviewerToken = (await extA.createPermanentToken({ userId: reviewer.id, name: "video-fixture-owner", serviceIds: extServiceIds })).token;
+  const reviewerSnippet = { mcpServers: { "omp-spec-kit": { url: SERVICE_URL + "/mcp",
+    headers: { Authorization: "Bearer " + reviewerToken, "X-Spec-Idp": EXT_TENANT } } } };
+  const fixtureMcp = await mcpSession(reviewerSnippet);
   try {
-    await seedTenantCorpus(seedMcp, seededIssues[0]);
+    await seedVideoFixture(fixtureMcp, VIDEO_SPECS.existing);
   } finally {
-    await seedMcp.close();
+    await fixtureMcp.close();
   }
-
   const browser = await chromium.launch({ channel: "chrome", headless: false, slowMo: 160 });
   const parts = [];
   try {
@@ -909,43 +697,35 @@ async function main() {
       const { context, page, dir } = await newRecording(browser, "01-admin");
       await titleCard(page, "omp-spec-kit — подключаем к своему YouTrack", "Свой YouTrack + ZIP из релиза — ставится за пару минут", 3800);
 
-      // Honest prerequisite, on camera: the whole demo runs on a local
-      // docker-compose stack — and we show the actual `up -d` first, not a
-      // "trust me it is running" ps on a pre-existing stand.
+      // Show the status of the verified, already bootstrapped run-owned stack.
       {
         // Child processes inherit this shell's proxy env — strip it so the
         // curls we show hit localhost directly (same as a plain terminal).
         const noProxyEnv = { ...process.env, HTTP_PROXY: "", HTTPS_PROXY: "", http_proxy: "", https_proxy: "" };
-        const { stdout: upStdout, stderr: upStderr } = compose(["up", "-d"]);
-        // docker compose writes container status to stderr on Windows — merge both.
-        const upOut = `${upStdout}\n${upStderr}`;
         const { stdout: psTable } = compose(["ps", "--format", "table {{.Service}}\\t{{.Status}}\\t{{.Ports}}"]);
         const ytCode = (await execFileAsync("curl", ["-s", "-o", "NUL", "-w", "%{http_code}", EXT_YT_HOST_URL], { env: noProxyEnv }).catch(() => ({ stdout: "000" }))).stdout.trim();
         const svcCode = (await execFileAsync("curl", ["-s", "-o", "NUL", "-w", "%{http_code}", `${SERVICE_URL}/mcp`], { env: noProxyEnv }).catch(() => ({ stdout: "000" }))).stdout.trim();
-        const gitRefs = (await execFileAsync("git", ["ls-remote", "git://127.0.0.1:9418/acme-specs.git"], { env: noProxyEnv }).catch(() => ({ stdout: "(no refs — пустой репозиторий)" }))).stdout;
-        await termInit(page, "terminal — поднимаем стенд перед демо");
+        const gitProof = verifyDogfoodTarget(VIDEO, "spec-git");
+        const gitRefs = (await execFileAsync("docker", ["exec", gitProof.gitContainerId, "git",
+          "--git-dir=" + EXT_REPO_PATH, "show-ref"], { env: safeDockerEnvironment() })).stdout;
+        await termInit(page, "terminal — проверяем изолированный стенд");
         await page.waitForTimeout(600); // setContent wiped the cursor element — let the injector respawn
         await caption(page, [
           "Стенд — локальный docker-compose: YouTrack, git с спеками, сервис реестра",
-          "Поднимаем одной командой и проверяем, что всё отвечает",
+          "Проверяем подготовленный контур этой записи",
         ]);
         await termCmd(page, "cd tests/e2e", "стек описан одним compose.yml — работаем из его директории");
-        await termCmd(page, "docker compose up -d", "весь стенд одной командой — имя проекта задано полем name: в compose.yml");
-        // On an already-running stack compose prints short "Running" lines;
-        // keep only the container status lines so the output stays readable.
-        const upLines = upOut.split("\n").map((l) => l.trim()).filter((l) => /Running|Started|Healthy|Created|Running/.test(l));
-        await termOut(page, upLines.length ? upLines.slice(0, 8) : ["(тихо — все три контейнера уже подняты)"]);
-        await termCmd(page, "docker compose ps --format \"table {{.Service}}\\t{{.Status}}\\t{{.Ports}}\"", "что поднялось и на каких портах слушает (4 сервиса)");
+        await termCmd(page, "docker compose -p " + VIDEO.owner.project + " ps", "проверяем отдельный контур этой записи");
         await termOut(page, psTable.trimEnd().split("\n"));
         await termOut(page, ["# youtrack — внутренний IdP сервиса (авторизация), youtrack-ext — демо-инстанс из демо"], "#6a737d");
-        await termCmd(page, `curl -s -o NUL -w "%{http_code}" ${EXT_YT_HOST_URL}`, "YouTrack отвечает на :8082? ждём 200");
-        await termOut(page, [`${ytCode}   ← YouTrack на localhost:8082`], ytCode === "200" ? "#5fd98a" : "#ff7a7a");
-        await termCmd(page, `curl -s -o NUL -w "%{http_code}" ${SERVICE_URL}/mcp`, "сервис реестра спек слушает :8643? /mcp — только POST, поэтому 405 = жив");
-        await termOut(page, [`${svcCode}   ← spec-registryd на localhost:8643 (405 — эндпоинт ждёт MCP-POST, это норма)`], svcCode === "405" || svcCode === "200" ? "#5fd98a" : "#ff7a7a");
-        await termCmd(page, "git ls-remote git://127.0.0.1:9418/acme-specs.git", "git-репозиторий спек отвечает по git:// — выводит его refs");
+        await termCmd(page, `curl -s -o NUL -w "%{http_code}" ${EXT_YT_HOST_URL}`, "YouTrack отвечает на выделенном порту?");
+        await termOut(page, [`${ytCode}   ← YouTrack на ${EXT_YT_HOST_URL}`], ytCode === "200" ? "#5fd98a" : "#ff7a7a");
+        await termCmd(page, `curl -s -o NUL -w "%{http_code}" ${SERVICE_URL}/mcp`, "реестр отвечает на выделенном порту? /mcp ждёт POST");
+        await termOut(page, [`${svcCode}   ← spec-registryd на ${SERVICE_URL}`], svcCode === "405" || svcCode === "200" ? "#5fd98a" : "#ff7a7a");
+        await termCmd(page, "docker exec " + gitProof.gitContainerId.slice(0, 12) + " git --git-dir=" + EXT_REPO_PATH + " show-ref", "Git не публикует порт на хост; читаем refs внутри контейнера");
         await termOut(page, gitRefs.trimEnd().split("\n"));
         await termOut(page, [
-          "✓ стенд поднят и отвечает: YouTrack, git-репозиторий спек, spec-registryd — всё на 127.0.0.1",
+          "✓ отдельный контур отвечает: YouTrack и реестр на выделенных портах, Git внутри сети",
         ], "#5fd98a");
         await page.waitForTimeout(1_600);
       }
@@ -1137,14 +917,14 @@ async function main() {
       await questLog(page, miaQuest.goal, miaQuest.steps, 2);
       await caption(page, [
         "acme/gamma → acme-specs.git [active] — репозиторий спек привязан заранее, Мии настраивать нечего",
-        "Specs visible to you: 3 — там уже лежат спеки её проекта: gamma-spec, acme-portal, roadmap-growth",
+        `В проекте доступны gamma-spec и тестовая спека ${VIDEO_SPECS.existing}`,
       ]);
       await page.waitForTimeout(3_000);
 
       const { stdout: landed } = await execFileAsync("docker", [
-        "exec", "spec-auth-e2e-spec-git-1", "git", `--git-dir=${EXT_REPO_PATH}`,
+        "exec", verifyDogfoodTarget(VIDEO, "spec-git").gitContainerId, "git", `--git-dir=${EXT_REPO_PATH}`,
         "show", "spec-gamma-spec:.specs/gamma-spec/README.md",
-      ]);
+      ], { env: safeDockerEnvironment() });
       assert.match(landed, /Gamma Spec/i);
 
       await questLog(page, miaQuest.goal, miaQuest.steps, 3);
@@ -1226,129 +1006,72 @@ async function main() {
       await agentAppend(page, "tool",
         `<span style="color:#6fb4ff">→ youtrack REST</span>  GET /api/issues/${issueId}\n` +
         `<span style="color:#8b93a5">   ${(issue.summary ?? "").replace(/</g, "&lt;")}</span>`);
-      const catalogRes = await agent.callTool({ name: "spec_catalog", arguments: { view: "specs" } });
+      const catalogRes = await agent.callTool({ name: "spec_catalog", arguments: { project: "acme/gamma", view: "specs" } });
       const catalogJson = catalogRes.structuredContent ?? JSON.parse(catalogRes.content[0].text);
       const catalogSpecs = ((catalogJson?.data?.specs) ?? []).map((s) => s.slug ?? s).join(", ");
       await agentAppend(page, "tool",
-        `<span style="color:#6fb4ff">→ spec_catalog</span>  { view: "specs" }\n` +
+        `<span style="color:#6fb4ff">→ spec_catalog</span>  { project: "acme/gamma", view: "specs" }\n` +
         `<span style="color:#8b93a5">   ${catalogSpecs} — её проект, чужих спек тут нет</span>`);
-      // The agent's plan is grounded in the actual committed graph — a real
-      // spec_graph call, not narration: which edges sit next to the domain.
-      const graphRes = await agent.callTool({ name: "spec_graph", arguments: { view: "edges", canonicalId: "acme-portal:FR-1" } });
+      const graphRes = await agent.callTool({ name: "spec_graph", arguments: {
+        project: "acme/gamma", view: "edges", canonicalId: `${VIDEO_SPECS.existing}:FR-1` } });
       const graphJson = graphRes.structuredContent ?? JSON.parse(graphRes.content[0].text);
       const graphEdges = ((graphJson?.data?.edges) ?? []).slice(0, 4);
-      const edgeLines = graphEdges.map((e) => `   ${e.from}  —${e.type}→  ${e.to}`).join("\n") || "   (нет рёбер)";
-      await agentAppend(page, "tool",
-        `<span style="color:#6fb4ff">→ spec_graph</span>  edges acme-portal:FR-1\n` +
-        `<span style="color:#8b93a5">${edgeLines}</span>`);
-      await agentAppend(page, "agent",
-        `<b>Агент:</b> Задача «${issue.summary}». По графу: acme-portal:FR-1 уже реализует TASK-1 — домен смежный, но своя спека чище.\n` +
-        `План: новая спека <b>acme-sso</b> — FR-1 из формулировки задачи, TASK-1 под неё, milestone в roadmap-growth.`);
-
-      const run = `v-${Date.now()}`;
+      const edgeLines = graphEdges.map((e) => "   " + e.from + "  —" + e.type + "→  " + e.to).join("\n") || "   (нет рёбер)";
+      await agentAppend(page, "tool", '<span style="color:#6fb4ff">→ spec_graph</span>  edges ' + VIDEO_SPECS.existing + ':FR-1\n' +
+        '<span style="color:#8b93a5">' + edgeLines + "</span>");
+      await agentAppend(page, "agent", "<b>Агент:</b> Проверим соседнюю демонстрационную спеку и создадим новый тестовый пример.");
       try {
-        await agentAppend(page, "tool", `<span style="color:#6fb4ff">→ spec_claim</span>  acme-sso  <span style="color:#8b93a5">// write-lease на спеку</span>`);
-        const claimRes = await agent.callTool({ name: "spec_claim", arguments: { spec: "acme-sso" } });
-        assert.ok(JSON.parse(claimRes.content[0].text).ok !== false, "claim acme-sso failed");
-
-        // The service gate shows up live below — first createSpec gets
-        // REFUSED: ELICITATION_REQUIRED, the agent retries after the hint.
-
         await caption(page, [
-          "Агент спрашивает перед публикацией — спека станет видна всей команде",
-          "claim = эксклюзивная запись: чужая параллельная правка честно вернёт CONFLICT",
+          "Далее создаётся только проверенный тестовый шаблон внутри изолированного стенда",
+          "Тестовый владелец утверждает его после чтения документов; это не решение реального пользователя",
         ]);
-        await agentAppend(page, "agent", `<b>Агент:</b> Запишу спеку в репозиторий acme/gamma — её увидит вся команда. Публикую?`);
-        await agentPrompt(page, "да, публикуй");
-
-        const patch = async (spec, intent, extra, render) => {
-          await agentAppend(page, "tool", render);
-          const args = { intent, requestId: `${run}-${spec}-${intent}`, reason: `spec for ${issueId}`, spec, dryRun: false, ...extra };
-          let { j, refused } = patchOutcome(await agent.callTool({ name: "spec_patch", arguments: args }));
-          if (refused?.code === "ELICITATION_REQUIRED") {
-            await agentAppend(page, "sys", `⛔ REFUSED: ELICITATION_REQUIRED — сервис требует прочитать skill://spec-elicitation перед созданием документов`);
-            await agentAppend(page, "tool", `<span style="color:#6fb4ff">→ read</span>  skill://spec-elicitation → учёл гейты, повторяю`);
-            ({ j, refused } = patchOutcome(await agent.callTool({ name: "spec_patch", arguments: { ...args, requestId: `${run}-${spec}-${intent}-r` } })));
-          }
-          if (refused?.code === "CONFLICT") {
-            await new Promise((r) => setTimeout(r, 2_000));
-            ({ j, refused } = patchOutcome(await agent.callTool({ name: "spec_patch", arguments: { ...args, requestId: `${run}-${spec}-${intent}-c` } })));
-          }
-          assert.ok(j.ok !== false && !refused, `${intent} ${spec}: ${refused?.code ?? j.error?.message ?? "failed"}`);
-          return j;
-        };
-
-        await caption(page, [
-          "Каждый spec_patch — атомарный коммит бота в acme-specs.git",
-          "createSpec → FR-1 → TASK-1 → NFR → milestone в роадмапе",
-        ]);
-        await patch("acme-sso", "createSpec", { title: "SSO для портала" },
-          `<span style="color:#6fb4ff">→ spec_patch</span>  createSpec  acme-sso  <span style="color:#5fd98a">// committed</span>`);
-        await patch("acme-sso", "patch", { operations: [{ kind: "insert_at_eof", document: "FR.md",
-            text: `\n## FR-1 — ${issue.summary}\n\nСистема ДОЛЖНА пускать пользователей портала через корпоративный SSO — без отдельного пароля.\n` }] },
-          `<span style="color:#6fb4ff">→ spec_patch</span>  FR.md += «FR-1 — ${issue.summary}»  <span style="color:#5fd98a">// committed</span>`);
-        // AC-3.1: the definition enters through create_task, and admission
-        // needs criteria plus a non-stub design — so all three land in one patch.
-        await patch("acme-sso", "patch", { operations: [
-            { kind: "insert_at_eof", document: "ACCEPTANCE_CRITERIA.md",
-              text: `\n## AC-1.1 — Вход через корпоративный IdP\nCovers: FR-1\n\nGiven сотрудник без активной сессии, when он открывает портал, then он входит через корпоративный IdP и попадает на главную страницу.\n` },
-            { kind: "replace_document", document: "DESIGN.md",
-              content: `# SSO для портала — дизайн\n\nStatus: DRAFT\n\nПортал делегирует аутентификацию корпоративному IdP по OIDC: браузерная сессия живёт в cookie с SameSite=Lax, сервер хранит только identity claims и признак повторной аутентификации. Локальные пароли не используются, выход из IdP инвалидирует сессию портала через back-channel logout.\n` },
-            { kind: "create_task", document: "TASKS.md", entity: "TASK-1",
-              subject: `${issueId}: ${issue.summary}`, requirements: ["FR-1"],
-              description: "вход через корпоративный IdP работает от начала до конца" },
-          ] },
-          `<span style="color:#6fb4ff">→ spec_patch</span>  AC-1.1 + DESIGN + TASKS.md += «TASK-1 — ${issueId}: …»  <span style="color:#5fd98a">// committed</span>`);
-        // Depth for the board's right lanes — a real NFR node, not decoration.
-        const nfrText = `\n## NFR-SEC-1 — Сессия SSO не вечна\n\nСессия SSO НЕ ДОЛЖНА жить дольше 8 часов без повторной аутентификации у корпоративного IdP.\n`;
-        const nfrRender = `<span style="color:#6fb4ff">→ spec_patch</span>  NFR.md += «NFR-SEC-1 — сессия ≤ 8ч»  <span style="color:#5fd98a">// committed</span>`;
+        const reviewerMcp = await mcpSession(reviewerSnippet);
         try {
-          // requestId must differ from the TASKS.md patch above — same intent
-          // "patch" + same spec would collide and come back CONFLICT.
-          await patch("acme-sso", "patch", { requestId: `${run}-acme-sso-nfr`,
-            operations: [{ kind: "insert_at_eof", document: "NFR.md", text: nfrText }] }, nfrRender);
-        } catch {
-          await patch("acme-sso", "patch", { requestId: `${run}-acme-sso-nfr-create`,
-            operations: [{ kind: "replace_document", document: "NFR.md",
-              content: `# SSO для портала\n\nStatus: DRAFT\n\n# Non-Functional Requirements\n${nfrText}` }] }, nfrRender);
+          await agentAppend(page, "sys", "Тестовая фикстура: spec_branch, гайды, типизированные операции и проверка документов.");
+          await seedVideoFixture(reviewerMcp, VIDEO_SPECS.created);
+          await seedVideoFixture(reviewerMcp, VIDEO_SPECS.roadmap);
+          await agentAppend(page, "sys", "Тестовый владелец проверил точный шаблон и подтвердил его ревью. После этого созданы задачи.");
+        } finally {
+          await reviewerMcp.close();
         }
-        // The lease is per-spec — linking the roadmap needs its own claim.
-        // deriveScope reads REFS/IMPLEMENTS edges from the roadmap spec's own
-        // TASK/FR nodes — a milestone task is the authored link, a bare Refs
-        // line on the document would land on the doc node, not the graph.
-        await agentAppend(page, "tool", `<span style="color:#6fb4ff">→ spec_claim</span>  roadmap-growth`);
-        const claimRm = await agent.callTool({ name: "spec_claim", arguments: { spec: "roadmap-growth" } });
-        assert.ok(JSON.parse(claimRm.content[0].text).ok !== false, "claim roadmap-growth failed");
-        await patch("roadmap-growth", "patch", { operations: [{ kind: "create_task", document: "TASKS.md",
-            entity: "TASK-2", subject: "SSO-роллаут", requirements: ["acme-sso:FR-1"],
-            description: "SSO включён для всех пользователей портала" }] },
-          `<span style="color:#6fb4ff">→ spec_patch</span>  roadmap-growth · TASK-2 «SSO-роллаут» Refs acme-sso:FR-1  <span style="color:#5fd98a">// committed</span>`);
-        await patch("roadmap-growth", "assembleRoadmap", {},
-          `<span style="color:#6fb4ff">→ spec_patch</span>  assembleRoadmap → scope += acme-sso  <span style="color:#5fd98a">// committed</span>`);
-        await agent.callTool({ name: "spec_release", arguments: { spec: "acme-sso" } });
-        await agent.callTool({ name: "spec_release", arguments: { spec: "roadmap-growth" } });
-
+        const headProof = verifyDogfoodTarget(VIDEO, "spec-git");
         const { stdout: head } = await execFileAsync("docker", [
-          "exec", "spec-auth-e2e-spec-git-1", "git", `--git-dir=${EXT_REPO_PATH}`, "log", "--format=%h %s", "-1", "main",
-        ]);
-        await agentAppend(page, "agent", `<b>Агент:</b> Готово — <b>acme-sso</b> в репозитории. Последний коммит: <code>${head.trim().slice(0, 60)}</code>`);
-        await agentAppend(page, "sys", `spec_release acme-sso, roadmap-growth — leases dropped`);
+          "exec", headProof.gitContainerId, "git", "--git-dir=" + EXT_REPO_PATH,
+          "log", "--format=%h %s", "-1", `spec-${VIDEO_SPECS.created}`,
+        ], { env: safeDockerEnvironment() });
+        await agentAppend(page, "agent", "<b>Тестовая фикстура создана:</b> " + VIDEO_SPECS.created + ". Последний коммит: <code>" + head.trim().slice(0, 60) + "</code>");
+
+        // Wait for the actual hosted graph to contain every cross-spec edge.
+        // A successful seeder response alone is not evidence of the chain.
+        const deadline = Date.now() + 60_000;
+        for (;;) {
+          const response = await agent.callTool({ name: "spec_graph", arguments: { project: "acme/gamma", view: "board", specSlugs: [] } });
+          const result = response.structuredContent ?? JSON.parse(response.content?.[0]?.text ?? "{}");
+          try {
+            assert.equal(result.ok, true, JSON.stringify(result.error ?? result));
+            assertDogfoodLineage(result.data, VIDEO_SPECS);
+            break;
+          } catch (error) {
+            if (Date.now() >= deadline) throw error;
+            await new Promise((resolve) => setTimeout(resolve, 2_000));
+          }
+        }
 
         // Proof beats for the spec-minded viewer: the document as it lies in
         // the repo, and who authored every commit — real reads, not narration.
-        const frDoc = await agent.callTool({ name: "spec_documents", arguments: { action: "read", spec: "acme-sso", doc: "FR.md" } });
+        const frDoc = await agent.callTool({ name: "spec_documents", arguments: { action: "read", project: "acme/gamma", spec: VIDEO_SPECS.created, doc: "FR.md" } });
         const frJson = frDoc.structuredContent ?? JSON.parse(frDoc.content[0].text);
         const frText = frJson?.data?.content ?? "";
-        await agentAppend(page, "tool", `<span style="color:#6fb4ff">→ spec_documents</span>  read acme-sso / FR.md`);
-        await agentShowFile(page, "acme-sso/.specs/FR.md", frText || "(пусто)");
+        await agentAppend(page, "tool", `<span style="color:#6fb4ff">→ spec_documents</span>  read ${VIDEO_SPECS.created} / FR.md`);
+        await agentShowFile(page, `${VIDEO_SPECS.created}/.specs/FR.md`, frText || "(пусто)");
         await caption(page, [
-          "Спека, как она лежит в репозитории — FR-1 прямо из формулировки задачи ACME",
+          "FR-1 прочитан из демонстрационного шаблона; это пример, а не требование пользователя",
         ]);
         await page.waitForTimeout(3_000);
         const { stdout: gitlog } = await execFileAsync("docker", [
-          "exec", "spec-auth-e2e-spec-git-1", "git", `--git-dir=${EXT_REPO_PATH}`,
-          "log", "--format=%h %an · %s", "-4", "main",
-        ]);
+          "exec", verifyDogfoodTarget(VIDEO, "spec-git").gitContainerId, "git", `--git-dir=${EXT_REPO_PATH}`,
+          "log", "--format=%h %an · %s", "-4", `spec-${VIDEO_SPECS.created}`,
+        ], { env: safeDockerEnvironment() });
         await agentAppend(page, "tool",
           `<span style="color:#6fb4ff">→ git log</span>  acme-specs.git\n` +
           `<span style="color:#8b93a5">${gitlog.trim().split("\n").map((l) => "   " + l).join("\n")}</span>`);
@@ -1363,13 +1086,12 @@ async function main() {
       // Off-camera CI beat: the repo → tracker projection. Captioned as
       // such — no person does this in the UI.
       await caption(page, [
-        "За кадром: CI прогоняет spec-graph-sync — клонирует acme-specs и проецирует граф в YouTrack",
+        "За кадром: реальные адаптеры читают граф через MCP и проецируют его в тестовый YouTrack",
         "карточки SPEC-* + снапшот SPEC:SYNC-STATE — виджеты читают только закоммиченное",
       ]);
       const adminUser = await extA.findUserByLogin("admin");
-      const syncOut = await runProjectionSync(extA, adminUser.id, extServiceIds);
-      const createdCards = [...syncOut.matchAll(/"issue":"(SPEC-\d+)"/g)].length;
-      log(`projection sync: ${createdCards} cards`);
+      const syncOut = await runProjectionSync(extA, adminUser.id, extServiceIds, reviewerToken, projectionProject.id);
+      log(`projection sync: ${syncOut.outcome}, ${syncOut.plan.issues.length} cards`);
       await page.waitForTimeout(1_400);
       await context.close();
       parts.push(...await collectVideos(dir));
@@ -1378,7 +1100,7 @@ async function main() {
     // ══ Part 3 — the dashboard: roadmap → requirement → task ══════════
     {
       const { context, page, dir } = await newRecording(browser, "03-board");
-      await titleCard(page, "Часть 3 — где это видно в YouTrack", "Дашборд: трасса от роадмапа до задачи, которую разобрал агент", 3600);
+      await titleCard(page, "Часть 3 — где это видно в YouTrack", "Дашборд: связи тестового роадмапа, требований и задач", 3600);
 
       const boardQuest = {
         goal: "Часть 3 · Трассировка",
@@ -1417,27 +1139,28 @@ async function main() {
       await page.waitForTimeout(1_500); // the final step marker registers
       await questOverlay(page, false);  // the trace beats need the full canvas
 
-      // The widget iframe holds .node-card[data-id="<canonicalId>"] — hovering
+      // Widget card identities are project-qualified using the shared cardKey.
       // a card runs highlightLineage: upstream+downstream light up, the rest
       // dim; clicking pins the focus and opens the link drawer.
       const widget = await (async () => {
         const deadline = Date.now() + 20_000;
         while (Date.now() < deadline) {
           for (const f of page.frames()) {
-            if (await f.locator('[data-id="acme-sso:TASK-1"]').count().catch(() => 0)) return f;
+            if (await f.locator(`[data-id="${cardKey("acme/gamma", `${VIDEO_SPECS.created}:TASK-1`)}"]`).count().catch(() => 0)) return f;
           }
           await page.waitForTimeout(800);
         }
         return null;
       })();
+      assert.ok(widget, "the new demo task must appear on the committed board");
 
       await caption(page, [
         "Наводишь на карточку — её цепочка подсвечивается, остальное гаснет",
         "Все связи — из закоммиченного снапшота: то, что агент только что записал",
       ]);
       if (widget) {
-        const hoverCard = async (id) => {
-          const card = widget.locator(`[data-id="${id}"]`).first();
+        const hoverCard = async (spec, id) => {
+          const card = widget.locator(`[data-id="${cardKey("acme/gamma", `${spec}:${id}`)}"]`).first();
           if (await card.count().catch(() => 0)) {
             await card.scrollIntoViewIfNeeded().catch(() => {});
             const box = await card.boundingBox().catch(() => null);
@@ -1447,22 +1170,20 @@ async function main() {
             }
           }
         };
-        // Trace the chain both ways: roadmap → milestone → FR → task.
-        await hoverCard("roadmap-growth:ROADMAP");
-        await hoverCard("roadmap-growth:TASK-2");
-        await hoverCard("acme-sso:FR-1");
-        await hoverCard("acme-sso:TASK-1");
-        await hoverCard("acme-portal:FR-1");
-        await hoverCard("acme-portal:TASK-1");
+        await hoverCard(VIDEO_SPECS.roadmap, "ROADMAP");
+        await hoverCard(VIDEO_SPECS.roadmap, "TASK-2");
+        await hoverCard(VIDEO_SPECS.created, "FR-1");
+        await hoverCard(VIDEO_SPECS.created, "TASK-1");
+        await hoverCard(VIDEO_SPECS.existing, "FR-1");
+        await hoverCard(VIDEO_SPECS.existing, "TASK-1");
 
         await caption(page, [
           "Клик по карточке — справа панель связей: кто покрывает, кто реализует",
-          "acme-sso:TASK-1 — та самая задача Мии ACME из YouTrack; IMPLEMENTS → FR-1; роадмап покрывает спеку",
+          "Задача тестового роадмапа ссылается на требование другой тестовой спеки",
         ]);
-        await vclick(page, widget.locator('[data-id="acme-sso:TASK-1"]').first(), { settle: 2_000 });
+        await vclick(page, widget.locator(`[data-id="${cardKey("acme/gamma", `${VIDEO_SPECS.created}:TASK-1`)}"]`).first(), { settle: 2_000 });
         await page.waitForTimeout(2_200);
-        // And the roadmap card — its milestone task carries the spec refs.
-        await vclick(page, widget.locator('[data-id="roadmap-growth:ROADMAP"]').first(), { settle: 2_000 });
+        await vclick(page, widget.locator(`[data-id="${cardKey("acme/gamma", `${VIDEO_SPECS.roadmap}:ROADMAP`)}"]`).first(), { settle: 2_000 });
         await page.waitForTimeout(1_500);
 
         // Camera pan across the canvas — the board is wider than the widget:
@@ -1499,10 +1220,10 @@ async function main() {
   }
 
   log(`concatenating ${parts.length} clips → mp4`);
-  const outFile = path.join(OUT, "omp-spec-kit-onboarding.mp4");
-  await concatToMp4(parts, outFile);
+  const outFile = VIDEO.outputFile;
+  await concatDogfoodVideo(VIDEO, parts);
   console.log(`\n\x1b[32mVIDEO READY:\x1b[0m ${outFile}`);
-  console.log(`parts: ${parts.join("\n  ")}`);
+  console.log(`Output survives contour cleanup: ${VIDEO.outputDir}`);
 }
 
 main().catch((error) => {

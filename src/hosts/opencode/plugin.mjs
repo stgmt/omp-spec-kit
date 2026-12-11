@@ -11,10 +11,7 @@
  * the packaged dist tree, and tests pass the source module. There is no
  * fallback path.
  *
- * Session project: `tool.execute.before` may rewrite `output.args`, so a
- * registry spec call that omits `project` receives the project recorded for
- * this session's `directory` (`<directory>/.omp-spec-kit/project.json`). A
- * workspace with no record fails closed with `PROJECT_REQUIRED`.
+ * Session Git identity is resolved separately for each registry call.
  *
  * Fail-closed: malformed arguments, an unreadable config, an unknown tool that
  * carries a path-like argument, or any adapter error blocks the call.
@@ -22,7 +19,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { projectRequiredMessage, readProjectBinding } from "../../enforcement/project-binding.js";
+import { workspaceGitContext } from "../../enforcement/project-binding.js";
 
 const GUARD_CONFIG_NAME = "spec-kit-guard.json";
 const DEFAULT_MCP_FAMILY = "mcp__omp_spec_kit_";
@@ -31,9 +28,9 @@ function readJson(file) {
   return JSON.parse(readFileSync(file, "utf8"));
 }
 
-export function loadGuardConfig({ home = homedir(), override = null } = {}) {
+export function loadGuardConfig({ home = homedir(), override = null, configPath = null } = {}) {
   if (override !== null) return override;
-  return readJson(path.join(home, ".config", "opencode", GUARD_CONFIG_NAME));
+  return readJson(configPath ?? path.join(home, ".config", "opencode", GUARD_CONFIG_NAME));
 }
 
 function registryTransportIsRemote(serverName, config, home) {
@@ -76,7 +73,7 @@ function toClassifierEvent(tool, args, registryServer) {
   const isRegistryTool = tool.startsWith(`${registryServer}_`);
   const logical = isRegistryTool ? tool.slice(registryServer.length + 1) : null;
 
-  if (logical !== null && logical.startsWith("spec_")) {
+  if (logical !== null && (logical.startsWith("spec_") || logical === "mcp_preflight")) {
     return { event: { toolName: `${DEFAULT_MCP_FAMILY}${logical}`, input: args ?? {} }, mode: "mcp", registrySpecCall: true };
   }
   const marker = tool.lastIndexOf(suffix);
@@ -100,7 +97,7 @@ export function createGuard({
   config,
   classifier,
   loadConfig = loadGuardConfig,
-  readBinding = readProjectBinding,
+  resolveContext = workspaceGitContext,
 }) {
   if (typeof classifier !== "function") throw new Error("SPEC_HOOK_FAILED: classifier is required");
   const guardConfig = config ?? loadConfig();
@@ -120,19 +117,17 @@ export function createGuard({
         if (tool === "") throw new Error("tool name is missing");
         const args = output?.args ?? {};
         const { event, mode, registrySpecCall } = toClassifierEvent(tool, args, registryServer);
-        const decision = classifier(event, { root, allTools: null });
+        const decision = classifier(event, { root, allTools: null, trustedMcpServer: registrySpecCall === true });
         if (decision?.action === "block") {
           throw new Error(typeof decision.reason === "string" ? decision.reason : `SPEC_HOOK_BLOCKED: ${decision.code}`);
         }
         if (mode === "mcp" && decision?.action !== "allow") {
           throw new Error("SPEC_HOOK_FAILED: MCP call was not authorized");
         }
-        if (registrySpecCall && firstString(args?.project) === null) {
-          const binding = readBinding(root);
-          if (binding === null) throw new Error(projectRequiredMessage(root));
-          // `tool.execute.before` may rewrite execution arguments; attaching
-          // the session's project here is the per-call selection.
-          output.args = { ...args, project: binding.project };
+        if (registrySpecCall) {
+          const context = resolveContext(args, root, decision.logicalName);
+          if (context.reason) throw new Error(context.reason);
+          if (context.input) output.args = context.input;
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -143,7 +138,8 @@ export function createGuard({
 }
 
 /** OpenCode entry point: loads the packaged classifier, then creates the guard. */
-export const OmpSpecKitGuard = async ({ directory }) => {
+export const OmpSpecKitGuard = async ({ directory, guardConfigPath = null }) => {
   const { classifyToolCall } = await import(new URL("../../dist/enforcement/classifier.js", import.meta.url).href);
-  return createGuard({ directory, classifier: classifyToolCall });
+  const config = guardConfigPath === null ? undefined : loadGuardConfig({ configPath: guardConfigPath });
+  return createGuard({ directory, config, classifier: classifyToolCall });
 };

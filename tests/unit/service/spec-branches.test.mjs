@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -13,6 +13,7 @@ import { createSpecBranchManager } from "../../../src/service/spec-branches.js";
 import { publishTagName } from "../../../src/service/publish.js";
 import { buildServiceStack } from "../../../src/service/index.js";
 import { seedDemo } from "../../../skills/spec-stack-setup/seed-demo.mjs";
+import { reviewDemo } from "../../../skills/spec-stack-setup/review-demo.mjs";
 import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -20,6 +21,10 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { createServiceApp } from "../../../src/service/http.js";
 import { createStore } from "../../../src/service/ledger.js";
 import { commitToSpecBranch } from "../../service/lib/spec-repo.mjs";
+import { parseGherkinDocument } from "../../../src/kernel/parsers/gherkin.js";
+import { HttpMcpClient, HttpTaskStatusWriteback } from "../../../scripts/spec-graph-sync.mjs";
+import { applyGuidedPatch, prepareGuidedPatch, requireApplied } from "../../../src/mcp/guided-client.js";
+import { randomUUID } from "node:crypto";
 
 const execFileAsync = promisify(execFile);
 const IDENTITY = { name: "spec-bot", email: "bot@example.invalid" };
@@ -136,7 +141,7 @@ describe("spec_branch", () => {
     assert.equal(await git(bare, ["rev-parse", ...refs]), before);
   });
 
-  it("seeds and reruns the shipped demo through HTTP MCP and Git", async (t) => {
+  it("seeds and reruns the shipped demo through HTTP MCP and Git", { timeout: 360_000 }, async (t) => {
     const { base, bare, mounts, config } = await setup();
     const store = await createStore({ file: path.join(base, "demo.db") });
     t.after(() => store.close());
@@ -150,11 +155,91 @@ describe("spec_branch", () => {
     await mcp.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.address().port}/mcp`)));
     t.after(() => mcp.close());
     const templateDir = fileURLToPath(new URL("../../../skills/spec-stack-setup/template", import.meta.url));
-    await seedDemo({ mcp, templateDir, project: PROJECT });
+    const writes = [];
+    const recordingMcp = { callTool: async (request) => {
+      const result = await mcp.callTool(request);
+      const data = result.structuredContent ?? JSON.parse(result.content[0].text);
+      if (request.name === "spec_patch" && request.arguments.dryRun === false && data.data?.outcome === "APPLIED") writes.push(request.arguments);
+      return result;
+    } };
+    const call = async (name, args) => {
+      const result = await mcp.callTool({ name, arguments: { project: PROJECT, ...args } });
+      return result.structuredContent ?? JSON.parse(result.content[0].text);
+    };
+    const prompts = [], displayed = [];
+    const review = async () => reviewDemo({ mcp: recordingMcp, project: PROJECT, templateDir,
+      write: (text) => displayed.push(text), ask: async (prompt) => {
+        prompts.push(prompt);
+        const answer = /^Type (APPROVE BDD \S+|ACCEPT \S+) (?:after|to accept)/u.exec(prompt);
+        assert.ok(answer, `unexpected explicit owner prompt: ${prompt}`);
+        return answer[1];
+      } });
+    const first = await seedDemo({ mcp: recordingMcp, templateDir, project: PROJECT, collectPendingReview: true });
+    assert.ok(first.pendingReviews.filter(({ code }) => code === "BDD_REVIEW_REQUIRED").length >= 2,
+      "both BDD maps wait for an explicit owner decision");
+    assert.ok(first.pendingReviews.some(({ code }) => code === "WAITING_FOR_REVIEWED_DEPENDENCIES"));
+    assert.equal(writes.filter(({ intent }) => ["approveBddCoverage", "reviewSemantic"].includes(intent)).length, 0,
+      "seed may not manufacture either BDD or semantic owner decisions");
+    const initialSpec = first.pendingReviews.find(({ code }) => code === "BDD_REVIEW_REQUIRED").spec;
+    assert.doesNotMatch(await git(bare, ["show", `spec-${initialSpec}:.specs/${initialSpec}/README.md`]), /## Semantic reviews/u);
+    let raced = false, racePrompts = 0, raceCode = null, raceCause = null;
+    const originalRequirements = await readFile(path.join(templateDir, initialSpec, "FR.md"), "utf8");
+    const racingMcp = { callTool: async (request) => {
+      if (!raced && request.name === "spec_documents" && request.arguments.action === "read" && request.arguments.spec === initialSpec) {
+        raced = true;
+        if (!request.arguments.snapshot) throw new Error("Required document binding is absent");
+        await commitToSpecBranch(bare, { spec: initialSpec,
+          files: { "FR.md": `${originalRequirements}\nConcurrent owner-visible edit.\n` } });
+        const reply = await recordingMcp.callTool(request);
+        const body = reply.structuredContent ?? JSON.parse(reply.content[0].text);
+        raceCode = body.error?.code ?? null;
+        raceCause = body.error?.causeCode ?? null;
+        return reply;
+      }
+      return recordingMcp.callTool(request);
+    } };
+    await assert.rejects(reviewDemo({ mcp: racingMcp, project: PROJECT, templateDir,
+      write: () => {}, ask: async () => { racePrompts++; return ""; } }), /CONFLICT|snapshot|changed/iu);
+    assert.equal(raced, true);
+    assert.equal(raceCode, "CONFLICT", "the real hosted MCP rejects the stale read");
+    assert.equal(raceCause, "SPEC_SNAPSHOT_MISMATCH");
+    assert.equal(racePrompts, 0, "no decision is requested for a mixed snapshot");
+    assert.equal(writes.filter(({ intent }) => ["approveBddCoverage", "reviewSemantic"].includes(intent)).length, 0);
+    await commitToSpecBranch(bare, { spec: initialSpec, files: { "FR.md": originalRequirements } });
+    await mounts.refreshProject(PROJECT);
+    const deferred = await reviewDemo({ mcp: recordingMcp, project: PROJECT, templateDir,
+      write: () => {}, ask: async () => "" });
+    assert.ok(deferred.length >= 2 && deferred.every(({ status }) => status === "bdd-deferred"));
+    assert.equal(writes.filter(({ intent }) => ["approveBddCoverage", "reviewSemantic"].includes(intent)).length, 0,
+      "deferring the owner prompt must not issue an approval");
+    await review();
+    assert.ok(prompts.some((prompt) => prompt.includes("APPROVE BDD")));
+    assert.ok(prompts.some((prompt) => prompt.includes("ACCEPT")));
+    assert.ok(displayed.some((text) => text.includes("Proposed BDD map")));
+    assert.ok(displayed.some((text) => text.includes(".feature (sha256")));
+    // Create a real user's extra task after the first review. Subsequent seed
+    // passes may append their own tasks but must retain this content exactly.
+    assert.equal((await call("spec_claim", { spec: initialSpec })).ok, true);
+    const foreign = await prepareGuidedPatch(call, { intent: "confirmTaskCreation", project: PROJECT, spec: initialSpec,
+      requestId: randomUUID(), reason: "Fixture user creates an unrelated task", entity: "TASK-99",
+      subject: "Keep user task", requirements: ["FR-1"], status: "todo", description: "Do not overwrite this user-authored task." });
+    assert.equal(requireApplied(await applyGuidedPatch(call, foreign)).outcome, "APPLIED");
+    await call("spec_release", { spec: initialSpec });
+    const taskPath = `spec-${initialSpec}:.specs/${initialSpec}/TASKS.md`;
+    const readTasks = async () => (await execFileAsync("git", ["show", taskPath], { cwd: bare, encoding: "buffer" })).stdout;
+    const foreignPrefix = await readTasks();
+    let finished = false;
+    for (let attempt = 0; attempt < 10 && !finished; attempt += 1) {
+      const pass = await seedDemo({ mcp: recordingMcp, templateDir, project: PROJECT, collectPendingReview: true });
+      finished = pass.pendingReviews.length === 0;
+      if (!finished) await review();
+    }
+    assert.equal(finished, true, "explicit owner reviews eventually allow the demo to finish");
+    assert.ok((await readTasks()).subarray(0, foreignPrefix.length).equals(foreignPrefix), "the user's task bytes remain untouched");
     const branches = ["roadmap-demo", "spec-stack-skill", "roadmap-stack"];
     const tips = () => Promise.all(branches.map((spec) => git(bare, ["rev-parse", `spec-${spec}`])));
     const before = await tips();
-    await seedDemo({ mcp, templateDir, project: PROJECT });
+    await seedDemo({ mcp: recordingMcp, templateDir, project: PROJECT });
     assert.deepEqual(await tips(), before);
     for (const spec of branches.slice(0, 2)) {
       const prefix = `.specs/${spec}/`;
@@ -162,9 +247,113 @@ describe("spec_branch", () => {
       assert.deepEqual(files.filter((file) => file.endsWith(".feature")).sort(), [
         `${prefix}${spec}-use-cases.feature`, `${prefix}${spec}-user-stories.feature`,
       ]);
+      for (const kind of ["user-stories", "use-cases"]) {
+        const document = `${spec}-${kind}.feature`;
+        const expected = await readFile(path.join(templateDir, spec, document), "utf8");
+        const actual = await git(bare, ["show", `spec-${spec}:${prefix}${document}`]);
+        const snapshot = (text) => {
+          const graph = parseGherkinDocument({ path: document, specSlug: spec, text });
+          assert.deepEqual(graph.diagnostics, []);
+          return {
+            rules: graph.rules.map(({ localId, kind: ruleKind, name, attributes }) => ({ localId, kind: ruleKind, name, attributes })),
+            scenarios: graph.scenarios.map(({ localId, name, keyword, featureName, steps, tags, examples, pickles }) => ({
+              localId, name, keyword, featureName, steps, tags: tags.map(({ tag }) => tag).sort(), examples, pickles,
+            })),
+          };
+        };
+        assert.deepEqual(snapshot(actual), snapshot(expected), `${document} preserves every scenario and Examples row`);
+      }
       const tasks = await git(bare, ["show", `spec-${spec}:${prefix}TASKS.md`]);
       assert.match(tasks, /^## TASK-1\b/mu);
     }
+    const typed = writes.flatMap(({ operations = [] }) => operations.filter(({ kind }) => ["create_user_story", "create_use_case"].includes(kind)));
+    assert.equal(typed.length, 4, "each checked-in story and use case is created through variant B exactly once");
+    await mcp.callTool({ name: "spec_claim", arguments: { project: PROJECT, spec: "spec-stack-skill" } });
+    const writer = new HttpTaskStatusWriteback({ client: new HttpMcpClient({
+      baseUrl: `http://127.0.0.1:${server.address().port}`, token: "owner-test-token", project: PROJECT,
+    }) });
+    const changed = await writer.setSpecTaskStatus({ specId: `${PROJECT}::spec-stack-skill:TASK-1`, status: "todo" });
+    assert.equal(changed.data.outcome, "APPLIED");
+    assert.match(await git(bare, ["show", "spec-spec-stack-skill:.specs/spec-stack-skill/TASKS.md"]), /## TASK-1[^]*?\*\*Status:\*\* todo/u);
+    await mcp.callTool({ name: "spec_release", arguments: { project: PROJECT, spec: "spec-stack-skill" } });
+  });
+  it("refuses to overwrite an existing contract during demo seed over HTTP MCP", async (t) => {
+    const { base, bare, mounts, manager, config } = await setup();
+    const spec = "roadmap-demo";
+    assert.equal((await manager.run({ args: { action: "create", spec, demo: true }, project: PROJECT, requestId: "existing-contract", login: "alice" })).ok, true);
+    const contract = [
+      "# Existing user comment",
+      "@existing-feature",
+      "Feature: Existing user content",
+      "  Background:",
+      "    Given the original context",
+      "",
+      "  @contract",
+      "  Rule: Preserve the existing system contract",
+      "    @feature1 @id:SCEN-existing",
+      "    Scenario: Existing behavior is retained",
+      "      Given an existing specification",
+      "      When the user opens its board",
+      "      Then the existing behavior remains visible",
+      "",
+    ].join("\r\n");
+    const document = `${spec}-user-stories.feature`;
+    assert.deepEqual(parseGherkinDocument({ path: document, specSlug: spec, text: contract }).diagnostics, []);
+    const writer = path.join(base, "contract-writer");
+    await execFileAsync("git", ["clone", "--branch", `spec-${spec}`, bare, writer]);
+    await git(writer, ["config", "user.email", "fixture@example.invalid"]);
+    await git(writer, ["config", "user.name", "fixture"]);
+    await git(writer, ["config", "core.autocrlf", "false"]);
+    for (const [name, content] of Object.entries({
+      [document]: contract,
+      [`${spec}-use-cases.feature`]: `Feature: ${spec}\n`,
+      "FR.md": await readFile(fileURLToPath(new URL("../../../skills/spec-stack-setup/template/roadmap-demo/FR.md", import.meta.url)), "utf8"),
+    })) await writeFile(path.join(writer, ".specs", spec, name), content);
+    await git(writer, ["add", "."]);
+    await git(writer, ["commit", "-m", "seed existing contract"]);
+    await git(writer, ["push", "origin", `HEAD:refs/heads/spec-${spec}`]);
+    await mounts.refreshProject(PROJECT);
+    const templateDir = path.join(base, "templates");
+    await mkdir(templateDir);
+    await cp(fileURLToPath(new URL("../../../skills/spec-stack-setup/template/roadmap-demo", import.meta.url)), path.join(templateDir, spec), { recursive: true });
+    const store = await createStore({ file: path.join(base, "contract.db") });
+    t.after(() => store.close());
+    const stack = buildServiceStack({ mounts, config, identity: IDENTITY, store, env: {} });
+    const identity = { role: "owner", scopes: [PROJECT], identity: { login: "alice" }, defaultScope: PROJECT };
+    const app = createServiceApp({ mounts, ...stack, authenticate: async () => identity });
+    const server = app.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => new Promise((resolve) => server.close(resolve)));
+    const mcp = new Client({ name: "demo-contract-test", version: "1.0.0" }, { capabilities: {} });
+    await mcp.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.address().port}/mcp`)));
+    t.after(() => mcp.close());
+    const ref = `spec-${spec}`;
+    const head = await git(bare, ["rev-parse", ref]);
+    const readRemote = async () => (await execFileAsync("git", ["show", `${ref}:.specs/${spec}/${document}`], { cwd: bare, encoding: "buffer" })).stdout;
+    const before = await readRemote();
+    assert.deepEqual(before, Buffer.from(contract));
+    await assert.rejects(seedDemo({ mcp, project: PROJECT, templateDir }), /contains existing content/u);
+    assert.deepEqual(await readRemote(), before, "contract, scenario, comment, tags, background and CRLF are unchanged byte for byte");
+    assert.equal(await git(bare, ["rev-parse", ref]), head, "the refused seed did not create a commit");
+
+    // A separate existing author edit in any template Markdown also refuses
+    // before the feature scaffold or another document is changed.
+    const authoredFr = "# Functional Requirements\r\n\r\n## FR-77: User requirement\r\n\r\nKeep this authored text.\r\n";
+    await writeFile(path.join(writer, ".specs", spec, document), `Feature: ${spec}\n`);
+    await writeFile(path.join(writer, ".specs", spec, "FR.md"), authoredFr);
+    await git(writer, ["add", "."]);
+    await git(writer, ["commit", "-m", "preserve authored requirement"]);
+    await git(writer, ["push", "origin", `HEAD:refs/heads/${ref}`]);
+    await mounts.refreshProject(PROJECT);
+    const userHead = await git(bare, ["rev-parse", ref]);
+    const userTree = await git(bare, ["ls-tree", "-r", ref]);
+    const readFr = async () => (await execFileAsync("git", ["show", `${ref}:.specs/${spec}/FR.md`], { cwd: bare, encoding: "buffer" })).stdout;
+    const userBytes = await readFr();
+    assert.deepEqual(userBytes, Buffer.from(authoredFr));
+    await assert.rejects(seedDemo({ mcp, project: PROJECT, templateDir }), /Demo document roadmap-demo\/FR\.md contains existing content/u);
+    assert.deepEqual(await readFr(), userBytes);
+    assert.equal(await git(bare, ["ls-tree", "-r", ref]), userTree, "every remote document blob is unchanged");
+    assert.equal(await git(bare, ["rev-parse", ref]), userHead, "no partial seed commit is made");
   });
 
   it("refuses a topic that introduces any legacy specification file and preserves both refs", async () => {

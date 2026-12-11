@@ -25,6 +25,16 @@ import {
 
 export { ELICITATION_HINT, ELICITATION_REQUIRED, ELICITATION_SKILL_URI };
 
+// Hosted-only tools share their names with the host-side authority classifier.
+export const HOSTED_TOOL_NAMES = Object.freeze({
+  branch: "spec_branch",
+  claim: "spec_claim",
+  release: "spec_release",
+  registry: "spec_registry",
+  drift: "spec_drift",
+  repo: "spec_repo",
+});
+
 export function field(name, kind, values) {
   return values === undefined ? { name, kind } : { name, kind, values };
 }
@@ -40,6 +50,7 @@ export function optionalField(name, kind, values) {
 export const TRANSPORT_CONTEXT_FIELDS = Object.freeze({
   project: Object.freeze({ type: "string" }),
   declaredWorktree: Object.freeze({ type: "string" }),
+  gitRepository: Object.freeze({ type: "string" }),
 });
 
 function addTransportContextFields(properties) {
@@ -87,6 +98,8 @@ export const PATCH_OPERATION_KINDS = Object.freeze([
   "replace_document",
   "delete_document",
   "rename_document",
+  "create_user_story",
+  "create_use_case",
 ]);
 
 export const TOOL_CONTRACTS = Object.freeze([
@@ -104,8 +117,20 @@ export const TOOL_CONTRACTS = Object.freeze([
     description: "Query the spec catalog.",
     discriminator: "view",
     variants: Object.freeze({
+      instructions: Object.freeze({
+        description: "List addressable instruction guide selectors. Read each full guide with view=instruction before authoring. An \"unknown view variant\" answer means contract skew: preview without instructionReceipts and report it (see mcp_preflight contract).",
+        fields: Object.freeze([]),
+      }),
+      instruction: Object.freeze({
+        description: "Read one complete guide before composing the proposal. A topic read without a snapshot returns text without a receipt. After discovery preview, set snapshot to its instructionSnapshot and retrieve a scope-bound delivery receipt; repeat after the snapshot or guide changes.",
+        fields: Object.freeze([
+          field("documentKind", "string"), optionalField("entityKind", "nullableString"),
+          field("action", "string"), field("spec", "string"), field("clientContext", "string"),
+          optionalField("topic", "string"), optionalField("snapshot", "string"),
+        ]),
+      }),
       types: Object.freeze({
-        description: "Return the authoritative domain type dictionary of 15 entity kinds and 7 edge types.",
+        description: "Return the authoritative domain type dictionary of entity kinds and edge types.",
         fields: Object.freeze([]),
       }),
       specs: Object.freeze({
@@ -359,11 +384,16 @@ export const TOOL_CONTRACTS = Object.freeze([
       optionalField("dryRun", "boolean"),
       optionalField("actorRef", "nullableString"),
       optionalField("topic", "string"),
+      optionalField("clientContext", "string"),
+      optionalField("instructionReceipts", "stringArray"),
+      optionalField("instructionReceipt", "string"),
+      optionalField("instructionPreview", "string"),
     ]),
     variants: Object.freeze({
       patch: Object.freeze({
         description: [
-          "Patch operations on one spec. Write the two canonical Gherkin documents with replace_document.",
+          "Patch operations on one spec. Create new US and UC only with create_user_story and create_use_case; text operations may edit existing US/UC and create or change other entities where their specific rules allow. Tasks and protected review or coverage records use their dedicated operations and owner workflows.",
+          "Before composing, list applicable guides and read them via spec_catalog view=instruction. If view=instruction is unknown (contract skew), preview without instructionReceipts and report it. Then preview to discover all required selectors and instructionSnapshot; read each again with that snapshot, then preview again with the receipts. Pass `instructionReceipts` as an ARRAY of receipt strings — `\"instructionReceipts\": [\"<receipt>\"]` — not a JSON-encoded string; a single selector may instead use the string field `instructionReceipt`. Apply uses instructionPreview from the verified preview. To edit existing US/UC and add new ones atomically in one document, put one text edit first, then the typed creation operations.",
           "In <slug>-user-stories.feature, declare @story:US-N on each Rule and supply Actor, Goal, Benefit and at least one Scenario.",
           "@featureN and @AC-N.M trace a scenario to a requirement in the same specification; use @ref:<spec-slug>:<FR-N|NFR-CATEGORY-N|AC-N.M> for a qualified cross-specification trace.",
           "In <slug>-use-cases.feature, declare @case:UC-N and @story:US-N on the same Rule. Supply Actor, Boundary, Trigger, Precondition, Success and at least one Step. Add Branch declarations for the outcomes to cover.",
@@ -397,6 +427,8 @@ export const TOOL_CONTRACTS = Object.freeze([
           optionalField("decisions", "migrationDecisions"),
           optionalField("fieldDecisions", "migrationFieldDecisions"),
           optionalField("repairs", "migrationRepairs"),
+          optionalField("semanticDecisions", "semanticDecisions"),
+          optionalField("semanticReviewReceipt", "string"),
         ]),
       }),
       amendRequirement: Object.freeze({
@@ -419,8 +451,14 @@ export const TOOL_CONTRACTS = Object.freeze([
         fields: Object.freeze([field("title", "string")]),
       }),
       approveBddCoverage: Object.freeze({
-        description: "Project owner approves the BDD outcome map and exact current examples on the canonical specification. Preview first, then pass baseGenerationSha256 as repositoryRootFingerprint to apply.",
+        description: "Project owner approves the BDD outcome map and exact current examples on the selected canonical specification or draft topic. Preview first, then pass baseGenerationSha256 as repositoryRootFingerprint to apply. Topic approval is draft-scoped until an owner explicitly transfers it during merge.",
         fields: Object.freeze([field("map", "json"), optionalField("repositoryRootFingerprint", "string")]),
+      }),
+      reviewSemantic: Object.freeze({
+        description: "List current semantic review targets with dryRun and no decisions. An authenticated project owner may then preview and record accept/reject decisions for exact target hashes; this is distinct from structural readiness. Every decision set must carry reviewBrief: an array of {id, line} where line states in plain language what the target says and what changes, written for a reader who does not know the identifiers. A decision without that brief, or a brief that only restates identifiers, is refused with REVIEW_BRIEF_REQUIRED. For an ACTIVE legacy migration, proposedMigration supplies the exact target proposal for review before any source is changed. The response lists target document hashes and bounded target/findings pages; use reviewTargetOffset/reviewFindingOffset for remaining entries. Read every proposed document with reviewDocument and reviewOffset using the returned nextOffset (UTF-16 code units); each bounded page is tied to candidateHash and document sha256. Supply explicit decisions only after inspecting the actual content.",
+        fields: Object.freeze([optionalField("decisions", "semanticDecisions"), optionalField("reviewBrief", "json"), optionalField("proposedMigration", "migrationReviewProposal"),
+          optionalField("reviewDocument", "string"), optionalField("reviewOffset", "nonnegativeInteger"), optionalField("reviewLimit", "integer"),
+          optionalField("reviewTargetOffset", "nonnegativeInteger"), optionalField("reviewFindingOffset", "nonnegativeInteger")]),
       }),
       confirmTaskCreation: Object.freeze({
         description: "Create a task when its approved requirements and BDD examples are current. coverageScope selects an owner-approved subset.",
@@ -533,6 +571,61 @@ export const TOOL_CONTRACTS = Object.freeze([
   },
 ]);
 
+// Contract fingerprint published by mcp_preflight. A client package and a
+// hosted deployment are versioned independently, so their tool contracts can
+// skew: the client advertises a variant (e.g. spec_catalog "instructions")
+// that the serving build's validator does not know, and the mandatory
+// instruction flow then dead-ends mid-work with a bare "unknown variant"
+// refusal. The fingerprint plus the catalog variant list let a client or a
+// doctor detect that skew from preflight instead of discovering it mid-write.
+export function contractFingerprint(contracts = TOOL_CONTRACTS) {
+  let hash = 0xcbf29ce484222325n;
+  const prime = 0x100000001b3n;
+  const mask = 0xffffffffffffffffn;
+  const mix = (text) => {
+    for (let i = 0; i < text.length; i += 1) {
+      hash ^= BigInt(text.charCodeAt(i) & 0xff);
+      hash = (hash * prime) & mask;
+    }
+    hash ^= BigInt(text.length & 0xff);
+    hash = (hash * prime) & mask;
+  };
+  const mixFields = (fields) => {
+    for (const entry of fields ?? []) {
+      mix(entry.name + "=" + entry.kind + "=" + (entry.optional ? "1" : "0") + "=" + (entry.values ? entry.values.join(",") : "") + ";");
+    }
+  };
+  for (const contract of contracts) {
+    mix(contract.tool + "|" + (contract.discriminator ?? "") + "\n");
+    mixFields(contract.commonFields);
+    if (contract.variants) {
+      for (const [name, variant] of Object.entries(contract.variants)) {
+        mix(name + ":");
+        mixFields(variant.fields);
+        mix("\n");
+      }
+    } else {
+      mixFields(contract.fields);
+      mix("\n");
+    }
+  }
+  return "fnv1a64-" + hash.toString(16).padStart(16, "0");
+}
+
+export function catalogVariants(contracts = TOOL_CONTRACTS) {
+  const catalog = (contracts ?? []).find((contract) => contract.tool === "spec_catalog");
+  return catalog?.variants ? Object.keys(catalog.variants) : [];
+}
+
+export function contractSummary(contracts = TOOL_CONTRACTS) {
+  const variants = catalogVariants(contracts);
+  return Object.freeze({
+    fingerprint: contractFingerprint(contracts),
+    catalogVariants: Object.freeze([...variants]),
+    instructionGuides: variants.includes("instruction"),
+  });
+}
+
 export const OPERATION_SCHEMAS = Object.freeze([
   Object.freeze({
     type: "object",
@@ -629,12 +722,61 @@ export const OPERATION_SCHEMAS = Object.freeze([
   }),
 ]);
 
+const typedStrings = { type: "array", items: { type: "string" } };
+const typedStep = {
+  type: "object", additionalProperties: false, required: ["keyword", "text"],
+  properties: {
+    keyword: { type: "string", enum: ["Given", "When", "Then", "And", "But"] }, text: { type: "string" },
+    docString: { type: "object", additionalProperties: false, required: ["content"], properties: { content: { type: "string" }, mediaType: { type: "string" } } },
+    dataTable: { type: "object", additionalProperties: false, required: ["rows"], properties: { rows: { type: "array", items: typedStrings } } },
+  },
+};
+const typedBackground = { type: "object", additionalProperties: false, required: ["steps"], properties: { steps: { type: "array", items: typedStep } } };
+const typedScenario = {
+  type: "object", additionalProperties: false, required: ["id", "title", "kind", "steps"],
+  properties: {
+    id: { type: "string" }, title: { type: "string" }, kind: { type: "string", enum: ["scenario", "outline"] },
+    tags: typedStrings, description: { type: "string" }, steps: { type: "array", items: typedStep },
+    examples: { type: "array", items: { type: "object", additionalProperties: false, required: ["headers", "rows"], properties: {
+      title: { type: "string" }, tags: typedStrings, headers: typedStrings, rows: { type: "array", items: typedStrings },
+    } } },
+  },
+};
+const typedEntityCommon = {
+  id: { type: "string" }, title: { type: "string" }, actor: { type: "string" },
+  refs: typedStrings, covers: typedStrings, context: { type: "string" }, tags: typedStrings,
+  background: typedBackground, scenarios: { type: "array", items: typedScenario },
+};
+const typedStory = {
+  type: "object", additionalProperties: false, required: ["id", "title", "actor", "goal", "benefit", "scenarios"],
+  properties: { ...typedEntityCommon, scenarios: { type: "array", minItems: 1, items: typedScenario }, goal: { type: "string" }, benefit: { type: "string" }, independentTest: { type: "string" },
+    outcomes: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "text"], properties: { id: { type: "string" }, text: { type: "string" }, scenarioRef: { type: "string" } } } },
+  },
+};
+const typedCase = {
+  type: "object", additionalProperties: false, required: ["id", "title", "actor", "storyId", "boundary", "trigger", "precondition", "success", "steps"],
+  properties: { ...typedEntityCommon, storyId: { type: "string" }, boundary: { type: "string" }, trigger: { type: "string" },
+    precondition: { type: "string" }, success: { type: "string" },
+    steps: { type: "array", minItems: 1, items: { type: "object", additionalProperties: false, required: ["id", "text"], properties: { id: { type: "string" }, text: { type: "string" } } } },
+    branches: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "decision", "condition", "outcome", "exit"], properties: {
+      id: { type: "string" }, decision: { type: "string" }, condition: { type: "string" }, outcome: { type: "string" }, exit: { type: "string" }, scenarioRef: { type: "string" },
+    } } },
+  },
+};
+
 export const OPERATIONS_SCHEMA = Object.freeze({
   type: "array",
   minItems: 1,
   items: {
     type: "object",
     required: ["kind", "document"],
+    allOf: [typedStory, typedCase].map((entity, index) => ({
+      if: { properties: { kind: { const: index === 0 ? "create_user_story" : "create_use_case" } }, required: ["kind"] },
+      then: {
+        type: "object", additionalProperties: false, required: ["kind", "document", "entity"],
+        properties: { kind: { type: "string" }, document: { type: "string" }, entity, featureBackground: typedBackground, expectedSha: { type: "string" } },
+      },
+    })),
     properties: {
       kind: { type: "string", enum: PATCH_OPERATION_KINDS },
       document: { type: "string" },
@@ -644,7 +786,8 @@ export const OPERATIONS_SCHEMA = Object.freeze({
       oldText: { type: "string" },
       newText: { type: "string" },
       replaceAll: { type: "boolean" },
-      entity: { type: "string" },
+      entity: { oneOf: [{ type: "string" }, typedStory, typedCase] },
+      featureBackground: typedBackground,
       status: { type: "string", enum: TASK_STATUS_VALUES },
       expectedStatus: { type: "string", enum: TASK_STATUS_VALUES },
       owner: { type: ["string", "null"] },
@@ -751,6 +894,60 @@ const MIGRATION_FIELD_DECISIONS_SCHEMA = Object.freeze({
   },
 });
 
+const MIGRATION_REVIEW_PROPOSAL_SCHEMA = Object.freeze({
+  type: "object", additionalProperties: false,
+  required: ["requestId", "reason", "snapshot", "operations", "mapping"],
+  properties: {
+    requestId: { type: "string", minLength: 1 }, reason: { type: "string", minLength: 1 },
+    actorRef: { type: ["string", "null"] }, snapshot: { type: "string", minLength: 1 },
+    operations: MIGRATION_OPERATIONS_SCHEMA, mapping: MIGRATION_MAPPING_SCHEMA,
+    decisions: MIGRATION_DECISIONS_SCHEMA, fieldDecisions: MIGRATION_FIELD_DECISIONS_SCHEMA, repairs: MIGRATION_REPAIRS_SCHEMA,
+  },
+});
+
+// Reuse the same schemas in the published spec_patch contract. The source
+// objects remain the single definitions of the rules; local JSON Schema refs
+// only avoid repeating them in tools/list. Every definition is reachable from
+// this tool's input schema, with no cross-tool or external reference.
+const SHARED_PATCH_SCHEMAS = Object.freeze([
+  ["story", typedStory],
+  ["useCase", typedCase],
+  ["background", typedBackground],
+  ["scenario", typedScenario],
+  ["step", typedStep],
+  ["strings", typedStrings],
+  ["migrationOperations", MIGRATION_OPERATIONS_SCHEMA],
+  ["migrationMapping", MIGRATION_MAPPING_SCHEMA],
+  ["migrationDecisions", MIGRATION_DECISIONS_SCHEMA],
+  ["migrationRepairs", MIGRATION_REPAIRS_SCHEMA],
+  ["migrationFieldDecisions", MIGRATION_FIELD_DECISIONS_SCHEMA],
+]);
+
+function sharePatchSchemas(schema) {
+  const namesBySchema = new Map(SHARED_PATCH_SCHEMAS.map(([name, value]) => [value, name]));
+  const schemasByName = new Map(SHARED_PATCH_SCHEMAS);
+  const needed = new Set();
+
+  function copy(value, defining) {
+    if (value === null || typeof value !== "object") return value;
+    const name = namesBySchema.get(value);
+    if (name && name !== defining) {
+      needed.add(name);
+      return { $ref: `#/$defs/${name}` };
+    }
+    if (Array.isArray(value)) return value.map((item) => copy(item));
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copy(item)]));
+  }
+
+  const result = copy(schema);
+  const definitions = {};
+  // Copying one definition can reveal another dependency. Set iteration visits
+  // newly added entries, so nested schemas such as scenario -> step are included.
+  for (const name of needed) definitions[name] = copy(schemasByName.get(name), name);
+  if (needed.size) result.$defs = definitions;
+  return result;
+}
+
 function topSchemaType(f) {
   if (f.kind === "operations") return { type: "array" };
   switch (f.kind) {
@@ -784,7 +981,19 @@ function branchSchemaType(f) {
     case "migrationMapping": return MIGRATION_MAPPING_SCHEMA;
     case "migrationDecisions": return MIGRATION_DECISIONS_SCHEMA;
     case "migrationRepairs": return MIGRATION_REPAIRS_SCHEMA;
+    case "semanticDecisions": return {
+      type: "array", minItems: 1, maxItems: 10000,
+      items: { type: "object", additionalProperties: false, required: ["id", "sha256", "decision", "reason"],
+        properties: { id: { type: "string" }, sha256: { type: "string", pattern: "^[0-9a-f]{64}$" },
+          decision: { type: "string", enum: ["accept", "reject"] }, reason: { type: "string", minLength: 1 } } },
+    };
+    case "reviewWithdrawals": return {
+      type: "array", maxItems: 10000,
+      items: { type: "object", additionalProperties: false, required: ["id", "sha256", "reason"],
+        properties: { id: { type: "string" }, sha256: { type: "string", pattern: "^[0-9a-f]{64}$" }, reason: { type: "string", minLength: 1 } } },
+    };
     case "migrationFieldDecisions": return MIGRATION_FIELD_DECISIONS_SCHEMA;
+    case "migrationReviewProposal": return MIGRATION_REVIEW_PROPOSAL_SCHEMA;
     case "json": return { type: "object" };
     default: return {};
   }
@@ -890,13 +1099,14 @@ export function jsonSchemaFor(contract) {
   }
 
   addTransportContextFields(topProperties);
-  return {
+  const schema = {
     type: "object",
     additionalProperties: false,
     properties: topProperties,
     required: [disc],
     oneOf,
   };
+  return contract.tool === "spec_patch" ? sharePatchSchemas(schema) : schema;
 }
 
 function receivedType(value) {
@@ -941,6 +1151,13 @@ const TASK_OPERATION_KINDS = Object.freeze([
 function validateOperationObject(op) {
   if (op === null || typeof op !== "object" || Array.isArray(op)) return false;
   if (!PATCH_OPERATION_KINDS.includes(op.kind)) return false;
+  const typed = op.kind === "create_user_story" || op.kind === "create_use_case";
+  if (typed) {
+    return typeof op.document === "string" && op.document.trim() !== "" &&
+      Object.keys(op).every((key) => ["kind", "document", "entity", "featureBackground", "expectedSha"].includes(key)) &&
+      op.entity !== null && typeof op.entity === "object" && !Array.isArray(op.entity) &&
+      (op.expectedSha === undefined || typeof op.expectedSha === "string");
+  }
   if (!TASK_OPERATION_KINDS.includes(op.kind)) {
     if (TASK_ONLY_FIELDS.some((field) => op[field] !== undefined)) return false;
   }
@@ -1034,6 +1251,17 @@ function validFieldValue(entry, value) {
   switch (entry.kind) {
     case "string":
       return typeof value === "string";
+    case "semanticDecisions":
+      return Array.isArray(value) && value.length > 0 && value.length <= 10000 && value.every((item) =>
+        item !== null && typeof item === "object" && !Array.isArray(item) &&
+        Object.keys(item).length === 4 && ["id", "sha256", "decision", "reason"].every((key) => Object.hasOwn(item, key)) &&
+        typeof item.id === "string" && /^[0-9a-f]{64}$/u.test(item.sha256) &&
+        ["accept", "reject"].includes(item.decision) && typeof item.reason === "string" && !!item.reason.trim());
+    case "reviewWithdrawals":
+      return Array.isArray(value) && value.length <= 10000 && value.every((item) =>
+        item !== null && typeof item === "object" && !Array.isArray(item) && Object.keys(item).length === 3 &&
+        ["id", "sha256", "reason"].every((key) => Object.hasOwn(item, key)) && typeof item.id === "string" &&
+        /^[0-9a-f]{64}$/u.test(item.sha256) && typeof item.reason === "string" && !!item.reason.trim());
     case "sha256":
       return typeof value === "string" && /^[0-9a-f]{64}$/u.test(value);
     case "boolean":
@@ -1125,6 +1353,16 @@ function validFieldValue(entry, value) {
         bytes += Buffer.byteLength(item.value, "utf8");
         return bytes <= 65536;
       });
+    }
+    case "migrationReviewProposal": {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+      const fields = { requestId: "string", reason: "string", actorRef: "nullableString", snapshot: "string",
+        operations: "migrationOperations", mapping: "migrationMapping", decisions: "migrationDecisions",
+        fieldDecisions: "migrationFieldDecisions", repairs: "migrationRepairs" };
+      if (Object.keys(value).some((key) => !Object.hasOwn(fields, key)) ||
+          !["requestId", "reason", "snapshot", "operations", "mapping"].every((key) => Object.hasOwn(value, key))) return false;
+      return Object.entries(value).every(([key, item]) => validFieldValue({ kind: fields[key] }, item)) &&
+        value.requestId.trim() !== "" && value.reason.trim() !== "" && value.snapshot.trim() !== "";
     }
     case "json":
       return value !== null && typeof value === "object";
@@ -1382,7 +1620,7 @@ export function annotationsFor(contract, action = null) {
   return contractIsMutating(contract) ? MUTATING_TOOL_ANNOTATIONS : READ_TOOL_ANNOTATIONS;
 }
 
-export const MCP_SERVER_INSTRUCTIONS = `Start with spec_catalog, then read the affected documents. Use spec_patch to preview or apply changes: omit dryRun or pass dryRun: true to review diffs and hashes in memory without writing, or pass dryRun: false to commit changes atomically under exclusive lock. Legacy documents remain readable. Before changing one legacy specification, list it with spec_documents includeSnapshot: true, read its source documents, and prepare spec_patch intent: "migrateSpec" with both canonical feature files and source-to-target mapping. Preserve source content; ask the owner to resolve ambiguous UC-to-US links and include their decisions with reasons. Preview, apply the same proposal with expectedProposalHash, then retry the requested change. Hosted migrations containing decisions require an owner to apply them. Every tool accepts an optional project (owner/project) that selects the project serving that call only; when it is omitted the host's session project or your default scope applies, and an unresolved or unauthorized project is refused instead of falling back. Specs live only in each project's own repository on orphan spec-<slug> branches; the selected project is a request scope, not a central storage location. declaredWorktree (absolute path) selects a corpus only on the local stdio/test transport; the hosted HTTP transport refuses it, so select a project there instead. Archived specifications are read-only and hidden from normal lists; request them explicitly with spec_catalog view: "branches" and spec_documents action: "read", both with includeArchived: true. ${READINESS_RULE_TEXT} ${ELICITATION_HINT}`;
+export const MCP_SERVER_INSTRUCTIONS = `Start with spec_catalog, then read the affected documents. Use spec_patch to preview or apply changes: omit dryRun or pass dryRun: true to review diffs and hashes in memory without writing, or pass dryRun: false to commit changes atomically under exclusive lock. Before composing a proposal, list guide selectors with spec_catalog view: "instructions" and read the applicable full guides using view: "instruction", spec, topic if applicable, and a clientContext; no snapshot is needed for this first read. Then preview the proposal to discover every requiredSelector and instructionSnapshot. Read all required full guides again using that snapshot and the same scope and clientContext, then retry preview with their instructionReceipts. Apply the same proposal with instructionPreview from that preview; repeat guide retrieval and preview after a change. If spec_catalog view: "instructions" answers "unknown view variant", the serving deployment predates instruction guides (contract skew): do not stop work — preview without instructionReceipts, report the skew, and confirm the serving build with the contract block in mcp_preflight (fingerprint, catalogVariants, instructionGuides); local stdio also requires this after a process restart, and hosted servers after key rotation. A receipt confirms delivery to the supplied client context, not comprehension or separate identity under shared credentials. Create new user stories and use cases using typed create_user_story and create_use_case operations; ordinary text editing may update existing ones. Legacy documents remain readable. Before changing one legacy specification, list it with spec_documents includeSnapshot: true, read its source documents, and prepare spec_patch intent: "migrateSpec" with both canonical feature files and source-to-target mapping. Preserve source content; ask the owner to resolve ambiguous UC-to-US links and include their decisions with reasons. Preview, apply the same proposal with expectedProposalHash, then retry the requested change. Hosted migrations containing decisions require an owner to apply them. For a migration requiring review of targets that do not exist yet, hosted owners use reviewSemantic with proposedMigration, inspect its paginated target documents and explicitly decide each required target; apply the same migration with the returned semanticReviewReceipt and exact semanticDecisions. On local stdio the owner instead runs node <installed-plugin>/dist/mcp/review-migration-owner.js --spec <slug> --proposal <migration.json> in an interactive terminal from the project root, inspects the isolated target, explicitly decides, configures the resulting immutable Git SHA in OMP_SPEC_KIT_APPROVED_COVERAGE_REFS and restarts MCP. The local trust boundary cannot distinguish agents sharing the owner's OS account and configured ref. Every tool accepts an optional project (owner/project) that selects the project serving that call only; when it is omitted the host's session project or your default scope applies, and an unresolved or unauthorized project is refused instead of falling back. Hosted specs live in each project's own repository on orphan spec-<slug> branches; the selected project is a request scope, not a central storage location. Local stdio reads the .specs directory of its selected project, including a non-Git directory; declaredWorktree (absolute path) selects that local corpus. Hosted HTTP refuses declaredWorktree, so select a project there instead. Archived specifications are read-only and hidden from normal lists; request them explicitly with spec_catalog view: "branches" with includeArchived: true and spec_documents action: "read", both with includeArchived: true. ${READINESS_RULE_TEXT} ${ELICITATION_HINT}`;
 
 export const KERNEL_ENVELOPE_OUTPUT_SCHEMA = Object.freeze({
   type: "object",

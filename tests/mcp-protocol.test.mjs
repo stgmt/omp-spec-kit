@@ -102,6 +102,8 @@ describe("MCP protocol negotiation", () => {
   test("initialize gives agents the per-spec migration and retry workflow", async () => {
     const response = await initialize(server, LATEST);
     const instructions = response.result.instructions;
+    assert.match(instructions, /at least one resolved local or fully qualified external requirement/u);
+    assert.doesNotMatch(instructions, /at least one requirement from the same specification/u);
     assert.match(instructions, /Legacy documents remain readable/u);
     assert.match(instructions, /Before changing one legacy specification/u);
     assert.match(instructions, /spec_documents includeSnapshot: true/u);
@@ -254,6 +256,13 @@ describe("MCP migration contract", () => {
     const tools = (await server.request("tools/list", {})).result.tools;
     const documents = tools.find((tool) => tool.name === "spec_documents");
     const patch = tools.find((tool) => tool.name === "spec_patch");
+    const resolve = (value) => {
+      if (!value?.$ref) return value;
+      assert.match(value.$ref, /^#\/\$defs\/[A-Za-z][A-Za-z0-9]*$/u);
+      const target = patch.inputSchema.$defs[value.$ref.slice("#/$defs/".length)];
+      assert.ok(target, `unresolved schema reference ${value.$ref}`);
+      return target;
+    };
     assert.equal(documents.inputSchema.properties.includeSnapshot.type, "boolean");
     assert.equal(documents.inputSchema.properties.byteOffset.type, "integer");
     assert.equal(documents.inputSchema.properties.byteLimit.type, "integer");
@@ -264,19 +273,23 @@ describe("MCP migration contract", () => {
     assert.ok(migration);
     assert.ok(migration.required.includes("snapshot"));
     assert.ok(migration.required.includes("mapping"));
-    assert.equal(migration.properties.operations.minItems, 2);
-    assert.deepEqual(migration.properties.operations.items.properties.kind.enum, ["replace_document"]);
-    assert.equal(patch.inputSchema.properties.mapping.items.additionalProperties, false);
-    assert.equal(patch.inputSchema.properties.decisions.maxItems, 1000);
-    assert.deepEqual(patch.inputSchema.properties.decisions.items.required, ["caseId", "storyId", "reason"]);
-    assert.equal(patch.inputSchema.properties.repairs.maxItems, 32);
-    assert.equal(patch.inputSchema.properties.repairs.items.additionalProperties, false);
-    assert.ok(patch.inputSchema.properties.repairs.items.required.includes("beforeSha256"));
-    assert.ok(patch.inputSchema.properties.repairs.items.required.includes("afterSha256"));
-    assert.equal(patch.inputSchema.properties.fieldDecisions.maxItems, 1000);
-    assert.equal(patch.inputSchema.properties.fieldDecisions.items.additionalProperties, false);
-    assert.ok(patch.inputSchema.properties.fieldDecisions.items.required.includes("entityId"));
-    assert.ok(patch.inputSchema.properties.fieldDecisions.items.required.includes("sourceSha256"));
+    assert.equal(resolve(migration.properties.operations).minItems, 2);
+    assert.deepEqual(resolve(migration.properties.operations).items.properties.kind.enum, ["replace_document"]);
+    assert.equal(resolve(patch.inputSchema.properties.mapping).items.additionalProperties, false);
+    assert.equal(resolve(migration.properties.decisions).maxItems, 1000);
+    assert.deepEqual(resolve(migration.properties.decisions).items.required, ["caseId", "storyId", "reason"]);
+    const review = patch.inputSchema.oneOf.find((branch) => branch.title === "intent: reviewSemantic");
+    assert.ok(review);
+    assert.equal(review.properties.decisions.maxItems, 10000);
+    assert.deepEqual(review.properties.decisions.items.required, ["id", "sha256", "decision", "reason"]);
+    assert.equal(resolve(patch.inputSchema.properties.repairs).maxItems, 32);
+    assert.equal(resolve(patch.inputSchema.properties.repairs).items.additionalProperties, false);
+    assert.ok(resolve(patch.inputSchema.properties.repairs).items.required.includes("beforeSha256"));
+    assert.ok(resolve(patch.inputSchema.properties.repairs).items.required.includes("afterSha256"));
+    assert.equal(resolve(patch.inputSchema.properties.fieldDecisions).maxItems, 1000);
+    assert.equal(resolve(patch.inputSchema.properties.fieldDecisions).items.additionalProperties, false);
+    assert.ok(resolve(patch.inputSchema.properties.fieldDecisions).items.required.includes("entityId"));
+    assert.ok(resolve(patch.inputSchema.properties.fieldDecisions).items.required.includes("sourceSha256"));
     assert.ok(migration.allOf[0].then.required.includes("expectedProposalHash"));
   });
 
@@ -329,6 +342,21 @@ describe("MCP migration contract", () => {
     };
     assert.equal(validate(migration).valid, false);
     assert.equal((await invoke(migration)).error?.parameter, "operations");
+
+    const validMigration = { ...migration,
+      operations: [
+        { kind: "replace_document", document: "legacy-user-stories.feature", content: "Feature: Stories\n" },
+        { kind: "replace_document", document: "legacy-use-cases.feature", content: "Feature: Cases\n" },
+      ],
+      decisions: [{ caseId: "UC-1", storyId: "US-1", reason: "Owner confirmed the relationship" }],
+    };
+    const semantic = { ...base, intent: "reviewSemantic", decisions: [
+      { id: "legacy:US-1", sha256: "c".repeat(64), decision: "accept", reason: "Owner reviewed the story" },
+    ] };
+    assert.equal(validate(validMigration).valid, true, "migration accepts its UC-to-US decision shape");
+    assert.equal(validate(semantic).valid, true, "semantic review accepts its own decision shape");
+    assert.equal(validate({ ...validMigration, decisions: semantic.decisions }).valid, false, "semantic decisions are not migration decisions");
+    assert.equal(validate({ ...semantic, decisions: validMigration.decisions }).valid, false, "migration decisions are not semantic reviews");
   });
 
   test("reads legacy files through ordinary MCP calls and detects a stale snapshot", async () => {

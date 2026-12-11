@@ -6,13 +6,14 @@ import { isValidSpecSlug } from "../kernel/identity.js";
 import { KERNEL_SCHEMA_VERSION } from "../kernel/types.js";
 import { specificationDirectoryDigest } from "../authoring/transactions.js";
 import { PLUGIN_VERSION } from "./plugin-version.js";
+import { contractSummary } from "./tool-contracts.js";
 
 const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
 const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
 const MAX_SECTION_LINES = 500;
 const MAX_SNAPSHOT_FILES = 4096;
 const MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;
-const TEXT_EXTENSIONS = new Set([".md", ".feature", ".json"]);
+const TEXT_EXTENSIONS = new Set([".md", ".feature", ".json", ".yaml"]);
 const MIME_TYPES = Object.freeze({
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -337,6 +338,7 @@ function mcpPreflight(root, args, context = {}) {
     lockMode: "owner",
     writeMode: "proposal-first",
     versions: { mcp: KERNEL_SCHEMA_VERSION, plugin: PLUGIN_VERSION, omp: "18.0.11" },
+    contract: contractSummary(),
     dependencies: { graph: "ready", watcher: "disabled", lock: "available", sqlite: "disabled" },
     mutationReady: corpusPresent && (project === null || binding === "active" || binding === "migrating"),
   });

@@ -10,12 +10,11 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { setupWarning } from "./setup-warning.js";
-import { registryTransportIsRemote } from "./hook.mjs";
+import { codexHomeFromArgs, registryTransportIsRemote } from "./hook.mjs";
 
 const MAX_STDIN_BYTES = 1024 * 1024;
 
-export function codexConfigured({ home = homedir() } = {}) {
-  const codexHome = path.join(home, ".codex");
+export function codexConfigured({ home = homedir(), codexHome = path.join(home, ".codex") } = {}) {
   try {
     const guard = JSON.parse(readFileSync(path.join(codexHome, "spec-kit-guard.json"), "utf8"));
     const serverName = guard?.registryServer;
@@ -26,9 +25,9 @@ export function codexConfigured({ home = homedir() } = {}) {
   }
 }
 
-export function warningForPayload(payload = {}, { home, env = process.env } = {}) {
+export function warningForPayload(payload = {}, { home, codexHome, env = process.env } = {}) {
   const root = typeof payload?.cwd === "string" && payload.cwd.length > 0 ? payload.cwd : process.cwd();
-  return setupWarning({ root, env, configured: codexConfigured({ home }) });
+  return setupWarning({ root, env, configured: codexConfigured({ home, codexHome }) });
 }
 
 async function readStdin() {
@@ -51,7 +50,7 @@ async function main() {
   } catch {
     payload = {};
   }
-  const warning = warningForPayload(payload);
+  const warning = warningForPayload(payload, { codexHome: codexHomeFromArgs() });
   if (warning !== "") process.stdout.write(`${warning}\n`);
 }
 

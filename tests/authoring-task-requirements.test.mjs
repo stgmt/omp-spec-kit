@@ -3,8 +3,9 @@ import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { SpecPatchService } from "../src/authoring/service.js";
+import { SpecPatchService } from "./helpers/instruction-client.mjs";
 import { writeCoveredSpec } from "./helpers/approved-coverage-fixture.mjs";
+import { approveFixtureAsLocalOwner } from "./helpers/semantic-owner-fixture.mjs";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
 import { buildKernelGraph } from "../src/kernel/graph/build.js";
 
@@ -32,7 +33,7 @@ describe("task creation requirement integrity", () => {
   });
 
   afterEach(async () => {
-    await rm(tempRoot, { recursive: true, force: true });
+    await rm(tempRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   it("refuses a task whose requirement does not exist in the specification", async () => {
@@ -54,10 +55,11 @@ describe("task creation requirement integrity", () => {
     assert.equal(result.error?.fix?.[0]?.arguments?.requirements?.length, 1);
   });
 
-  it("accepts a task whose requirement exists in the corpus and has approved coverage", async () => {
+  it("accepts a task whose requirement exists in the corpus and has approved coverage", async (t) => {
     // The converted fixture cannot approve an example; use a covered corpus
     // for the positive control instead of weakening the coverage gate.
     const { spec } = await writeCoveredSpec(tempRoot, "task-requirement-integrity");
+    t.after(await approveFixtureAsLocalOwner(tempRoot, spec));
     const result = await serviceAt(tempRoot).execute({
       requestId: "task-req-known-1",
       intent: "confirmTaskCreation",
@@ -67,7 +69,7 @@ describe("task creation requirement integrity", () => {
       entity: "TASK-89",
       subject: "Задача с существующим требованием",
       requirements: ["FR-1"],
-    }, { hostedCoverage: true });
+    });
     assert.equal(result.ok, true, JSON.stringify(result.error ?? {}).slice(0, 300));
   });
 });
@@ -85,7 +87,7 @@ describe("dangling references are refused at write time", () => {
   });
 
   afterEach(async () => {
-    await rm(tempRoot, { recursive: true, force: true });
+    await rm(tempRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   it("refuses an acceptance criterion attached to an unknown requirement", async () => {

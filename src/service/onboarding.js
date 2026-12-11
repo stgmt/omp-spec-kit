@@ -2,8 +2,7 @@
  * Onboarding (TASK-8 / R-6 / R-7): the YouTrack app's "connect agent" action
  * asks the service for a credential. The service issues none of its own — it
  * mints a **YouTrack permanent token for the caller** with the service token
- * and returns it together with a ready `.mcp.json` snippet, so no credential is
- * ever issued by hand.
+ * and returns it together with a ready user-level MCP configuration snippet.
  *
  * Verified live before implementation (step 0, 2026-09-15, Bearer service
  * token against the test YouTrack): resolving the user, listing Hub services,
@@ -34,10 +33,7 @@ export class OnboardingError extends Error {
 export function buildManagedSnippet(serviceUrl, token, project = null, idp = null, { audience = null } = {}) {
   if (audience === "host") assertHostReachableUrl(serviceUrl);
   const headers = { Authorization: `Bearer ${token}` };
-  // Project selection is never a connection-wide header: a session passes the
-  // `project` argument per call, or the workspace carries one repo-local
-  // record. The snippet states both and names the record's schema so the
-  // agent can honour or write it.
+  // Repository identity is supplied per call; an explicit project can disambiguate.
   // X-Spec-Idp tells the service which bound YouTrack issued the token —
   // identity routing, still a hint the service validates.
   if (typeof idp === "string" && idp.length > 0) headers["X-Spec-Idp"] = idp;
@@ -53,13 +49,8 @@ export function buildManagedSnippet(serviceUrl, token, project = null, idp = nul
         },
       },
       projectSelection: {
-        mode: "per-call",
-        argument: "project",
-        record: {
-          path: "<workspace>/.omp-spec-kit/project.json",
-          schema: "omp-spec-kit/project-binding@1",
-          writeWith: "scripts/install-host.mjs --project <owner/project>",
-        },
+        mode: "git-repository",
+        explicitArgument: "project",
         project: single,
       },
     },

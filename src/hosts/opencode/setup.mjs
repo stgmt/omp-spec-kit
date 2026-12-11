@@ -20,9 +20,9 @@ function readJson(file) {
   }
 }
 
-export function opencodeConfigured({ home = homedir(), configPath = null } = {}) {
+export function opencodeConfigured({ home = homedir(), configPath = null, guardConfigPath = null } = {}) {
   const configRoot = path.join(home, ".config", "opencode");
-  const guard = readJson(path.join(configRoot, "spec-kit-guard.json"));
+  const guard = readJson(guardConfigPath ?? path.join(configRoot, "spec-kit-guard.json"));
   const serverName = guard?.registryServer;
   if (typeof serverName !== "string" || serverName.length === 0) return false;
   const candidates = [configPath, guard?.opencodeConfigPath, path.join(configRoot, "opencode.json")]
@@ -36,11 +36,11 @@ export function opencodeConfigured({ home = homedir(), configPath = null } = {})
   return false;
 }
 
-export const OmpSpecKitSetup = async ({ directory, home = homedir() }) => {
+export const OmpSpecKitSetup = async ({ directory, home = homedir(), guardConfigPath = null }) => {
   let pending = setupWarning({
     root: directory ?? process.cwd(),
     env: process.env,
-    configured: opencodeConfigured({ home }),
+    configured: opencodeConfigured({ home, guardConfigPath }),
   });
   return {
     event: async ({ event } = {}) => {
@@ -48,7 +48,7 @@ export const OmpSpecKitSetup = async ({ directory, home = homedir() }) => {
         pending = setupWarning({
           root: directory ?? process.cwd(),
           env: process.env,
-          configured: opencodeConfigured({ home }),
+          configured: opencodeConfigured({ home, guardConfigPath }),
         });
       }
     },

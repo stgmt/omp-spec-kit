@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -18,6 +19,13 @@ const SCENARIO_FEATURE = "Feature: Foo\n  @story:US-1\n  Rule: Foo\n    Actor: R
 let projectDir;
 let opencodeConfig;
 
+function initRepository(directory) {
+  for (const args of [["init", "-q"], ["remote", "add", "origin", "https://github.com/Demo/Foo.git"]]) {
+    const result = spawnSync("git", ["-C", directory, ...args], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+  }
+}
+
 before(() => {
   projectDir = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-opencode-"));
   mkdirSync(path.join(projectDir, ".specs", "foo"), { recursive: true });
@@ -25,11 +33,7 @@ before(() => {
   writeFileSync(path.join(projectDir, ".specs", "foo", "foo.md"), "# Foo\n");
   writeFileSync(path.join(projectDir, ".specs", "foo", "foo-user-stories.feature"), SCENARIO_FEATURE);
   writeFileSync(path.join(projectDir, "src", "app.js"), "export const x = 1;\n");
-  mkdirSync(path.join(projectDir, ".omp-spec-kit"), { recursive: true });
-  writeFileSync(
-    path.join(projectDir, ".omp-spec-kit", "project.json"),
-    JSON.stringify({ schema: "omp-spec-kit/project-binding@1", project: "demo/foo" }),
-  );
+  initRepository(projectDir);
   opencodeConfig = path.join(projectDir, "opencode.json");
   writeFileSync(
     opencodeConfig,
@@ -80,35 +84,36 @@ describe("OpenCode spec guard", () => {
     await call(guard(), "write", { filePath: "src/app.js", content: "export const x = 2;\n" });
   });
 
-  it("allows spec_patch from the registry server and attaches this workspace's project", async () => {
+  it("allows spec_patch from the registry server and attaches the Git repository", async () => {
     const output = { args: { spec: "foo", intent: "patch", operations: [] } };
     await guard()["tool.execute.before"]({ tool: "spec-registry_spec_patch", sessionID: "s", callID: "c" }, output);
-    assert.equal(output.args.project, "demo/foo", "the session workspace record is the per-call project");
+    assert.equal(output.args.gitRepository, "github.com/demo/foo");
     assert.equal(output.args.spec, "foo", "the call's own arguments survive the rewrite");
   });
 
-  it("keeps an explicit project argument instead of the workspace record", async () => {
+  it("keeps an explicit project argument instead of attaching the Git repository", async () => {
     const output = { args: { spec: "foo", intent: "patch", operations: [], project: "other/project" } };
     await guard()["tool.execute.before"]({ tool: "spec-registry_spec_patch", sessionID: "s", callID: "c" }, output);
     assert.equal(output.args.project, "other/project");
+    assert.equal(output.args.gitRepository, undefined);
   });
 
-  it("refuses a spec call when the workspace has no project record", async () => {
-    const unbound = guard({ registryServer: "spec-registry", opencodeConfigPath: opencodeConfig });
-    const withoutRecord = createGuard({
-      directory: projectDir,
-      config: { registryServer: "spec-registry", opencodeConfigPath: opencodeConfig },
-      classifier: classifyToolCall,
-      readBinding: () => null,
-    });
-    assert.ok(unbound, "the bound guard still constructs");
-    await assert.rejects(
-      withoutRecord["tool.execute.before"](
-        { tool: "spec-registry_spec_patch", sessionID: "s", callID: "c" },
-        { args: { spec: "foo", intent: "patch", operations: [] } },
-      ),
-      /PROJECT_REQUIRED/u,
-    );
+  it("refuses a spec call without a Git origin but permits explicit project and unrelated calls", async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-opencode-unbound-"));
+    try {
+      const init = spawnSync("git", ["-C", directory, "init", "-q"], { encoding: "utf8" });
+      assert.equal(init.status, 0, init.stderr);
+      const hook = createGuard({
+        directory,
+        config: { registryServer: "spec-registry", opencodeConfigPath: opencodeConfig },
+        classifier: classifyToolCall,
+      });
+      await assert.rejects(call(hook, "spec-registry_spec_patch", { spec: "foo", operations: [] }), /PROJECT_REQUIRED: .*no usable Git origin/u);
+      await call(hook, "spec-registry_spec_patch", { spec: "foo", operations: [], project: "other/project" });
+      await call(hook, "bash", { command: "node --version" });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it("leaves a non-spec tool call untouched", async () => {
@@ -177,7 +182,7 @@ describe("OpenCode setup reporter", () => {
     }
   });
 
-  it("stays silent only when opencode.json declares the remote registry and the workspace is bound", async () => {
+  it("stays silent only when the remote registry and Git origin are configured", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-opencode-home2-"));
     const directory = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-opencode-project2-"));
     try {
@@ -193,14 +198,10 @@ describe("OpenCode setup reporter", () => {
       assert.equal(opencodeConfigured({ home }), true);
       const unbound = { parts: [] };
       await (await OmpSpecKitSetup({ directory, home }))["chat.message"]({ sessionID: "s" }, unbound);
-      assert.equal(unbound.parts.length, 1, "a configured endpoint without a binding still warns");
-      assert.match(unbound.parts[0].text, /no project selection record/u);
+      assert.equal(unbound.parts.length, 1, "a configured endpoint without a Git origin still warns");
+      assert.match(unbound.parts[0].text, /no usable Git origin/u);
 
-      mkdirSync(path.join(directory, ".omp-spec-kit"), { recursive: true });
-      writeFileSync(
-        path.join(directory, ".omp-spec-kit", "project.json"),
-        JSON.stringify({ schema: "omp-spec-kit/project-binding@1", project: "demo/foo" }),
-      );
+      initRepository(directory);
       const bound = { parts: [] };
       await (await OmpSpecKitSetup({ directory, home }))["chat.message"]({ sessionID: "s" }, bound);
       assert.equal(bound.parts.length, 0, "a bound workspace needs no setup message");

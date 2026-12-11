@@ -11,53 +11,57 @@
 
 name: spec-auth-e2e
 
+x-owned-labels: &owned-labels
+  io.omp.delivery.owner: ${SPEC_AUTH_E2E_OWNER:-unowned}
+
 services:
   youtrack:
-    image: jetbrains/youtrack:2025.3.161254
+    labels: *owned-labels
+    image: jetbrains/youtrack@sha256:f1d60a8737706dcd412bf72ae83df5c297116f7de4a64b3e9960f9014b7f8a50
     restart: unless-stopped
     environment:
       YOUTRACK_JVM_OPTS: "-Xmx1g"
     volumes:
-      - yt-data:/opt/youtrack/data
-      - yt-conf:/opt/youtrack/conf
-      - yt-logs:/opt/youtrack/logs
-      - yt-backups:/opt/youtrack/backups
+      - ${SPEC_AUTH_E2E_DATA:-artifacts/data}/yt-data:/opt/youtrack/data
+      - ${SPEC_AUTH_E2E_DATA:-artifacts/data}/yt-conf:/opt/youtrack/conf
+      - ${SPEC_AUTH_E2E_DATA:-artifacts/data}/yt-logs:/opt/youtrack/logs
+      - ${SPEC_AUTH_E2E_DATA:-artifacts/data}/yt-backups:/opt/youtrack/backups
     ports:
-      - "127.0.0.1:8081:8080"
+      - "127.0.0.1:${SPEC_AUTH_E2E_YT_PORT:-8081}:8080"
 
   # TASK-13: a second YouTrack instance playing the customer's own IdP — bound
   # to the service through /idp/* so its users authenticate under their own
   # tenant. Same image, own volumes, host port 8082.
   youtrack-ext:
-    image: jetbrains/youtrack:2025.3.161254
+    labels: *owned-labels
+    image: jetbrains/youtrack@sha256:f1d60a8737706dcd412bf72ae83df5c297116f7de4a64b3e9960f9014b7f8a50
     restart: unless-stopped
     environment:
       YOUTRACK_JVM_OPTS: "-Xmx1g"
     volumes:
-      - yt-ext-data:/opt/youtrack/data
-      - yt-ext-conf:/opt/youtrack/conf
-      - yt-ext-logs:/opt/youtrack/logs
-      - yt-ext-backups:/opt/youtrack/backups
+      - ${SPEC_AUTH_E2E_DATA:-artifacts/data}/yt-ext-data:/opt/youtrack/data
+      - ${SPEC_AUTH_E2E_DATA:-artifacts/data}/yt-ext-conf:/opt/youtrack/conf
+      - ${SPEC_AUTH_E2E_DATA:-artifacts/data}/yt-ext-logs:/opt/youtrack/logs
+      - ${SPEC_AUTH_E2E_DATA:-artifacts/data}/yt-ext-backups:/opt/youtrack/backups
     ports:
-      - "127.0.0.1:8082:8080"
+      - "127.0.0.1:${SPEC_AUTH_E2E_YT_EXT_PORT:-8082}:8080"
 
   spec-git:
+    labels: *owned-labels
     build:
       context: ../..
       dockerfile: deploy/git/Dockerfile
-    image: spec-git:local
+    image: ${SPEC_AUTH_E2E_GIT_IMAGE:-spec-git:local}
     restart: unless-stopped
     volumes:
-      - git-data:/srv/git
-    ports:
-      # published only for the test runner's fixture seeding (host-side clone)
-      - "127.0.0.1:9418:9418"
+      - ${SPEC_AUTH_E2E_DATA:-artifacts/data}/git-data:/srv/git
 
   spec-registryd:
+    labels: *owned-labels
     build:
       context: ../..
       dockerfile: deploy/Dockerfile
-    image: spec-registryd:local
+    image: ${SPEC_AUTH_E2E_SERVICE_IMAGE:-spec-registryd:local}
     restart: unless-stopped
     environment:
       SPEC_REGISTRY_CONFIG: /data/config/projects.json
@@ -83,22 +87,14 @@ services:
       # the login to mint for.
       SPEC_REGISTRY_LOCAL_BOOTSTRAP_LOGIN: ${SPEC_REGISTRY_LOCAL_BOOTSTRAP_LOGIN:-}
     volumes:
-      - service-data:/data
+      - ${SPEC_AUTH_E2E_DATA:-artifacts/data}/service-data:/data
       - type: bind
         source: ${SPEC_AUTH_E2E_CONFIG:-artifacts/projects.json}
         target: /data/config/projects.json
         read_only: true
     ports:
-      - "127.0.0.1:8643:8642"
+      - "127.0.0.1:${SPEC_AUTH_E2E_SERVICE_PORT:-8643}:8642"
 
-volumes:
-  yt-data:
-  yt-conf:
-  yt-logs:
-  yt-backups:
-  yt-ext-data:
-  yt-ext-conf:
-  yt-ext-logs:
-  yt-ext-backups:
-  git-data:
-  service-data:
+networks:
+  default:
+    labels: *owned-labels

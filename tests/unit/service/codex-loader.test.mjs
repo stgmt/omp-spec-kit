@@ -14,13 +14,18 @@ function cleanup(dir) {
 
 test("the Codex installer keeps setup-warning beside project-binding and the SessionStart adapter loads", async () => {
   const home = mkdtempSync(path.join(tmpdir(), "codex-loader-"));
-  const previous = { USERPROFILE: process.env.USERPROFILE, HOME: process.env.HOME };
+  const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, XDG_CONFIG_HOME: home,
+    TMP: home, TEMP: home, TMPDIR: home, GIT_CONFIG_GLOBAL: path.join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1" };
   try {
-    const codexHome = path.join(home, ".codex");
+    const codexHome = path.join(home, "codex custom");
     mkdirSync(codexHome, { recursive: true });
     const project = path.join(home, "project");
     mkdirSync(path.join(project, ".specs", "demo"), { recursive: true });
     writeFileSync(path.join(project, ".specs", "demo", "README.md"), "# demo\n");
+    for (const args of [["init", "-q"], ["remote", "add", "origin", "https://github.com/Stgmt/Alpha.git"]]) {
+      const git = spawnSync("git", ["-C", project, ...args], { encoding: "utf8", env });
+      assert.equal(git.status, 0, git.stderr);
+    }
 
     const installer = spawnSync(
       process.execPath,
@@ -40,7 +45,7 @@ test("the Codex installer keeps setup-warning beside project-binding and the Ses
         cwd: REPO_ROOT,
         encoding: "utf8",
         timeout: 120_000,
-        env: { ...process.env, USERPROFILE: home, HOME: home },
+        env,
       },
     );
     assert.equal(installer.status, 0, installer.stderr || installer.stdout);
@@ -78,11 +83,21 @@ test("the Codex installer keeps setup-warning beside project-binding and the Ses
       `${pathToFileURL(path.join(installRoot, "hosts", "codex", "sessionstart.mjs")).href}?ss=${Date.now()}`
     );
     assert.equal(typeof sessionStart.warningForPayload, "function", "the installed SessionStart adapter loads");
+
+    writeFileSync(path.join(home, "omp-spec-kit-codex-caps.json"), JSON.stringify({ at: Date.now(), supported: true }));
+    const hooks = JSON.parse(readFileSync(path.join(codexHome, "hooks.json"), "utf8"));
+    const preToolCommand = hooks.hooks.PreToolUse.at(-1).hooks[0].command;
+    const preTool = spawnSync(preToolCommand, [], {
+      shell: true, cwd: project, env, encoding: "utf8",
+      input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "mcp__spec_registry__spec_catalog", tool_input: { view: "specs" }, cwd: project }),
+    });
+    assert.equal(preTool.status, 0, preTool.stderr);
+    assert.equal(JSON.parse(preTool.stdout).hookSpecificOutput.updatedInput.gitRepository, "github.com/stgmt/alpha");
+    const sessionCommand = hooks.hooks.SessionStart.at(-1).hooks[0].command;
+    const session = spawnSync(sessionCommand, [], { shell: true, cwd: project, env, encoding: "utf8", input: JSON.stringify({ cwd: project }) });
+    assert.equal(session.status, 0, session.stderr);
+    assert.equal(session.stdout, "", "the configured custom Codex home is recognized");
   } finally {
-    if (previous.USERPROFILE === undefined) delete process.env.USERPROFILE;
-    else process.env.USERPROFILE = previous.USERPROFILE;
-    if (previous.HOME === undefined) delete process.env.HOME;
-    else process.env.HOME = previous.HOME;
     cleanup(home);
   }
 });

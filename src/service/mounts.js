@@ -7,8 +7,9 @@ import { GitClient, botIdentityFromEnv } from "./git.js";
 import { parseAuthConfig } from "./auth.js";
 import { parseTenants } from "./tenants.js";
 import { openSecret } from "./secrets.js";
-import { projectIdError } from "./project-id.js";
+import { projectIdError } from "../kernel/project-id.js";
 import { ensureMirror, ensureWorktree } from "./spec-checkouts.js";
+import { hasPendingRetirement } from "./worktree-safety.js";
 import { createGlossaryStore } from "./glossary-store.js";
 import { discoverSpecBindings, readSpecBinding, listSpecRefs } from "./spec-discovery.js";
 import { validateSpecBinding, specBranchName, specWorkBranchName } from "./spec-binding.js";
@@ -397,7 +398,7 @@ export class MountManager {
       } catch (error) {
         // A temporarily unreachable remote must not block reads from the last
         // fetched state; destructive callers pass `strict` and fail closed.
-        if (!present || strict) throw error;
+        if (!present || strict || error?.code === "SPEC_MIRROR_STATE_UNKNOWN") throw error;
         this.logger(`fetch skipped for ${mount.repoUrl}: ${String(error?.message ?? error).split("\n")[0]}`);
       }
     }
@@ -439,6 +440,10 @@ export class MountManager {
     const mount = await this.ensureRepo(projectId, { fetch, strict });
     const canonicalBranch = specBranchName(spec);
     const branch = topic === null ? canonicalBranch : specWorkBranchName(spec, topic);
+    if (await hasPendingRetirement({ cwd: mount.cwd, branch })) {
+      throw Object.assign(new Error("A previous checkout retirement is incomplete; preserve its files and reconcile before opening the branch"),
+        { code: "SPEC_WORKTREE_STATE_UNKNOWN" });
+    }
     const ref = `refs/remotes/origin/${branch}`;
     const head = await mount.git.revParse(ref, { cwd: mount.mirrorDir }).catch(() => null);
     if (!head) {

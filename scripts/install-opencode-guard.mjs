@@ -2,23 +2,20 @@
 /**
  * Install the OpenCode specification guard.
  *
- *   node scripts/install-opencode-guard.mjs --url <http://host/mcp> --project owner/project
+ *   node scripts/install-opencode-guard.mjs [--url <http://host/mcp>]
  *     [--token <token>] [--server <name>] [--config <path>] [--plugins-dir <dir>]
- *     [--guard-config <path>] [--workspace <dir>]
- *
- * `--project` is REQUIRED and has no fallback. It is written once to the
- * workspace record `<workspace>/.omp-spec-kit/project.json`; the plugin reads
- * that record per session and attaches it to each registry spec call. The
- * guard config and opencode.json carry no project.
+ *     [--guard-config <path>] [--skills-dir <dir>]
  */
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { installSkills } from "../src/hosts/skills.mjs";
-import { isProjectIdentity, writeProjectBinding } from "../src/enforcement/project-binding.js";
+import { isProjectIdentity } from "../src/enforcement/project-binding.js";
 import { PLUGIN_VERSION } from "../src/adapters/plugin-version.js";
 import { writeStamp } from "./install-stamp.mjs";
+import { backupHostTargets } from "./lib/host-install-backup.mjs";
+import { assertOutsideGitRepository, preflightUserConfig, resolveRegistryUrl, saveRegistryUrl } from "./install-host.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -33,19 +30,13 @@ function fail(message) {
   process.exit(1);
 }
 
-const url = flag("url", process.env.OMP_SPEC_REGISTRY_URL ?? null);
-if (typeof url !== "string" || !/^https?:\/\/[^/]+\/mcp$/u.test(url)) {
-  fail("--url must be an http(s) endpoint ending in /mcp");
-}
+preflightUserConfig();
+const url = resolveRegistryUrl(flag("url"));
 
 const project = flag("project");
-if (typeof project !== "string" || project.trim() === "") {
-  fail("--project owner/project is required: the plugin cannot infer a project from the endpoint");
-}
-if (!isProjectIdentity(project)) {
+if (project !== null && !isProjectIdentity(project)) {
   fail(`--project must be an owner/project registry identity, received ${JSON.stringify(project)}`);
 }
-const workspace = path.resolve(flag("workspace", process.cwd()));
 
 function readToken() {
   const direct = flag("token", process.env.OMP_SPEC_REGISTRY_TOKEN ?? null);
@@ -66,16 +57,55 @@ const serverName = flag("server", "spec-registry");
 const configPath = path.resolve(flag("config", path.join(homedir(), ".config", "opencode", "opencode.json")));
 const pluginsDir = path.resolve(flag("plugins-dir", path.join(homedir(), ".config", "opencode", "plugins")));
 const guardConfigPath = path.resolve(flag("guard-config", path.join(homedir(), ".config", "opencode", "spec-kit-guard.json")));
+const skillsTarget = path.resolve(flag("skills-dir", path.join(homedir(), ".config", "opencode", "skills")));
 
 const pluginRoot = path.join(pluginsDir, "omp-spec-kit");
+for (const target of [configPath, pluginRoot, guardConfigPath, skillsTarget]) assertOutsideGitRepository(target);
 const distSource = path.join(repositoryRoot, "plugins", "omp-spec-kit", "dist");
 const hostSource = path.join(repositoryRoot, "src", "hosts", "opencode", "plugin.mjs");
 if (!existsSync(path.join(distSource, "enforcement", "classifier.js"))) fail("build the plugin first: npm run build");
 if (!existsSync(hostSource)) fail(`missing host adapter: ${hostSource}`);
 
-rmSync(pluginRoot, { recursive: true, force: true });
+const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, "utf8")) : {};
+if (!config || typeof config !== "object" || Array.isArray(config) ||
+    (config.mcp !== undefined && (!config.mcp || typeof config.mcp !== "object" || Array.isArray(config.mcp)))) {
+  fail(`OpenCode config has an unsupported structure: ${configPath}`);
+}
+config.mcp = config.mcp ?? {};
+const existing = config.mcp[serverName];
+if (existing !== undefined) {
+  if (existing?.type !== "remote") fail(`mcp.${serverName} exists with type ${existing?.type ?? "unknown"}; remove it first`);
+  if (existing?.url !== url) fail(`mcp.${serverName} points at a different URL; preserve and resolve it before installing`);
+  if (existing.headers !== undefined && (!existing.headers || typeof existing.headers !== "object" || Array.isArray(existing.headers))) {
+    fail(`mcp.${serverName} headers must be an object`);
+  }
+}
+const loaderPath = path.join(pluginsDir, "omp-spec-kit-guard.js");
+const legacyLoaderPath = path.join(pluginsDir, "omp-spec-kit-guard.mjs");
+const setupLoaderPath = path.join(pluginsDir, "omp-spec-kit-setup.js");
+const legacySetupLoaderPath = path.join(pluginsDir, "omp-spec-kit-setup.mjs");
+const skillsSource = path.join(repositoryRoot, "plugins", "omp-spec-kit", "skills");
+if (!existsSync(skillsSource)) fail(`skills source is missing: ${skillsSource}`);
+const skillNames = readdirSync(skillsSource).filter((name) => statSync(path.join(skillsSource, name)).isDirectory());
+if (skillNames.length === 0) fail(`skills source is empty: ${skillsSource}`);
+for (const source of [path.join(repositoryRoot, "src", "hosts", "opencode", "setup.mjs"),
+  path.join(distSource, "enforcement", "setup-warning.js"), path.join(repositoryRoot, "src", "enforcement", "project-binding.js"),
+  path.join(repositoryRoot, "src", "enforcement", "user-config.js"),
+  path.join(repositoryRoot, "src", "kernel", "repository-identity.js"), path.join(repositoryRoot, "src", "kernel", "project-id.js")]) {
+  if (!existsSync(source)) fail(`missing OpenCode source: ${source}`);
+}
+const backup = backupHostTargets({ hostRoot: path.dirname(guardConfigPath), targets: [
+  ...[pluginRoot, loaderPath, legacyLoaderPath, setupLoaderPath, legacySetupLoaderPath].map((target) => ({ root: pluginsDir, target })),
+  { root: path.dirname(guardConfigPath), target: guardConfigPath },
+  { root: path.dirname(configPath), target: configPath },
+  ...skillNames.map((name) => ({ root: skillsTarget, target: path.join(skillsTarget, name) })),
+] });
+if (backup.backupDir) console.log(`previous host files saved: ${backup.backupDir}`);
+backup.assertUnchanged(pluginRoot);
+rmSync(pluginRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 mkdirSync(path.join(pluginRoot, "hosts", "opencode"), { recursive: true });
 mkdirSync(path.join(pluginRoot, "enforcement"), { recursive: true });
+mkdirSync(path.join(pluginRoot, "kernel"), { recursive: true });
 cpSync(distSource, path.join(pluginRoot, "dist"), { recursive: true });
 copyFileSync(hostSource, path.join(pluginRoot, "hosts", "opencode", "plugin.mjs"));
 copyFileSync(path.join(repositoryRoot, "src", "hosts", "opencode", "setup.mjs"), path.join(pluginRoot, "hosts", "opencode", "setup.mjs"));
@@ -88,8 +118,11 @@ writeFileSync(
   'export * from "../../enforcement/setup-warning.js";\n',
 );
 copyFileSync(path.join(repositoryRoot, "src", "enforcement", "project-binding.js"), path.join(pluginRoot, "enforcement", "project-binding.js"));
+copyFileSync(path.join(repositoryRoot, "src", "enforcement", "user-config.js"), path.join(pluginRoot, "enforcement", "user-config.js"));
+copyFileSync(path.join(repositoryRoot, "src", "kernel", "repository-identity.js"), path.join(pluginRoot, "kernel", "repository-identity.js"));
+copyFileSync(path.join(repositoryRoot, "src", "kernel", "project-id.js"), path.join(pluginRoot, "kernel", "project-id.js"));
 
-const loaderPath = path.join(pluginsDir, "omp-spec-kit-guard.js");
+backup.assertUnchanged(loaderPath);
 // OpenCode 1.19.3 scans `.js` plugin files but ignores `.mjs` in the plugin
 // directory. Newer builds load a default plugin definition and call `server`
 // with the plugin input; older builds load the named export. `effect` must not
@@ -101,30 +134,32 @@ writeFileSync(
   loaderPath,
   'const guard = async (ctx) => {\n' +
     '  const mod = await import("./omp-spec-kit/hosts/opencode/plugin.mjs");\n' +
-    '  return mod.OmpSpecKitGuard(ctx);\n' +
+    `  return mod.OmpSpecKitGuard({ ...ctx, guardConfigPath: ${JSON.stringify(guardConfigPath)} });\n` +
     '};\n' +
     'export const OmpSpecKitGuard = guard;\n' +
     'export default { id: "omp-spec-kit-guard", server: guard };\n',
 );
-const legacyLoaderPath = path.join(pluginsDir, "omp-spec-kit-guard.mjs");
-writeFileSync(legacyLoaderPath, 'export { OmpSpecKitGuard } from "./omp-spec-kit/hosts/opencode/plugin.mjs";\n');
-const setupLoaderPath = path.join(pluginsDir, "omp-spec-kit-setup.js");
+backup.assertUnchanged(legacyLoaderPath);
+writeFileSync(legacyLoaderPath, 'export { OmpSpecKitGuard } from "./omp-spec-kit-guard.js";\n');
+backup.assertUnchanged(setupLoaderPath);
 writeFileSync(
   setupLoaderPath,
   'const setup = async (ctx) => {\n' +
     '  const mod = await import("./omp-spec-kit/hosts/opencode/setup.mjs");\n' +
-    '  return mod.OmpSpecKitSetup(ctx);\n' +
+    `  return mod.OmpSpecKitSetup({ ...ctx, guardConfigPath: ${JSON.stringify(guardConfigPath)} });\n` +
     '};\n' +
     'export const OmpSpecKitSetup = setup;\n' +
     'export default { id: "omp-spec-kit-setup", server: setup };\n',
 );
-const legacySetupLoaderPath = path.join(pluginsDir, "omp-spec-kit-setup.mjs");
-writeFileSync(legacySetupLoaderPath, 'export { OmpSpecKitSetup } from "./omp-spec-kit/hosts/opencode/setup.mjs";\n');
+backup.assertUnchanged(legacySetupLoaderPath);
+writeFileSync(legacySetupLoaderPath, 'export { OmpSpecKitSetup } from "./omp-spec-kit-setup.js";\n');
 writeFileSync(path.join(pluginRoot, "package.json"), JSON.stringify({ type: "module" }, null, 2) + "\n");
 const skills = installSkills({
-  sourceRoot: path.join(repositoryRoot, "plugins", "omp-spec-kit", "skills"),
-  targetSkillsDir: path.join(homedir(), ".config", "opencode", "skills"),
+  sourceRoot: skillsSource,
+  targetSkillsDir: skillsTarget,
+  beforeReplace: (target) => backup.assertUnchanged(target),
 });
+backup.assertUnchanged(guardConfigPath);
 
 writeFileSync(
   guardConfigPath,
@@ -136,33 +171,25 @@ try {
   // Windows has no POSIX mode bits; the token file location is still user-scoped.
 }
 
-const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, "utf8")) : {};
-config.mcp = config.mcp ?? {};
-const existing = config.mcp[serverName];
-if (existing !== undefined) {
-  if (existing?.type !== "remote") fail(`mcp.${serverName} exists with type ${existing?.type ?? "unknown"}; remove it first`);
-  if (existing?.url !== url) fail(`mcp.${serverName} points at ${existing?.url}; the installed stack serves ${url}`);
-}
+const retainedHeaders = Object.fromEntries(Object.entries(existing?.headers ?? {})
+  .filter(([name]) => !["authorization", "x-spec-project"].includes(name.toLowerCase())));
 config.mcp[serverName] = {
+  ...existing,
   type: "remote",
   url,
   enabled: true,
-  headers: { Authorization: "Bearer {env:OMP_SPEC_REGISTRY_TOKEN}" },
+  headers: { ...retainedHeaders, Authorization: "Bearer {env:OMP_SPEC_REGISTRY_TOKEN}" },
 };
 mkdirSync(path.dirname(configPath), { recursive: true });
-if (existsSync(configPath)) {
-  const stamp = new Date().toISOString().replaceAll(":", "-");
-  copyFileSync(configPath, `${configPath}.bak-${stamp}`);
-}
+backup.assertUnchanged(configPath);
 writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
 
-const record = writeProjectBinding(workspace, project.trim());
 const stamp = writeStamp(pluginRoot, { version: PLUGIN_VERSION, source: repositoryRoot });
+saveRegistryUrl(url);
 
 console.log(`guard installed: ${pluginsDir}`);
 console.log(`installed copy: omp-spec-kit@${stamp.version} (digest ${stamp.digest.slice(0, 12)})`);
 console.log(`skills installed: ${skills.join(", ")}`);
 console.log(`registry: ${serverName} -> ${url}`);
 console.log(`host config: ${configPath}`);
-console.log(`project record: ${record}`);
 console.log("OpenCode picks the plugin and MCP server up at the next session start");

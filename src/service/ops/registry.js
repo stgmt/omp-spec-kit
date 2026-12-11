@@ -1,16 +1,17 @@
+import { HOSTED_TOOL_NAMES } from "../../adapters/tool-contracts.js";
 import { serviceSuccess } from "../dispatch.js";
 import { requireScope } from "../scope.js";
 
 export const REGISTRY_CONTRACTS = Object.freeze([
   {
-    tool: "spec_registry",
+    tool: HOSTED_TOOL_NAMES.registry,
     label: "Spec Registry",
     operation: "specRegistry",
     description: "Projected registry index: per project, per spec — status, version, digest, claim, published pointer, repository binding. Listing op: absent project = all allowed scopes.",
     fields: [],
   },
   {
-    tool: "spec_drift",
+    tool: HOSTED_TOOL_NAMES.drift,
     label: "Spec Drift",
     operation: "specDrift",
     description: "Divergence report: non-bot commits and clone-ahead-of-remote states on the specs repo. Listing op: absent project = all allowed scopes.",

@@ -1,597 +1,390 @@
 #!/usr/bin/env node
-import assert from "node:assert/strict";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+// A source mutation gate. Each mutant gets a fresh independent project copy.
+// See docs/validation/mutation-gate.md for the evidence and calibration rules.
+import { createHash, randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
+import { cp, lstat, mkdir, mkdtemp, open, readFile, readdir, rename, rm, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  annotationsFor,
-  assertContractInvariants,
-  jsonSchemaFor,
-  contractIsMutating,
-  PATCH_OPERATION_KINDS,
-  TASK_STATUS_VALUES,
-  TOOL_CONTRACTS,
-  validateContractArguments,
-} from "../src/adapters/tool-contracts.js";
-import {
-  EDGE_TYPES,
-  EDGE_TYPE_DESCRIPTORS,
-  ENTITY_TYPE_DESCRIPTORS,
-  NODE_KINDS,
-} from "../src/kernel/types.js";
-import {
-  computeMetrics,
-  evaluateGates,
-  EXPECTED_9_TOOLS,
-  LIMITS,
-  RETIRED_TOOL_NAMES,
-} from "./measure-mcp-tool-blast.mjs";
+import { MUTANTS, TEST_FILE, LEGACY_FILE } from "./tool-surface-mutation-catalog.mjs";
+import { assessTestRun, runWorkerPool, terminateProcessTree, cleanupWorkerIfSafe } from "./tool-surface-mutation-core.mjs";
 
-const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const REPORTER = "scripts/tool-surface-test-reporter.mjs";
+const RUNNER_TEST = "tests/tool-surface-mutation-runner.test.mjs";
+const REGRESSION_TEST = "tests/tool-surface-mutation-regressions.test.mjs";
+const SELECTORS = path.join(ROOT, "docs/validation/mutation-selector-catalog.json");
+const RECEIPT = path.join(ROOT, "docs/validation/mutation-gate-receipt.json");
+const LOCK = path.join(ROOT, "docs/validation/mutation-gate.lock");
+const COPY_PARTS = ["src", "package.json", "scripts/measure-mcp-tool-blast.mjs", REPORTER,
+  "scripts/check-tool-surface-mutations.mjs", "scripts/tool-surface-mutation-catalog.mjs",
+  "scripts/tool-surface-mutation-core.mjs", RUNNER_TEST, REGRESSION_TEST, TEST_FILE, LEGACY_FILE];
+const WORKERS = 4;
+const TIMEOUT_MS = 30000;
+const REMOVE_OPTIONS = { recursive: true, force: true, maxRetries: 20, retryDelay: 250 };
+const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+const fingerprintMutant = (m) => sha256(JSON.stringify([m.file, m.original, m.replacement, m.test, m.group]));
+const exactPattern = (s) => `^${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`;
 
-function runMutant(id, description, mutantFn, oracleFn) {
-  let mutantData;
+async function fileManifest(root, parts) {
+  const result = [];
+  async function visit(relative) {
+    const absolute = path.join(root, relative);
+    const stat = await lstat(absolute);
+    if (stat.isSymbolicLink()) throw new Error(`refusing symbolic link in snapshot: ${relative}`);
+    if (stat.isDirectory()) {
+      result.push([relative.replaceAll("\\", "/"), null, stat.mode & 0o777]);
+      for (const name of (await readdir(absolute)).sort()) await visit(path.join(relative, name));
+    } else if (stat.isFile()) result.push([relative.replaceAll("\\", "/"), sha256(await readFile(absolute)), stat.mode & 0o777]);
+    else throw new Error(`unsupported snapshot item: ${relative}`);
+  }
+  for (const part of parts) await visit(part);
+  return result.sort((a, b) => a[0].localeCompare(b[0]));
+}
+
+function insideOwned(parent, target) {
+  const base = path.resolve(parent);
+  const absolute = path.resolve(target);
+  const relative = path.relative(base, absolute);
+  return !!relative && !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
+async function cleanupOwned(scratch, target, infrastructure) {
+  const base = path.resolve(scratch);
+  const absolute = path.resolve(target);
+  const isRoot = absolute === base && path.dirname(base) === path.resolve(tmpdir()) && path.basename(base).startsWith("omp-surface-mutation-");
+  if (!isRoot && !insideOwned(base, absolute)) {
+    infrastructure.push({ stage: "cleanup", path: absolute, error: "refusing path outside task-owned scratch" });
+    return;
+  }
   try {
-    mutantData = mutantFn();
-  } catch (err) {
-    return { id, description, status: "KILLED", error: err.message };
+    const stat = await lstat(absolute).catch((error) => error.code === "ENOENT" ? null : Promise.reject(error));
+    if (stat?.isSymbolicLink()) throw new Error("refusing to recursively remove a symbolic link");
+    if (stat) await rm(absolute, REMOVE_OPTIONS);
+  } catch (error) {
+    // Cleanup is never mutation evidence and does not turn an otherwise green
+    // gate red; report it separately after the required retries.
+    infrastructure.push({ stage: "cleanup", path: absolute, error: error.message });
   }
+}
 
+async function atomicJson(target, value) {
+  await mkdir(path.dirname(target), { recursive: true });
+  const temporary = `${target}.${process.pid}.${randomUUID()}.tmp`;
   try {
-    const res = oracleFn(mutantData);
-    // If oracle explicitly returns { ok: false } or thrown error -> KILLED
-    if (res && typeof res === "object" && res.killed === true) {
-      return { id, description, status: "KILLED", error: res.reason ?? "rejected by validator" };
-    }
-    // If oracle didn't throw and didn't report killed -> mutant survived!
-    return { id, description, status: "SURVIVED" };
-  } catch (err) {
-    // Thrown invariant assertion kills the mutant!
-    return { id, description, status: "KILLED", error: err.message };
+    await writeFile(temporary, JSON.stringify(value, null, 2) + "\n", { encoding: "utf8", flag: "wx" });
+    await rename(temporary, target);
+  } catch (error) {
+    await unlink(temporary).catch(() => {});
+    throw error;
   }
 }
 
-export function generateAndEvaluateMutants() {
-  const receipts = [];
-
-  // Group 1: Delete each of the 9 tools (9 mutants)
-  for (const toolName of EXPECTED_9_TOOLS) {
-    const receipt = runMutant(
-      `delete-tool-${toolName}`,
-      `Remove tool ${toolName} from contracts`,
-      () => TOOL_CONTRACTS.filter((c) => c.tool !== toolName),
-      (mutantContracts) => {
-        assertContractInvariants(mutantContracts);
-      },
-    );
-    receipts.push(receipt);
+async function readCatalog() {
+  try {
+    const catalog = JSON.parse(await readFile(SELECTORS, "utf8"));
+    if (catalog.schema !== "omp-mutation-selectors@1" || !Array.isArray(catalog.entries)) throw new Error("invalid selector catalog");
+    if (new Set(catalog.entries.map((e) => e.id)).size !== catalog.entries.length) throw new Error("duplicate selector IDs");
+    return catalog;
+  } catch (error) {
+    if (error.code === "ENOENT") return { schema: "omp-mutation-selectors@1", entries: [] };
+    throw error;
   }
-
-  // Group 2: Duplicate each tool name (11 mutants)
-  for (const c of TOOL_CONTRACTS) {
-    const receipt = runMutant(
-      `duplicate-tool-name-${c.tool}`,
-      `Duplicate tool name ${c.tool}`,
-      () => [...TOOL_CONTRACTS, { ...c }],
-      (mutantContracts) => {
-        assertContractInvariants(mutantContracts);
-      },
-    );
-    receipts.push(receipt);
-  }
-
-  // Group 3: Duplicate each operation (11 mutants)
-  for (const c of TOOL_CONTRACTS) {
-    const receipt = runMutant(
-      `duplicate-operation-${c.operation}`,
-      `Duplicate operation ${c.operation} with new tool name`,
-      () => [...TOOL_CONTRACTS, { ...c, tool: `mutant_${c.tool}` }],
-      (mutantContracts) => {
-        assertContractInvariants(mutantContracts);
-      },
-    );
-    receipts.push(receipt);
-  }
-
-  // Group 4: Reintroduce each of the 36 retired tool names (36 mutants)
-  for (const retiredName of RETIRED_TOOL_NAMES) {
-    const receipt = runMutant(
-      `reintroduce-retired-${retiredName}`,
-      `Reintroduce retired tool ${retiredName}`,
-      () => {
-        const dummyTool = {
-          name: retiredName,
-          title: retiredName,
-          description: "Retired tool reintroduction mutant.",
-          outputSchema: {},
-          inputSchema: {},
-          annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-        };
-        const mutantTools = [
-          ...TOOL_CONTRACTS.map((contract) => ({
-            name: contract.tool,
-            title: contract.label,
-            description: contract.description,
-            outputSchema: {},
-            inputSchema: jsonSchemaFor(contract),
-            annotations: annotationsFor(contract),
-          })),
-          dummyTool,
-        ];
-        return { mutantTools };
-      },
-      ({ mutantTools }) => {
-        const metrics = computeMetrics(mutantTools);
-        const gates = evaluateGates(metrics, mutantTools);
-        assert.equal(gates.passed, true, `Gates must fail on retired name ${retiredName}`);
-      },
-    );
-    receipts.push(receipt);
-  }
-
-  // Group 5: Invert annotations for spec_patch (1 mutant)
-  receipts.push(
-    runMutant(
-      "invert-patch-annotations-to-read-only",
-      "Invert spec_patch annotation to read-only",
-      () => {
-        const mutatedContracts = TOOL_CONTRACTS.map((c) => {
-          if (c.tool === "spec_patch") {
-            return { ...c, tool: "mutant_read_patch" };
-          }
-          return c;
-        });
-        return mutatedContracts;
-      },
-      (mutantContracts) => {
-        assertContractInvariants(mutantContracts);
-      },
-    ),
-  );
-
-  // Group 6: Make read-only tool mutating (1 mutant)
-  receipts.push(
-    runMutant(
-      "catalog-as-mutating-tool",
-      "Declare spec_catalog mutating",
-      () => {
-        // The predicate reads the contract, so the mutant declares spec_catalog
-        // mutating and the invariant must reject the surface.
-        const mutantContracts = TOOL_CONTRACTS.map((c) => (c.tool === "spec_catalog" ? { ...c, mutating: true } : c));
-        return { mutantContracts };
-      },
-      ({ mutantContracts }) => {
-        const mutating = mutantContracts.filter(contractIsMutating);
-        assert.equal(mutating.length, 1, "Only spec_patch can be mutating");
-        assert.equal(mutating[0].tool, "spec_patch");
-      },
-    ),
-  );
-
-  // Group 7: Delete discriminator branches across all discriminated tools
-  for (const c of TOOL_CONTRACTS) {
-    if (!c.discriminator || !c.variants) continue;
-    for (const vName of Object.keys(c.variants)) {
-      receipts.push(
-        runMutant(
-          `delete-branch-${c.tool}-${vName}`,
-          `Delete variant branch ${vName} from ${c.tool}`,
-          () => {
-            const nextVariants = { ...c.variants };
-            delete nextVariants[vName];
-            return { ...c, variants: Object.freeze(nextVariants) };
-          },
-          (mutantContract) => {
-            // Attempt to validate args with deleted variant
-            const args = { [c.discriminator]: vName };
-            const validation = validateContractArguments(mutantContract, args);
-            assert.equal(validation.ok, true, `Deleted variant ${vName} must be rejected`);
-          },
-        ),
-      );
-    }
-  }
-
-  // Group 8: Duplicate discriminator branch in each discriminated tool
-  for (const c of TOOL_CONTRACTS) {
-    if (!c.discriminator || !c.variants) continue;
-    const firstVariant = Object.keys(c.variants)[0];
-    receipts.push(
-      runMutant(
-        `duplicate-branch-${c.tool}-${firstVariant}`,
-        `Duplicate branch in ${c.tool}`,
-        () => {
-          return {
-            ...c,
-            variants: {
-              ...c.variants,
-              duplicate_key: { ...c.variants[firstVariant] },
-            },
-          };
-        },
-        (mutantContract) => {
-          // Schema generation check
-          const schema = jsonSchemaFor(mutantContract);
-          assert.equal(schema.oneOf.length, Object.keys(c.variants).length, "oneOf length changed");
-        },
-      ),
-    );
-  }
-
-  // Group 9: Reject cross-branch fields (mutant validator allowing cross-branch properties)
-  for (const c of TOOL_CONTRACTS) {
-    if (!c.discriminator || !c.variants) continue;
-    const keys = Object.keys(c.variants);
-    if (keys.length < 2) continue;
-    const v1 = keys[0];
-    const v2 = keys[1];
-    const v1FieldNames = new Set(c.variants[v1].fields.map((f) => f.name));
-    const uniqueToV2 = c.variants[v2].fields.find((f) => !v1FieldNames.has(f.name));
-    if (!uniqueToV2) continue;
-    const fieldName = uniqueToV2.name;
-
-    receipts.push(
-      runMutant(
-        `cross-branch-${c.tool}-${v1}-with-${fieldName}`,
-        `Call ${c.tool} with variant ${v1} and field ${fieldName} from ${v2}`,
-        () => ({
-          contract: c,
-          args: { [c.discriminator]: v1, [fieldName]: "cross_branch_val" },
-        }),
-        ({ contract, args }) => {
-          const validation = validateContractArguments(contract, args);
-          if (validation.ok === false && validation.code === "INVALID_REQUEST") {
-            return { killed: true, reason: validation.message };
-          }
-          return { killed: false };
-        },
-      ),
-    );
-  }
-
-  // Group 10: Reject unknown fields in non-discriminated tools
-  for (const c of TOOL_CONTRACTS) {
-    if (c.discriminator) continue;
-    receipts.push(
-      runMutant(
-        `unknown-field-${c.tool}`,
-        `Call ${c.tool} with unknown field`,
-        () => ({ contract: c, args: { unexpected_field_123: true } }),
-        ({ contract, args }) => {
-          const validation = validateContractArguments(contract, args);
-          if (validation.ok === false && validation.code === "UNKNOWN_FIELD") {
-            return { killed: true, reason: validation.message };
-          }
-          return { killed: false };
-        },
-      ),
-    );
-  }
-
-  // Group 11: Replace operations schema in patch variant with {}
-  const patchContract = TOOL_CONTRACTS.find((c) => c.tool === "spec_patch");
-  receipts.push(
-    runMutant(
-      "permissive-operations-schema",
-      "Pass bogus operations array to patch intent",
-      () => ({
-        contract: patchContract,
-        args: {
-          intent: "patch",
-          spec: "plugin-distribution",
-          reason: "test",
-          requestId: "req-1",
-          repositoryRootFingerprint: "0".repeat(64),
-          operations: [{ bogus_field: true }],
-        },
-      }),
-      ({ contract, args }) => {
-        const validation = validateContractArguments(contract, args);
-        if (validation.ok === false && validation.code === "INVALID_REQUEST") {
-          return { killed: true, reason: validation.message };
-        }
-        return { killed: false };
-      },
-    ),
-  );
-
-  // Group 12: Validate dryRun non-boolean parameter in spec_patch
-  receipts.push(
-    runMutant(
-      "invalid-dryrun-type-schema",
-      "Pass non-boolean dryRun to spec_patch",
-      () => ({
-        contract: patchContract,
-        args: {
-          intent: "patch",
-          spec: "plugin-distribution",
-          reason: "test",
-          requestId: "req-1",
-          repositoryRootFingerprint: "0".repeat(64),
-          dryRun: "not-a-boolean",
-          operations: [{ kind: "insert_at_eof", document: "README.md", text: "t" }],
-        },
-      }),
-      ({ contract, args }) => {
-        const validation = validateContractArguments(contract, args);
-        if (validation.ok === false && validation.code === "INVALID_REQUEST") {
-          return { killed: true, reason: validation.message };
-        }
-        return { killed: false };
-      },
-    ),
-  );
-
-  // Group 13: Delete each entity kind descriptor (15 mutants)
-  for (const descriptor of ENTITY_TYPE_DESCRIPTORS) {
-    receipts.push(
-      runMutant(
-        `delete-entity-descriptor-${descriptor.kind}`,
-        `Delete entity descriptor ${descriptor.kind}`,
-        () => ENTITY_TYPE_DESCRIPTORS.filter((d) => d.kind !== descriptor.kind),
-        (mutantDescriptors) => {
-          assert.equal(mutantDescriptors.length, ENTITY_TYPE_DESCRIPTORS.length, "Entity descriptor count must not drop");
-        },
-      ),
-    );
-  }
-
-  // Group 14: Delete each edge type descriptor (7 mutants)
-  for (const descriptor of EDGE_TYPE_DESCRIPTORS) {
-    receipts.push(
-      runMutant(
-        `delete-edge-descriptor-${descriptor.type}`,
-        `Delete edge descriptor ${descriptor.type}`,
-        () => EDGE_TYPE_DESCRIPTORS.filter((d) => d.type !== descriptor.type),
-        (mutantDescriptors) => {
-          assert.equal(mutantDescriptors.length, EDGE_TYPE_DESCRIPTORS.length, "Edge descriptor count must not drop");
-        },
-      ),
-    );
-  }
-
-  // Group 15: Kill mutants that remove title or description from oneOf branches or discriminator
-  for (const c of TOOL_CONTRACTS) {
-    if (!c.discriminator || !c.variants) continue;
-    const schema = jsonSchemaFor(c);
-    receipts.push(
-      runMutant(
-        `missing-oneof-metadata-${c.tool}`,
-        `Verify every oneOf branch has title and description for ${c.tool}`,
-        () => {
-          const mutantSchema = JSON.parse(JSON.stringify(schema));
-          delete mutantSchema.oneOf[0].title;
-          delete mutantSchema.oneOf[0].description;
-          return { mutantSchema, expectedBranches: mutantSchema.oneOf.length };
-        },
-        ({ mutantSchema }) => {
-          for (const branch of mutantSchema.oneOf) {
-            assert.ok(branch.title, "Branch title must be non-empty");
-            assert.ok(branch.description, "Branch description must be non-empty");
-          }
-        },
-      ),
-    );
-
-    receipts.push(
-      runMutant(
-        `missing-discriminator-description-${c.tool}`,
-        `Verify discriminator property description is present for ${c.tool}`,
-        () => {
-          const mutantSchema = JSON.parse(JSON.stringify(schema));
-          delete mutantSchema.properties[c.discriminator].description;
-          return { mutantSchema, disc: c.discriminator };
-        },
-        ({ mutantSchema, disc }) => {
-          assert.ok(mutantSchema.properties[disc].description, "Discriminator description must be non-empty");
-        },
-      ),
-    );
-  }
-
-  // Group 16: Kill mutants that accept retired check branches in spec_inspect
-  const inspectContract = TOOL_CONTRACTS.find((c) => c.tool === "spec_inspect");
-  for (const retiredCheck of ["specValidation", "diagnostics"]) {
-    receipts.push(
-      runMutant(
-        `accept-retired-check-${retiredCheck}`,
-        `Call spec_inspect with retired check ${retiredCheck}`,
-        () => ({ contract: inspectContract, args: { check: retiredCheck } }),
-        ({ contract, args }) => {
-          const validation = validateContractArguments(contract, args);
-          if (validation.ok === false && validation.code === "INVALID_REQUEST") {
-            return { killed: true, reason: validation.message };
-          }
-          return { killed: false };
-        },
-      ),
-    );
-  }
-
-  // Group 17: Kill mutants that calculate validation verdict after display filters
-  receipts.push(
-    runMutant(
-      "verdict-computed-after-filters",
-      "Mutant calculates validation verdict after severities filter instead of pre-filter",
-      () => {
-        return {
-          run: (diagnostics, filterSeverities) => {
-            const matched = diagnostics.filter((d) => !filterSeverities || filterSeverities.includes(d.severity));
-            const valid = matched.every((d) => d.severity !== "ERROR");
-            return { valid, verdict: valid ? "VALID" : "INVALID", matched: matched.length };
-          },
-        };
-      },
-      ({ run }) => {
-        const diagnosticsWithHiddenError = [
-          { severity: "ERROR", code: "BROKEN_REFERENCE", specSlug: "test-spec" },
-          { severity: "INFO", code: "DOCUMENT_DISCOVERED", specSlug: "test-spec" },
-        ];
-        const mutantResult = run(diagnosticsWithHiddenError, ["INFO"]);
-        assert.equal(mutantResult.valid, false, "Verdict must remain INVALID even if errors are filtered out of items");
-      },
-    ),
-  );
-
-  // Group 18: Kill mutants that use path-based scoping instead of diagnostic.specSlug
-  receipts.push(
-    runMutant(
-      "path-based-scope-mutation",
-      "Mutant scopes diagnostics by span path prefix instead of diagnostic.specSlug",
-      () => {
-        const pfx = "." + "specs/";
-        return {
-          run: (diagnostics, targetSlug) => {
-            return diagnostics.filter((d) => d.span?.path?.startsWith(`${pfx}${targetSlug}/`));
-          },
-        };
-      },
-      ({ run }) => {
-        const pfx = "." + "specs/";
-        const diagnostics = [
-          { diagnosticId: "diag-a", severity: "WARNING", specSlug: "target-spec", span: { path: `${pfx}other-spec/FR.md` } },
-          { diagnosticId: "diag-b", severity: "WARNING", specSlug: null, span: { path: `${pfx}target-spec/README.md` } },
-        ];
-        const mutantScoped = run(diagnostics, "target-spec");
-        assert.equal(mutantScoped.some((d) => d.diagnosticId === "diag-a"), true, "diagnostic.specSlug must be the sole source of scope");
-        assert.equal(mutantScoped.some((d) => d.diagnosticId === "diag-b"), false, "diagnostics without specSlug must be excluded from spec scope");
-      },
-    ),
-  );
-
-  // Group 19: Kill mutants in target resolution (internal URIs and missing spec root containment)
-  // Mutant 19.1: Delete internal URI short-circuit in resolveTarget
-  receipts.push(
-    runMutant(
-      "omit-internal-uri-short-circuit",
-      "Mutant removes isOmpInternalTarget short-circuit causing internal URI targets to fail closed as INDETERMINATE",
-      () => {
-        return {
-          resolveTarget: (raw) => {
-            const INDETERMINATE_INPUT = /[\u0000]/u;
-            const WINDOWS_UNSAFE_PATH = /^(?:[\\/]{2}(?:[?.]|$)|[a-z]:[^\\/]|.*:[^\\/]*$)/iu;
-            const URI_SHAPED = /^([a-z][a-z0-9+.-]*):\/\//iu;
-            const trimmed = typeof raw === "string" ? raw.trim() : "";
-            if (trimmed === "" || INDETERMINATE_INPUT.test(raw)) return { resolution: "INDETERMINATE", relativePath: null };
-            if (trimmed.toLowerCase().startsWith("xd://") || URI_SHAPED.test(trimmed)) return { resolution: "INDETERMINATE", relativePath: null };
-            if (process.platform === "win32" && WINDOWS_UNSAFE_PATH.test(raw)) return { resolution: "INDETERMINATE", relativePath: null };
-            return { resolution: "NON_SPEC", relativePath: "some/path" };
-          },
-        };
-      },
-      ({ resolveTarget }) => {
-        for (const target of [
-          "skill://plain-russian-progress",
-          "local://plan.md",
-          "xd://propose",
-          "conflict://1",
-        ]) {
-          const result = resolveTarget(target);
-          assert.equal(result.resolution, "NON_SPEC", `Valid internal target ${target} must resolve to NON_SPEC`);
-        }
-      },
-    ),
-  );
-
-  // Mutant 19.2: Revert to unconditional physical spec root realpath without ENOENT fallback
-  receipts.push(
-    runMutant(
-      "unconditional-specs-realpath",
-      "Mutant uses unconditional physical spec root realpath causing missing-root projects to fail with INDETERMINATE",
-      () => {
-        return {
-          resolveSpecsRoot: (projectRoot) => {
-            const pfx = ".specs";
-            const candidate = path.join(projectRoot, pfx);
-            throw Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
-          },
-        };
-      },
-      ({ resolveSpecsRoot }) => {
-        let outcome;
-        try {
-          outcome = resolveSpecsRoot("/virtual/project/without/specs");
-        } catch (err) {
-          outcome = "THROWN";
-        }
-        assert.notEqual(outcome, "THROWN", "resolveSpecsRoot must handle missing spec root without throwing");
-      },
-    ),
-  );
-
-  // Mutant 19.3: Erroneously classify future spec root paths as NON_SPEC when spec root is missing
-  receipts.push(
-    runMutant(
-      "future-specs-path-classified-non-spec",
-      "Mutant erroneously classifies future paths under spec root as NON_SPEC when physical spec root is missing",
-      () => {
-        return {
-          resolveTarget: (raw) => {
-            const pfx = ".specs";
-            if (raw.includes(pfx)) {
-              return { resolution: "NON_SPEC", relativePath: raw };
-            }
-            return { resolution: "NON_SPEC", relativePath: raw };
-          },
-        };
-      },
-      ({ resolveTarget }) => {
-        const pfx = ".specs";
-        const result = resolveTarget(pfx + "/future/FR.md");
-        assert.equal(result.resolution, "SPEC", "Future path under uncreated spec root must resolve to SPEC");
-      },
-    ),
-  );
-
-  return receipts;
 }
 
-
-async function main() {
-  const receipts = generateAndEvaluateMutants();
-  const total = receipts.length;
-  const killed = receipts.filter((r) => r.status === "KILLED").length;
-  const survivors = receipts.filter((r) => r.status === "SURVIVED");
-
-  const report = {
-    schema: "omp-spec-kit-mutation-gate@1",
-    timestamp: new Date().toISOString(),
-    totalMutants: total,
-    killed,
-    survivors: survivors.length,
-    passed: survivors.length === 0,
-    receipts: receipts.map((r) => ({
-      id: r.id,
-      status: r.status,
-      description: r.description,
-      ...(r.error ? { killerAssertion: r.error } : {}),
-    })),
-  };
-
-  const outputPath = path.join(repositoryRoot, "docs", "validation", "mutation-gate-receipt.json");
-  await mkdir(path.dirname(outputPath), { recursive: true });
-  await writeFile(outputPath, JSON.stringify(report, null, 2) + "\n", "utf8");
-
-  console.log("Mutation Testing Gate Summary:");
-  console.log("  Total Mutants: " + total);
-  console.log("  Killed:        " + killed);
-  console.log("  Survivors:     " + survivors.length);
-  console.log("  Gate Passed:   " + report.passed);
-
-  if (!report.passed) {
-    console.error("FAIL CLOSED: Mutation testing gate failed. Surviving mutants:");
-    for (const s of survivors) {
-      console.error("  - " + s.id + ": " + s.description);
-    }
-    process.exit(1);
+async function validateInventory() {
+  const inventory = JSON.parse(await readFile(path.join(ROOT, LEGACY_FILE), "utf8"));
+  const groups = Object.entries(inventory.groups ?? {});
+  const ids = groups.flatMap(([, value]) => value);
+  if (inventory.legacyReceiptCount !== 173 || ids.length !== 173 || new Set(ids).size !== 173 || groups.length !== 19) {
+    throw new Error("legacy inventory is incomplete or has duplicate IDs");
   }
-
-  console.log("Saved mutation gate receipt to: " + path.relative(repositoryRoot, outputPath));
+  const mutantIds = new Set();
+  const names = new Set();
+  for (const m of MUTANTS) {
+    if (mutantIds.has(m.id) || names.has(m.test)) throw new Error(`duplicate mutant ID or selector: ${m.id}`);
+    mutantIds.add(m.id); names.add(m.test);
+    if (!inventory.groups[String(m.group)]?.length) throw new Error(`mutant ${m.id} does not cover a legacy group`);
+  }
+  for (let i = 1; i <= 19; i += 1) {
+    if (!inventory.groups[String(i)]?.length || !MUTANTS.some((m) => m.group === i)) throw new Error(`legacy group ${i} has no real mutation`);
+  }
+  // Historical cases map to the contract-test loop for their group. Metadata
+  // and target-resolution groups use different tests for different cases.
+  return groups.flatMap(([group, cases]) => cases.map((id) => {
+    let candidates = MUTANTS.filter((m) => m.group === Number(group));
+    if (Number(group) === 15) candidates = candidates.filter((m) => m.id === (id.startsWith("missing-oneof-") ? "branch-metadata" : "discriminator-metadata"));
+    if (Number(group) === 19) candidates = candidates.filter((m) => m.id === (id.startsWith("omit-") ? "internal-targets" : id.startsWith("unconditional-") ? "missing-spec-root" : "future-spec-path"));
+    return { id, group: Number(group), selectors: candidates.map((m) => m.test), mutants: candidates.map((m) => m.id) };
+  }));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main().catch((err) => {
-    console.error("Fatal error in mutation gate:", err);
-    process.exit(1);
+async function checkAnchors(root) {
+  const files = new Map();
+  for (const m of MUTANTS) {
+    if (!files.has(m.file)) files.set(m.file, await readFile(path.join(root, m.file), "utf8"));
+    const content = files.get(m.file);
+    const occurrences = content.split(m.original).length - 1;
+    if (occurrences !== 1 || m.original === m.replacement) throw new Error(`anchor ${m.id}: expected one occurrence, got ${occurrences}`);
+  }
+}
+
+async function copyParts(source, dest) {
+  await mkdir(dest, { recursive: true });
+  for (const part of COPY_PARTS) {
+    const target = path.join(dest, part);
+    await mkdir(path.dirname(target), { recursive: true });
+    await cp(path.join(source, part), target, { recursive: true, force: false, errorOnExist: true });
+  }
+}
+
+function killTree(pid) {
+  if (!pid) return Promise.resolve({ ok: false, reason: "child has no PID" });
+  if (process.platform === "win32") {
+    return new Promise((resolve) => {
+      const killer = spawn("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+      let finished = false;
+      const finish = (outcome) => { if (!finished) { finished = true; clearTimeout(timer); resolve(outcome); } };
+      const timer = setTimeout(() => {
+        killer.kill("SIGKILL");
+        killer.unref();
+        finish({ ok: false, reason: "taskkill timed out" });
+      }, 2000);
+      killer.on("error", (error) => finish({ ok: false, reason: `taskkill: ${error.message}` }));
+      killer.on("close", (code) => finish({ ok: code === 0, reason: code === 0 ? null : `taskkill exit ${code}` }));
+    });
+  } else {
+    try { process.kill(-pid, "SIGKILL"); return Promise.resolve({ ok: true }); }
+    catch (error) { return Promise.resolve({ ok: false, reason: `process group: ${error.message}` }); }
+  }
+}
+
+async function runTests(cwd, selector = null, testFile = TEST_FILE) {
+    const args = ["--test", `--test-reporter=./${REPORTER}`];
+    if (selector) args.push(`--test-name-pattern=${exactPattern(selector)}`);
+    args.push(testFile);
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const child = spawn(process.execPath, args, { cwd, env, windowsHide: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "", stderr = "", error = null, stopReason = null, stop;
+    const aborted = new Promise((resolve) => { stop = (reason) => { if (!stopReason) { stopReason = reason; resolve({ aborted: true }); } }; });
+    const closed = new Promise((resolve) => child.on("close", (exitCode, signal) => resolve({ exitCode, signal })));
+    child.on("error", (e) => { error = e.message; });
+    child.stdout?.on("data", (chunk) => { if (stdout.length <= 2_000_000) stdout += String(chunk).slice(0, 2_000_001 - stdout.length); if (stdout.length > 2_000_000) stop("test output exceeded limit"); });
+    child.stderr?.on("data", (chunk) => { if (stderr.length <= 2_000_000) stderr += String(chunk).slice(0, 2_000_001 - stderr.length); if (stderr.length > 2_000_000) stop("test output exceeded limit"); });
+    const timer = setTimeout(() => stop("timeout"), TIMEOUT_MS);
+    const first = await Promise.race([closed, aborted]);
+    clearTimeout(timer);
+    let result = first, termination = null;
+    if (first.aborted) {
+      termination = await terminateProcessTree({ child, closed, killTree, killExact: (processChild) => processChild.kill("SIGKILL") });
+      result = termination.closeResult ?? { exitCode: null, signal: null };
+      if (!termination.closed) { child.stdout?.destroy(); child.stderr?.destroy(); child.unref(); }
+    }
+    let events = [], parseError = null;
+    try { events = stdout.split(/\r?\n/u).filter(Boolean).map((line) => JSON.parse(line)); }
+    catch { parseError = "invalid structured test-runner output"; }
+    return { ...result, error: error ?? (stopReason && stopReason !== "timeout" ? stopReason : null), timedOut: stopReason === "timeout",
+      parseError, events, stderr, preserveWorker: !!termination && !termination.cleanupSafe, terminationReason: termination?.reason };
+}
+
+function verdict(run, names, worker, mutant = null) {
+  return assessTestRun(run, {
+    names, testFile: path.join(worker, TEST_FILE), mutant: !!mutant,
+    decidingName: mutant?.test, marker: mutant?.test,
   });
 }
+
+function statusOf(m, catalog, testHash, targetHash) {
+  const entry = catalog.entries.find((e) => e.id === m.id);
+  if (!entry) return "MISSING";
+  if (entry.testHash !== testHash || entry.targetHash !== targetHash || entry.mutantHash !== fingerprintMutant(m) || entry.test !== m.test || entry.file !== TEST_FILE || entry.code !== "ERR_ASSERTION" || entry.baseline !== "PASS" || JSON.stringify(entry.baselineLeaves) !== JSON.stringify([m.test]) || entry.fullReference !== "MATCHED" || entry.referenceProtocol !== "same-leaf-assertion-location@1" || typeof entry.assertionLocation !== "string") return "STALE";
+  return "CURRENT";
+}
+
+async function acquireLock() {
+  const token = `${process.pid}-${randomUUID()}`;
+  const handle = await open(LOCK, "wx");
+  await handle.writeFile(token);
+  return async () => {
+    await handle.close();
+    if (await readFile(LOCK, "utf8").catch(() => null) === token) await unlink(LOCK);
+  };
+}
+
+function options(args) {
+  const calibrate = args.includes("--calibrate");
+  const stale = args.includes("--calibrate-stale");
+  const anchorCheck = args.includes("--check-anchors");
+  const filterArgs = args.filter((arg) => arg.startsWith("--ids="));
+  if (Number(calibrate) + Number(stale) + Number(anchorCheck) > 1 || filterArgs.length > 1 || args.some((arg) => !["--calibrate", "--calibrate-stale", "--check-anchors"].includes(arg) && !arg.startsWith("--ids="))) throw new Error("use --check-anchors, --calibrate [--ids=a,b], or --calibrate-stale [--ids=a,b]");
+  if (filterArgs.length && !calibrate && !stale) throw new Error("--ids is only valid during calibration");
+  const filter = filterArgs.length ? filterArgs[0].slice(6).split(",").filter(Boolean) : null;
+  if (filter && (!filter.length || new Set(filter).size !== filter.length || filter.some((id) => !MUTANTS.some((m) => m.id === id)))) throw new Error("unknown or duplicate mutant IDs");
+  return { calibrate, stale, anchorCheck, filter };
+}
+
+async function main() {
+  const opts = options(process.argv.slice(2));
+  if (opts.anchorCheck) {
+    const mapping = await validateInventory();
+    await checkAnchors(ROOT);
+    console.log(`OK: ${MUTANTS.length} unique anchors, ${mapping.length} legacy cases in 19 groups`);
+    return;
+  }
+  const releaseLock = await acquireLock();
+  const infrastructure = [];
+  const preservedFolders = new Set();
+  let preserveScratch = false;
+  let scratch = null;
+  let writeQueue = Promise.resolve();
+  async function finishScratch() {
+    if (!scratch) return;
+    if (preserveScratch) infrastructure.push({ stage: "cleanup", path: scratch, error: "scratch preserved because a subprocess tree could still be alive" });
+    else await cleanupOwned(scratch, scratch, infrastructure);
+    scratch = null;
+  }
+  async function ownedRun(cwd, owner, selector = null, testFile = TEST_FILE) {
+    const run = await runTests(cwd, selector, testFile);
+    if (run.preserveWorker) {
+      preserveScratch = true;
+      preservedFolders.add(owner);
+      infrastructure.push({ stage: "process", path: owner, error: run.terminationReason ?? "subprocess tree termination was not confirmed" });
+    }
+    return run;
+  }
+  try {
+    const mapping = await validateInventory();
+    await checkAnchors(ROOT);
+    const catalog = await readCatalog();
+    const testHash = sha256(await readFile(path.join(ROOT, TEST_FILE)));
+    const initialTargetHashes = new Map(await Promise.all([...new Set(MUTANTS.map((m) => m.file))].map(async (file) => [file, sha256(await readFile(path.join(ROOT, file)))])));
+    const currentStatus = (m) => statusOf(m, catalog, testHash, initialTargetHashes.get(m.file));
+    let selected = MUTANTS.filter((m) => !opts.filter || opts.filter.includes(m.id));
+    if (opts.stale) selected = selected.filter((m) => currentStatus(m) !== "CURRENT");
+    if (!opts.calibrate && !opts.stale) {
+      const stale = MUTANTS.filter((m) => currentStatus(m) !== "CURRENT");
+      if (stale.length) throw new Error(`selector catalog incomplete or stale: ${stale.map((m) => `${m.id}:${currentStatus(m)}`).join(", ")}; calibrate first`);
+    }
+    if ((opts.calibrate || opts.stale) && !catalog.entries.length && selected.length > 3) throw new Error("initial calibration requires --ids with 1–3 mutants");
+    if (!selected.length) throw new Error("no selected stale mutants; run the full gate for a verdict");
+    scratch = await mkdtemp(path.join(tmpdir(), "omp-surface-mutation-"));
+    const snapshot = path.join(scratch, "snapshot");
+    const before = await fileManifest(ROOT, COPY_PARTS);
+    await copyParts(ROOT, snapshot);
+    const snapshotManifest = await fileManifest(snapshot, COPY_PARTS);
+    if (JSON.stringify(before) !== JSON.stringify(snapshotManifest) || JSON.stringify(before) !== JSON.stringify(await fileManifest(ROOT, COPY_PARTS))) throw new Error("source changed while snapshot was being copied");
+    const snapshotHashes = new Map(snapshotManifest);
+    if (snapshotHashes.get(TEST_FILE) !== testHash || [...initialTargetHashes].some(([file, hash]) => snapshotHashes.get(file) !== hash)) throw new Error("source changed before the snapshot was captured");
+    const selfTest = assessTestRun(await ownedRun(snapshot, snapshot, null, RUNNER_TEST), {
+      names: ["only the expected deciding assertion is a kill", "timeouts, empty selectors, crashes and skipped tests are not kills",
+        "the baseline must pass and a passing mutant survives", "real Node reporter distinguishes assertions, import errors and syntax errors",
+        "worker allocation failure drains delayed workers before shared cleanup", "unexpected worker rejection still drains other workers",
+        "failed tree kill uses exact PID fallback and preserves a live worker"],
+      testFile: path.join(snapshot, RUNNER_TEST),
+    });
+    if (selfTest.status !== "PASS") throw new Error(`mutation runner self-test: ${selfTest.reason ?? selfTest.status}`);
+    const regressionTest = assessTestRun(await ownedRun(snapshot, snapshot, null, REGRESSION_TEST), {
+      names: ["synchronous module loading failure wrapped by assert.throws", "ESM module loading failure wrapped by assert.rejects"],
+      testFile: path.join(snapshot, REGRESSION_TEST),
+    });
+    if (regressionTest.status !== "PASS") throw new Error(`mutation reporter regression: ${regressionTest.reason ?? regressionTest.status}`);
+    if (JSON.stringify(snapshotManifest) !== JSON.stringify(await fileManifest(snapshot, COPY_PARTS))) throw new Error("runner self-test modified the snapshot");
+    const snapshotHash = sha256(JSON.stringify(snapshotManifest));
+    const allNames = MUTANTS.map((m) => m.test);
+    const workerPaths = new Set();
+    const save = (entry) => {
+      writeQueue = writeQueue.then(async () => {
+        const index = catalog.entries.findIndex((e) => e.id === entry.id);
+        if (index >= 0) catalog.entries[index] = { ...entry, previousProofs: [...(catalog.entries[index].previousProofs ?? []), { ...catalog.entries[index], previousProofs: undefined }] };
+        else catalog.entries.push(entry);
+        await atomicJson(SELECTORS, catalog);
+      });
+      return writeQueue;
+    };
+    const { results, workerFailures } = await runWorkerPool({
+      items: selected,
+      workers: WORKERS,
+      scratch,
+      createScratch: mkdtemp,
+      cleanup: (folder) => cleanupWorkerIfSafe(folder, !preservedFolders.has(folder),
+        (target) => cleanupOwned(scratch, target, infrastructure),
+        (target) => infrastructure.push({ stage: "cleanup", path: target, error: "worker preserved because its subprocess tree may still be alive" })),
+      onCleanupError: (error, folder) => infrastructure.push({ stage: "cleanup", path: folder, error: error.message }),
+      onResult: (result) => console.log(`${result.id}: ${result.status}${result.reason ? ` (${result.reason})` : ""}`),
+      execute: async (m, workerScratch, result) => {
+          const workerRoot = path.resolve(workerScratch, "project");
+          const workerKey = process.platform === "win32" ? workerRoot.toLowerCase() : workerRoot;
+          if (!path.isAbsolute(workerRoot) || !insideOwned(scratch, workerRoot) || workerPaths.has(workerKey)) {
+            throw new Error("worker path is not unique, absolute and inside the owned scratch");
+          }
+          workerPaths.add(workerKey);
+          await cp(snapshot, workerRoot, { recursive: true, force: false, errorOnExist: true });
+          if (JSON.stringify(snapshotManifest) !== JSON.stringify(await fileManifest(workerRoot, COPY_PARTS))) throw new Error("worker copy is not pristine");
+          const baseline = verdict(await ownedRun(workerRoot, workerScratch, m.test), [m.test], workerRoot);
+          if (baseline.status !== "PASS") throw new Error(`focused baseline: ${baseline.reason ?? baseline.status}`);
+          const recorded = catalog.entries.find((entry) => entry.id === m.id);
+          const mustReference = (opts.calibrate || opts.stale) && (!recorded || recorded.test !== m.test || recorded.file !== TEST_FILE || recorded.fullReference !== "MATCHED" || recorded.referenceProtocol !== "same-leaf-assertion-location@1");
+          if (mustReference) {
+            const fullBaseline = verdict(await ownedRun(workerRoot, workerScratch), allNames, workerRoot);
+            if (fullBaseline.status !== "PASS") throw new Error(`full baseline: ${fullBaseline.reason ?? fullBaseline.status}`);
+          }
+          if (JSON.stringify(snapshotManifest) !== JSON.stringify(await fileManifest(workerRoot, COPY_PARTS))) throw new Error("baseline modified the pristine worker");
+          const target = path.join(workerRoot, m.file);
+          const original = await readFile(target, "utf8");
+          if (original.split(m.original).length !== 2) throw new Error("worker mutation anchor is not unique");
+          await writeFile(target, original.replace(m.original, m.replacement), "utf8");
+          const focused = verdict(await ownedRun(workerRoot, workerScratch, m.test), [m.test], workerRoot, m);
+          result = { ...result, status: focused.status, reason: focused.reason, leaf: focused.leaf, assertion: focused.assertion };
+          if (focused.status === "KILLED" && mustReference) {
+            const reference = verdict(await ownedRun(workerRoot, workerScratch), allNames, workerRoot, m);
+            if (reference.status !== "KILLED" || reference.leaf !== focused.leaf || reference.assertion !== focused.assertion || reference.location !== focused.location) throw new Error(`full-suite reference differs: ${reference.status} ${reference.reason ?? ""}`);
+          }
+          const expectedAfter = snapshotManifest.map(([file, hash, mode]) => [file, file === m.file ? sha256(original.replace(m.original, m.replacement)) : hash, mode]);
+          if (JSON.stringify(expectedAfter) !== JSON.stringify(await fileManifest(workerRoot, COPY_PARTS))) throw new Error("test modified the worker copy beyond the intended mutation");
+          if (focused.status === "KILLED" && (opts.calibrate || opts.stale)) {
+            await save({ id: m.id, group: m.group, file: TEST_FILE, test: m.test, testHash,
+              target: m.file, targetHash: initialTargetHashes.get(m.file), mutantHash: fingerprintMutant(m), snapshotHash,
+              baseline: "PASS", baselineLeaves: baseline.leaves, code: focused.code, assertion: focused.assertion, assertionLocation: focused.location,
+              fullReference: "MATCHED", referenceProtocol: "same-leaf-assertion-location@1", referenceAt: mustReference ? new Date().toISOString() : recorded.referenceAt,
+              reprovedRecordedSelector: !mustReference, provedAt: new Date().toISOString() });
+          }
+          return result;
+      },
+    });
+    for (const error of workerFailures) infrastructure.push({ stage: "worker", error: error?.message ?? String(error) });
+    await writeQueue;
+    const sourceUnchanged = JSON.stringify(snapshotManifest) === JSON.stringify(await fileManifest(ROOT, COPY_PARTS));
+    if (!sourceUnchanged) infrastructure.push({ stage: "snapshot", error: "source or tests changed during the gate; the verdict is incomplete" });
+    const missing = MUTANTS.filter((m) => currentStatus(m) !== "CURRENT").map((m) => `${m.id}:${currentStatus(m)}`);
+    const fullRun = results.length === MUTANTS.length;
+    const passed = fullRun && workerFailures.length === 0 && results.every((r) => r.status === "KILLED") && missing.length === 0 && sourceUnchanged;
+    const report = { schema: "omp-spec-kit-mutation-gate@2", timestamp: new Date().toISOString(),
+      runtime: { node: process.version, platform: process.platform, arch: process.arch },
+      workers: WORKERS, independentWorkerCopies: workerPaths.size, selfTest: "PASS", snapshotHash, legacyCases: mapping.length, legacyGroups: 19, mapping,
+      totalMutants: MUTANTS.length, executed: results.length, killed: results.filter((r) => r.status === "KILLED").length,
+      passed, incomplete: !fullRun || workerFailures.length > 0 || missing.length > 0 || !sourceUnchanged, missingSelectors: missing, results,
+      infrastructure };
+    await finishScratch();
+    await atomicJson(RECEIPT, report);
+    console.log(`Mutation gate: ${report.killed}/${report.totalMutants} killed; ${missing.length} missing/stale selectors; ${passed ? "PASS" : "INCOMPLETE/FAIL"}`);
+    for (const issue of infrastructure) console.error(`Infrastructure (${issue.stage}): ${issue.error}`);
+    if (!passed) process.exitCode = 1;
+  } catch (error) {
+    // A previous successful receipt must never look like the result of this
+    // failed run. Keep selector proofs intact and record this failure as such.
+    await finishScratch();
+    await atomicJson(RECEIPT, { schema: "omp-spec-kit-mutation-gate@2", timestamp: new Date().toISOString(),
+      passed: false, incomplete: true, error: error.message, infrastructure }).catch((writeError) => {
+      console.error(`Infrastructure (receipt): ${writeError.message}`);
+    });
+    for (const issue of infrastructure) console.error(`Infrastructure (${issue.stage}): ${issue.error}`);
+    throw error;
+  } finally {
+    await finishScratch();
+    await releaseLock().catch((error) => { console.error(`Infrastructure (lock cleanup): ${error.message}`); });
+  }
+}
+
+main().catch((error) => { console.error(`Mutation gate failed closed: ${error.message}`); process.exitCode = 1; });

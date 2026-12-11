@@ -4,7 +4,8 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { SpecPatchService } from "../src/authoring/service.js";
+import { SpecPatchService } from "./helpers/instruction-client.mjs";
+import { approveFixtureAsLocalOwner } from "./helpers/semantic-owner-fixture.mjs";
 import { createStore } from "../src/service/ledger.js";
 import { createSpecService } from "../src/adapters/query-service.js";
 import { createDispatcher } from "../src/service/dispatch.js";
@@ -60,7 +61,7 @@ describe("readiness verdict", () => {
         "an assembled specification is not held back by a rung the corpus cannot supply",
       );
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     }
   });
 
@@ -99,7 +100,7 @@ describe("readiness verdict", () => {
       assert.equal(step.arguments.operations[0].document, "ACCEPTANCE_CRITERIA.md");
       assert.match(step.arguments.operations[0].text, /## AC-NFR-PERF-1\.1 — NFR-PERF-1/u);
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     }
   });
 
@@ -111,7 +112,7 @@ describe("readiness verdict", () => {
       assert.equal(verdict.level, "L0");
       assert.equal(verdict.blockers[0].code, "NO_REQUIREMENTS");
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     }
   });
 });
@@ -125,7 +126,7 @@ describe("task admission", () => {
   });
 
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   it("refuses a task on a scaffold with SPEC_NOT_READY and a fix plan", async () => {
@@ -240,7 +241,7 @@ describe("task admission", () => {
       });
       assert.equal(retried.ok, true, JSON.stringify(retried.error ?? {}).slice(0, 300));
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     }
   });
 
@@ -293,11 +294,11 @@ describe("task admission", () => {
       assert.equal(result.error.code, "TASK_NOT_TRACEABLE");
       assert.equal(result.error.fix[0].arguments.requirements.length, 1);
     } finally {
-      await rm(assembled, { recursive: true, force: true });
+      await rm(assembled, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     }
   });
 
-  it("sees a requirement defined in the same proposal and still requires approved task coverage", async () => {
+  it("sees a requirement defined in the same proposal and still requires approved task coverage", async (t) => {
     // A proposal may define what it references. The definition is written here
     // as a Setext heading, which the kernel reads exactly like `## FR-5`.
     const assembled = await mkdtemp(path.join(tmpdir(), "omp-readiness-batch-"));
@@ -324,13 +325,23 @@ describe("task admission", () => {
           },
         ],
       });
-      assert.equal(result.error?.code, "BDD_COVERAGE_INCOMPLETE", JSON.stringify(result.error));
+      assert.equal(result.error?.code, "SEMANTIC_REVIEW_REQUIRED", JSON.stringify(result.error));
+      assert.ok(result.error.findings.some(({ id }) => id === `${SPEC}:FR-99`), "the proposed requirement is resolved before the review gate");
+      const saved = await serviceAt(assembled).execute({ requestId: "readiness-batch-save-draft", intent: "patch", spec: SPEC,
+        reason: "Save the requirement for owner review", dryRun: false,
+        operations: [{ kind: "insert_at_eof", document: "FR.md", text: "\nFR-99 — Latency budget\n-\n\nReads stay inside the budget.\n" }] });
+      assert.equal(saved.ok, true, JSON.stringify(saved.error));
+      t.after(await approveFixtureAsLocalOwner(assembled, SPEC));
+      const covered = await serviceAt(assembled).execute({ requestId: "readiness-batch-review-then-bdd", intent: "confirmTaskCreation",
+        spec: SPEC, reason: "Check BDD coverage after semantic review", dryRun: true,
+        entity: "TASK-91", subject: "Batch task", requirements: ["FR-99"] });
+      assert.equal(covered.error?.code, "BDD_COVERAGE_INCOMPLETE", JSON.stringify(covered.error));
     } finally {
-      await rm(assembled, { recursive: true, force: true });
+      await rm(assembled, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     }
   });
 
-  it("gives a traced task proposal that still needs coverage approval", async () => {
+  it("gives a traced task proposal that still needs coverage approval", async (t) => {
     const assembled = await mkdtemp(path.join(tmpdir(), "omp-readiness-backlog-plan-"));
     try {
       await cpFixtureCorpus(assembled);
@@ -353,10 +364,11 @@ describe("task admission", () => {
       assert.match(step.arguments.entity, /^TASK-[1-9][0-9]*$/u);
       assert.equal(step.arguments.requirements.length, 1);
       assert.ok(step.arguments.requestId);
+      t.after(await approveFixtureAsLocalOwner(assembled, SPEC));
       const applied = await service.execute(step.arguments);
       assert.equal(applied.error?.code, "BDD_COVERAGE_INCOMPLETE", JSON.stringify(applied.error));
     } finally {
-      await rm(assembled, { recursive: true, force: true });
+      await rm(assembled, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     }
   });
 
@@ -471,7 +483,7 @@ describe("bypass closure", () => {
   });
 
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   it("allows an annotation inside an existing task definition", async () => {
@@ -697,7 +709,7 @@ describe("scenario traceability", () => {
   });
 
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   const contract = (tag = "") => ({
@@ -735,7 +747,7 @@ describe("transport parity", () => {
   });
 
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   const ARGS = {

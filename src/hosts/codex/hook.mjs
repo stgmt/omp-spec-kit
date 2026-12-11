@@ -9,18 +9,18 @@
  * `mcp__<registryServer>__spec_*`, and only when config.toml declares the
  * registry as a streamable HTTP server (`url`), not a stdio `command`.
  *
- * Session project: a registry spec call that omits `project` receives this
- * workspace's recorded project (`<cwd>/.omp-spec-kit/project.json`) through
- * `updatedInput` — Codex honors `permissionDecision:"allow" + updatedInput`
- * from `codex-cli 0.141.0` (see `caps.mjs`). On an older build the hook denies
- * with `PROJECT_INJECTION_UNAVAILABLE` instead of letting an unattached call
- * through; a workspace with no record is denied with `PROJECT_REQUIRED`.
+ * Session repository: the hook discovers the Git origin, including from a
+ * worktree, and attaches it as `gitRepository` through `updatedInput`.
+ * The registry resolves a unique active permitted binding; callers may pass
+ * `project` explicitly for exceptional cases. Codex honors
+ * `permissionDecision:"allow" + updatedInput` from `codex-cli 0.141.0`
+ * (see `caps.mjs`); older builds deny when injection is required.
  */
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { projectRequiredMessage } from "../../enforcement/project-binding.js";
+import { workspaceGitContext } from "../../enforcement/project-binding.js";
 import { codexSupportsUpdatedInput } from "./caps.mjs";
 import { toClassifierEvent } from "./normalize.mjs";
 
@@ -115,11 +115,11 @@ export function registryTransportIsRemote({ codexHome, serverName }) {
   }
 }
 
-export function createCodexGuard({ home = homedir(), classifier, config = null }) {
+export function createCodexGuard({ home = homedir(), codexHome = path.join(home, ".codex"), classifier, config = null }) {
   if (typeof classifier !== "function") throw new Error("SPEC_HOOK_FAILED: classifier is required");
-  const guard = config ?? readJsonSafe(path.join(home, ".codex", "spec-kit-guard.json"));
+  const guard = config ?? readJsonSafe(path.join(codexHome, "spec-kit-guard.json"));
   const serverName = typeof guard?.registryServer === "string" && guard.registryServer !== "" ? guard.registryServer : null;
-  const remote = serverName !== null && registryTransportIsRemote({ codexHome: path.join(home, ".codex"), serverName });
+  const remote = serverName !== null && registryTransportIsRemote({ codexHome, serverName });
 
   return {
     /**
@@ -132,14 +132,14 @@ export function createCodexGuard({ home = homedir(), classifier, config = null }
         if (typeof payload?.tool_name !== "string" || payload.tool_name === "") {
           return { block: true, reason: "SPEC_HOOK_FAILED: tool name is missing" };
         }
-        const { event, root, registrySpecCall, project, source } = toClassifierEvent(payload, {
+        const { event, root, registrySpecCall } = toClassifierEvent(payload, {
           registryServer: serverName ?? "",
         });
         const mcpCall = typeof payload?.tool_name === "string" && payload.tool_name.startsWith("mcp__");
         if (mcpCall && !remote) {
           return { block: true, reason: `REGISTRY_TRANSPORT_INVALID: mcp_servers.${serverName ?? "<unset>"} must be a streamable HTTP server` };
         }
-        const decision = classifier(event, { root, allTools: null });
+        const decision = classifier(event, { root, allTools: null, trustedMcpServer: registrySpecCall === true });
         if (decision?.action === "block") {
           return { block: true, reason: typeof decision.reason === "string" ? decision.reason : `SPEC_HOOK_BLOCKED: ${decision.code}` };
         }
@@ -147,9 +147,9 @@ export function createCodexGuard({ home = homedir(), classifier, config = null }
           return { block: true, reason: "SPEC_HOOK_FAILED: MCP call was not authorized" };
         }
         if (registrySpecCall !== true) return { block: false };
-        if (source === "explicit") return { block: false };
-        if (project === null) return { block: true, reason: projectRequiredMessage(root) };
-        return { block: false, input: { ...(payload.tool_input ?? {}), project } };
+        const context = workspaceGitContext(payload.tool_input ?? {}, root, decision.logicalName);
+        if (context.reason) return { block: true, reason: context.reason };
+        return context.input ? { block: false, input: context.input } : { block: false };
       } catch (error) {
         return { block: true, reason: `SPEC_HOOK_FAILED: ${error instanceof Error ? error.message : String(error)}` };
       }
@@ -167,13 +167,13 @@ export function emitDecision(decision, { supportsUpdatedInput = codexSupportsUpd
   if (!supportsUpdatedInput()) {
     deny(
       [
-        "PROJECT_INJECTION_UNAVAILABLE: this Codex build ignores PreToolUse updatedInput, so the hook cannot attach the workspace project.",
-        "Use codex-cli >= 0.141.0, or pass the project explicitly on the call.",
+        "PROJECT_INJECTION_UNAVAILABLE: this Codex build ignores PreToolUse updatedInput, so the hook cannot attach the workspace Git identity.",
+        "Use codex-cli >= 0.141.0, or pass project or gitRepository explicitly on the call.",
       ].join("\n"),
     );
     return;
   }
-  allowWithInput(decision.input, "omp-spec-kit attached this workspace's project");
+  allowWithInput(decision.input, "omp-spec-kit attached this workspace's Git repository identity");
 }
 
 async function readStdin() {
@@ -188,12 +188,20 @@ async function readStdin() {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }
 
+export function codexHomeFromArgs(argv = process.argv) {
+  const option = argv.indexOf("--codex-home", 2);
+  if (option !== -1 && (!argv[option + 1] || argv[option + 1].startsWith("--"))) {
+    throw new Error("--codex-home requires a directory");
+  }
+  return option === -1 ? undefined : path.resolve(argv[option + 1]);
+}
+
 async function main() {
   const text = await readStdin();
   if (text.trim() === "") throw new Error("empty hook input");
   const payload = JSON.parse(text);
   const { classifyToolCall } = await import(new URL("../../dist/enforcement/classifier.js", import.meta.url).href);
-  const guard = createCodexGuard({ classifier: classifyToolCall });
+  const guard = createCodexGuard({ codexHome: codexHomeFromArgs(), classifier: classifyToolCall });
   emitDecision(guard.decide(payload));
 }
 

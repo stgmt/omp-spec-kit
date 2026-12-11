@@ -1,14 +1,14 @@
 # omp-spec-kit
 
-`omp-spec-kit` gives Oh My Pi (OMP) and Claude Code a bounded view of a project's specifications through exactly 9 task-oriented MCP tools: 8 bounded read-only tools (`mcp_preflight`, `spec_catalog`, `spec_entities`, `spec_graph`, `spec_documents`, `spec_inspect`, `spec_tasks`, `spec_markdown`) and one transactional patch tool, `spec_patch`. Only a hash-checked `spec_patch` apply with `dryRun: false` can write specification bytes.
+`omp-spec-kit` gives Oh My Pi (OMP), Claude Code, and DeepSeek Harness a bounded view of a project's specifications through exactly 9 task-oriented MCP tools: 8 bounded read-only tools (`mcp_preflight`, `spec_catalog`, `spec_entities`, `spec_graph`, `spec_documents`, `spec_inspect`, `spec_tasks`, `spec_markdown`) and one transactional patch tool, `spec_patch`. Only a hash-checked `spec_patch` apply with `dryRun: false` can write specification bytes.
 
 ## Install
 
-OMP, at project scope:
+OMP, at user scope:
 
 ```text
 omp plugin marketplace add stgmt/omp-spec-kit
-omp plugin install omp-spec-kit@omp-spec-kit --scope project
+omp plugin install omp-spec-kit@omp-spec-kit --scope user
 ```
 
 Restart OMP in the target project.
@@ -21,11 +21,23 @@ Claude Code 2.1.292 or newer:
 /reload-plugins
 ```
 
-Both hosts read the same payload from the single catalog `.claude-plugin/marketplace.json`. Update an OMP project install with `omp plugin upgrade omp-spec-kit@omp-spec-kit --scope project`, then restart OMP.
+Both hosts read the same payload from the single catalog `.claude-plugin/marketplace.json`. Update an OMP user installation with `omp plugin upgrade omp-spec-kit@omp-spec-kit --scope user`, then restart OMP.
+
+### DeepSeek Harness
+
+The same package carries the DSH bundle layer under `dsh/`. Installing or updating `omp-spec-kit` as a DSH profile bundle delivers the nine tools, the `.specs` gate, runtime skills, and the doctor commands together; there is no second package to install.
+
+```text
+dsh plugin --profile <name> add /absolute/path/omp-spec-kit-<version>.tgz
+```
+
+In the Desktop app, use **Plugins → Add plugin** with the absolute tarball path (the Desktop profile is owned by Electron and `dsh --profile desktop ...` is rejected). Configure `OMP_SPEC_REGISTRY_URL` and `OMP_SPEC_REGISTRY_TOKEN` in the DSH credential store or the host environment, then run `/spec-kit-bind owner/project` in the workspace. Bindings live in `~/.agents/omp-spec-kit/projects.json`; the repository receives no binding file.
+
+The legacy `omp-spec-kit-dsh` package remains only as a compatibility wrapper for profiles installed before the layer moved into the main package. Do not install both: they declare the same MCP server name and rows.
 
 ## Use
 
-The installed hosts connect to the configured MCP registry. The workspace project record selects the project for each call, and the registry reads its bound specification repository. Query results include provenance for the selected project and corpus.
+The installed hosts connect to the configured MCP registry. Each call identifies the Git repository from the session's workspace, and the registry selects its bound specification project. Query results include provenance for the selected project and corpus.
 
 The payload ships three skills: `spec-inventory` (lists specifications through `spec_catalog`), `spec-elicitation` (source and gap assessment before the first specification write), and `engineering-anti-bike`. The skills are guidance only and implement no scanner or runtime of their own.
 
@@ -39,23 +51,16 @@ before the host starts:
 - `OMP_SPEC_REGISTRY_URL` — the registry `/mcp` endpoint (for example `http://127.0.0.1:8650/mcp`)
 - `OMP_SPEC_REGISTRY_TOKEN` — the caller's verified YouTrack token
 
-The project is **not** an environment variable and not a header. Each session selects it per MCP
-call from its own workspace record, `<workspace>/.omp-spec-kit/project.json`:
+The project is **not** an environment variable or a header. The host discovers the Git repository,
+including Git worktrees, and sends its origin to the registry as `gitRepository`. The server selects
+the project only if exactly one active binding for that address is permitted to the caller; zero or
+multiple matches are refused. For exceptional calls, pass an explicit `project` argument.
 
-```json
-{ "schema": "omp-spec-kit/project-binding@1", "project": "owner/project" }
-```
-
-Write it once with the installer (`node scripts/install-host.mjs --host <host> --project owner/project
---workspace <dir>`) or by hand, then bind the repository:
-
-```
-spec_repo {"action":"bind","project":"owner/project","repoUrl":"<git-url>","token":"<fine-grained-pat-with-contents-rw>"}
-```
-
-Switching a session's workspace switches its project on the next call; no restart and no
-reconnect are needed, and another session in a different repository keeps its own project. A spec
-call in a workspace without a record is refused with `PROJECT_REQUIRED`.
+No project-selection file or manual workspace mapping is needed in the repository. Settings live
+outside repositories in one machine-wide configuration in the OS user configuration directory.
+Existing projects do not need to be rebound or given a new token for automatic selection.
+Sessions in different repositories select independently; if origin is missing or does not resolve
+uniquely, use an explicit project where appropriate or resolve the registry binding.
 
 There is no stdio fallback and no local corpus: a host that cannot expand these placeholders does
 not connect, which is deliberate. The bundled `dist/mcp/server.js` runs inside the registry image;

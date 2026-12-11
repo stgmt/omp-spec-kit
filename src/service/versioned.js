@@ -158,6 +158,7 @@ export function createVersionedReads({ mounts, store }) {
           delete innerArgs.topic;
           const envelope = await root.service.runQuery("documents", innerArgs, { requestId, schemaVersion });
           if (envelope.ok && typeof envelope.data?.snapshot === "string") {
+            envelope.data.snapshotDigest = envelope.data.snapshot;
             envelope.data.snapshot = encodeHostedSnapshot({ ...scope, tree: envelope.data.snapshot });
           }
           return { envelope };

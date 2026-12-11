@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { createSpecService } from "../adapters/query-service.js";
 
@@ -25,6 +26,25 @@ export function decodeHostedSnapshot(value, { project, spec, topic = null, repos
     return parsed;
   } catch {
     return null;
+  }
+}
+
+/** Isolated project snapshot for a not-yet-created branch. */
+export async function materializeCreateRoot({ mounts, project, elicitationGuard }) {
+  const source = await mounts.projectRoot(project, { fetch: false });
+  const tempRoot = await realpath(tmpdir());
+  const temporary = await mkdtemp(path.join(tempRoot, "omp-create-snapshot-"));
+  const resolved = await realpath(temporary);
+  if (path.dirname(resolved) !== tempRoot) throw new Error("invalid private create snapshot location");
+  const cleanup = () => rm(resolved, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  try {
+    const sourceSpecs = path.join(source, ".specs");
+    await cp(sourceSpecs, path.join(resolved, ".specs"), { recursive: true,
+      filter: (entry) => path.dirname(entry) !== sourceSpecs || !path.basename(entry).startsWith(".") });
+    return { root: resolved, service: createSpecService(resolved, { elicitationGuard }), cleanup };
+  } catch (error) {
+    await cleanup().catch(() => {});
+    throw error;
   }
 }
 

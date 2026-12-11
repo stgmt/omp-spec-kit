@@ -1,9 +1,10 @@
 import path from "node:path";
-import { TOOL_CONTRACTS } from "../adapters/tool-contracts.js";
+import { HOSTED_TOOL_NAMES, TOOL_CONTRACTS } from "../adapters/tool-contracts.js";
 import { SPEC_WRITE_ROUTE_HINT } from "../kernel/readiness.js";
 import { decidePathPolicy } from "./resolve-targets.js";
 
-const ALL_SHORT_NAMES = Object.freeze(new Set(TOOL_CONTRACTS.map((contract) => contract.tool)));
+const CORE_SHORT_NAMES = Object.freeze(new Set(TOOL_CONTRACTS.map((contract) => contract.tool)));
+const ALL_SHORT_NAMES = Object.freeze(new Set([...CORE_SHORT_NAMES, ...Object.values(HOSTED_TOOL_NAMES)]));
 const MUTATING_SHORT_NAMES = Object.freeze(new Set([
   "spec_patch",
 ]));
@@ -91,41 +92,45 @@ export function createMCPToolName(serverName, toolName) {
 }
 
 function getActiveFamilies() {
-  const tools = TOOL_CONTRACTS.map((c) => c.tool);
+  const tools = [...ALL_SHORT_NAMES];
   const familyA = new Map(tools.map((tool) => [createMCPToolName("omp-spec-kit", tool), tool]));
   const familyB = new Map(tools.map((tool) => [createMCPToolName("omp-spec-kit:omp-spec-kit", tool), tool]));
-  return { tools, familyA, familyB };
+  return { familyA, familyB };
 }
 
-function resolveAuthority(toolName, allTools, familyA, familyB, expectedCount) {
+function resolveAuthority(toolName, allTools, familyA, familyB, expectedCount, trustedMcpServer) {
   if (!Array.isArray(allTools)) {
-    if (familyA.has(toolName)) return { ok: true, logicalName: familyA.get(toolName) };
-    if (familyB.has(toolName)) return { ok: true, logicalName: familyB.get(toolName) };
+    const logicalName = familyA.get(toolName) ?? familyB.get(toolName);
+    if (logicalName && (CORE_SHORT_NAMES.has(logicalName) || trustedMcpServer)) return { ok: true, logicalName };
     return { ok: false, code: "UNREGISTERED_AUTHORING_CALL", reason: "tool is not an authorized MCP tool" };
   }
 
   let countA = 0;
   let countB = 0;
+  const seenA = new Set();
+  const seenB = new Set();
 
   for (const tool of allTools) {
-    const isA = familyA.has(tool.name);
-    const isB = familyB.has(tool.name);
+    const isA = familyA.has(tool.name) && CORE_SHORT_NAMES.has(familyA.get(tool.name));
+    const isB = familyB.has(tool.name) && CORE_SHORT_NAMES.has(familyB.get(tool.name));
     if (isA) {
       countA++;
+      seenA.add(tool.name);
       if (tool.sourceInfo?.source !== "mcp" || tool.sourceInfo?.path !== `<mcp:${tool.name}>`) {
         return { ok: false, code: "AMBIGUOUS_TOOL_AUTHORITY", reason: "tool provenance spoof detected" };
       }
     }
     if (isB) {
       countB++;
+      seenB.add(tool.name);
       if (tool.sourceInfo?.source !== "mcp" || tool.sourceInfo?.path !== `<mcp:${tool.name}>`) {
         return { ok: false, code: "AMBIGUOUS_TOOL_AUTHORITY", reason: "tool provenance spoof detected" };
       }
     }
   }
 
-  const validA = countA === expectedCount && countB === 0;
-  const validB = countB === expectedCount && countA === 0;
+  const validA = countA === expectedCount && seenA.size === expectedCount && countB === 0;
+  const validB = countB === expectedCount && seenB.size === expectedCount && countA === 0;
 
   if (!validA && !validB) {
     return {
@@ -136,10 +141,21 @@ function resolveAuthority(toolName, allTools, familyA, familyB, expectedCount) {
   }
 
   const activeFamily = validA ? familyA : familyB;
-  if (!activeFamily.has(toolName)) {
+  const logicalName = activeFamily.get(toolName);
+  if (!logicalName) {
     return { ok: false, code: "UNREGISTERED_AUTHORING_CALL", reason: "tool is not in active MCP family" };
   }
-  return { ok: true, logicalName: activeFamily.get(toolName) };
+  if (!CORE_SHORT_NAMES.has(logicalName)) {
+    const registrations = allTools.filter((tool) => tool.name === toolName);
+    if (registrations.length !== 1) {
+      return { ok: false, code: "UNREGISTERED_AUTHORING_CALL", reason: "tool is not uniquely registered" };
+    }
+    const tool = registrations[0];
+    if (tool.sourceInfo?.source !== "mcp" || tool.sourceInfo?.path !== `<mcp:${tool.name}>`) {
+      return { ok: false, code: "AMBIGUOUS_TOOL_AUTHORITY", reason: "tool provenance spoof detected" };
+    }
+  }
+  return { ok: true, logicalName };
 }
 
 const TARGET_RECOVERY = `Recovery: provide one explicit repository-relative target, or ${SPEC_WRITE_ROUTE_HINT}.`;
@@ -193,9 +209,9 @@ function blocked(toolName, code, resolutions = [], mismatchField = null) {
   };
 }
 
-function classifyMcpToolCall(toolName, options, tools, familyA, familyB) {
+function classifyMcpToolCall(toolName, options, familyA, familyB) {
   const allTools = options.allTools ?? (typeof options.getAllTools === "function" ? options.getAllTools() : typeof options.pi?.getAllTools === "function" ? options.pi.getAllTools() : null);
-  const auth = resolveAuthority(toolName, allTools, familyA, familyB, tools.length);
+  const auth = resolveAuthority(toolName, allTools, familyA, familyB, CORE_SHORT_NAMES.size, options.trustedMcpServer === true);
   if (!auth.ok) {
     return blocked(toolName, auth.code, [], auth.reason);
   }
@@ -212,11 +228,11 @@ export function classifyToolCall(event, options = {}) {
     return blocked(toolName, "UNREGISTERED_AUTHORING_CALL", [], "shortNameDirectCallForbidden");
   }
 
-  const { tools, familyA, familyB } = getActiveFamilies();
+  const { familyA, familyB } = getActiveFamilies();
 
   const isCandidateMcp = familyA.has(toolName) || familyB.has(toolName);
   if (isCandidateMcp) {
-    return classifyMcpToolCall(toolName, options, tools, familyA, familyB);
+    return classifyMcpToolCall(toolName, options, familyA, familyB);
   }
 
   if (hasEmbeddedSpecReference(input)) return blocked(toolName, "RAW_SPEC_WRITE");

@@ -1,6 +1,6 @@
 # omp-spec-kit
 
-`omp-spec-kit` gives Oh My Pi (OMP) and Claude Code a bounded view of a repository's specifications: what exists, how requirements connect, and where the graph reports problems.
+`omp-spec-kit` gives Oh My Pi (OMP) and Claude Code a bounded view of a repository's specifications: what exists, how requirements connect, and where the graph reports problems. A separate DeepSeek Harness bundle exposes the same nine MCP tools, gate, and guidance skills through DSH's own seams.
 
 ## Install
 
@@ -8,20 +8,20 @@ One plugin payload (`plugins/omp-spec-kit`) serves both hosts through a single c
 
 ### Oh My Pi (OMP)
 
-Use the project scope so the server reads the project where OMP starts:
+Install once for the user; each session identifies its own Git repository:
 
 ```text
 omp update
 omp plugin marketplace add stgmt/omp-spec-kit
-omp plugin install omp-spec-kit@omp-spec-kit --scope project
+omp plugin install omp-spec-kit@omp-spec-kit --scope user
 ```
 
 After installing or updating, restart OMP in the target project. A fresh session loads the plugin and connects to the configured MCP registry.
 
-Update an existing project install with:
+Update an existing user installation with:
 
 ```text
-omp plugin upgrade omp-spec-kit@omp-spec-kit --scope project
+omp plugin upgrade omp-spec-kit@omp-spec-kit --scope user
 ```
 
 ### Claude Code
@@ -36,13 +36,29 @@ Requires Claude Code 2.1.292 or newer. In a Claude Code session:
 
 The plugin connects Claude Code to the configured MCP registry and registers a `PreToolUse` hook. The hook blocks direct reads and writes of `.specs` and directs authors to the MCP tools. The hook is a barrier, not a sandbox: the Bash-level checks are regex based and do not catch every way a shell command can reach a file.
 
+### DeepSeek Harness
+
+DeepSeek Harness (DSH `0.2.2-rc.5` or newer) is served by the same `omp-spec-kit` package. The package carries a `dsh/` layer and declares `dsh.bundle.patch`, so installing or updating `omp-spec-kit` as a DSH profile bundle delivers the `@deepseek-ai/dsh-mcp-client` row, the `tools/pre-execute` gate, user-level project binding, runtime skills, and diagnostics together.
+
+```sh
+npm run build (or npm run build:dsh)
+npm pack plugins/omp-spec-kit
+dsh plugin --profile <name> add /absolute/path/omp-spec-kit-<version>.tgz
+```
+
+In the Desktop app, use **Plugins → Add plugin** with the absolute tarball path; the `desktop` profile is owned by Electron and is not installed through the CLI. The old `omp-spec-kit-dsh` package remains only as a compatibility wrapper for existing profiles; do not install both. Configure `OMP_SPEC_REGISTRY_URL` and `OMP_SPEC_REGISTRY_TOKEN` in the credential store (or the host environment), run `/spec-kit-bind owner/project` in the workspace, and use `/spec-kit-doctor` when tools or credentials are missing. Bindings live in `~/.agents/omp-spec-kit/projects.json`; the repository receives no binding file. The gate is a barrier, not a sandbox, and the server-side hash-checked `spec_patch` remains the authority.
+
+The integration plan and decisions are in [`docs/plans/dsh-integration.md`](docs/plans/dsh-integration.md).
+
 ## Two surfaces, one product
 
 The plugin connects the host to the configured registry. The registry uses the kernel to read and validate the selected project’s specification corpus through nine core MCP tools.
 
-The **hosted path** is the spec-registry service (`spec-registryd`): every specification is an orphan `spec-<slug>` branch in its project's own Git repository, with `.spec-kit.json` at the branch root and the corpus under `.specs/<slug>/`. Writes go through the service's MCP endpoint with YouTrack-verified identity, roles, and project scopes. Consumers connect with a `.mcp.json` that carries the `Authorization` header only: the project is never a connection-wide header, it is selected per call from the workspace record described below.
+The **hosted path** is the spec-registry service (`spec-registryd`): every specification is an orphan `spec-<slug>` branch in its project's own Git repository, with `.spec-kit.json` at the branch root and the corpus under `.specs/<slug>/`. Writes go through the service's MCP endpoint with YouTrack-verified identity, roles, and project scopes. Consumers connect through user-level MCP settings with an `Authorization` header only: the project is never a connection-wide header, but is resolved per call from the Git repository as described below.
 
 Migrating or merging an `ACTIVE` specification requires a durable SQLite ledger and a Git remote that supports atomic push. If the service uses its JSONL store, these operations return `PUBLICATION_LEDGER_UNAVAILABLE`; ordinary reads and other supported JSONL operations remain available. On Node 22, start the service with `--experimental-sqlite` if required by the runtime, and verify that it opened the intended SQLite ledger. Enabling SQLite does not import an existing JSONL ledger: transfer and verify published-version records before switching stores.
+
+At startup, an existing `registry.db` selects SQLite and an existing `registry.db.json` selects JSONL; an inaccessible or damaged store is reported instead of opening an empty alternative. If both exist, startup stops with `STORE_DRIVER_AMBIGUOUS`: inspect both stores, then explicitly set `SPEC_REGISTRY_STORE_DRIVER=sqlite` or `SPEC_REGISTRY_STORE_DRIVER=jsonl` to choose the intended backend. Neither file is deleted or merged. A new store uses SQLite when `node:sqlite` is available, otherwise JSONL.
 
 ```mermaid
 flowchart LR
@@ -69,22 +85,24 @@ A canonical spec branch contains only `.spec-kit.json` and `.specs/<slug>/**`; w
 
 ### Project selection per session
 
-A session's project comes from the repository it is actually in, never from a global variable, a request header or a value cached at install time. Each workspace carries one record:
+A session discovers its repository from Git metadata, including when it runs in a Git worktree. The host obtains the repository's Git origin and sends it to the registry as `gitRepository` on MCP calls. The server selects the project only when that address matches exactly one active binding that the caller is allowed to use; zero or multiple matches are refused rather than guessed. An explicit `project` argument selects a project for exceptional calls.
 
-```json
-{ "schema": "omp-spec-kit/project-binding@1", "project": "owner/project" }
-```
+Automatic selection requires the spec-kit plugin or guard to be installed and enabled for the agent. A bare MCP connection does not send Git context and can fall back to the caller's default project.
 
-at `<workspace>/.omp-spec-kit/project.json` (git-ignored). Write it with the installer, which requires an explicit project and has no default:
+Project selection requires no file or manual mapping in the repository. Settings are kept outside repositories in one machine-wide configuration in the OS user configuration directory. Existing registered projects and bindings continue to be used; automatic selection does not require binding them again or issuing a new token.
+
+Install a host without a project argument:
 
 ```sh
-node scripts/install-host.mjs --host claude --url http://127.0.0.1:8650/mcp --project owner/project
-node scripts/install-host.mjs --host codex  --url http://127.0.0.1:8650/mcp --project owner/project
-node scripts/install-host.mjs --host opencode --url http://127.0.0.1:8650/mcp --project owner/project
-node scripts/install-host.mjs --host omp --project owner/project
+node scripts/install-host.mjs --host claude --url http://127.0.0.1:8650/mcp
+node scripts/install-host.mjs --host codex  --url http://127.0.0.1:8650/mcp
+node scripts/install-host.mjs --host opencode --url http://127.0.0.1:8650/mcp
+node scripts/install-host.mjs --host omp      --url http://127.0.0.1:8650/mcp
 ```
 
-Every host reads that record at call time for its own session workspace and attaches the project to each registry spec call; an explicit `project` argument on a call still wins for that call only. Two sessions in different repositories run concurrently on their own projects; moving one session to another workspace changes only its next calls — no restart, no reconnect. A spec call in a workspace with no record is refused with `PROJECT_REQUIRED` (and the preflight/setup warning names `spec_repo {"action":"bind",…}`), while ordinary bash/read/edit calls are untouched.
+For Codex, open `/hooks` in the Codex CLI after installation or an update. Review and trust the spec-kit `PreToolUse` hook, including when Codex marks it as modified. Codex skips untrusted or modified hooks, so it cannot attach the workspace's Git identity and the registry may select the caller's default project. Restart existing Codex sessions after changing hook trust, then check `provenance.project` in a `spec_catalog` response. See the [Codex hooks documentation](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks).
+
+Sessions in different repositories select independently. When origin is missing or cannot identify a unique permitted active binding, specify `project` explicitly where appropriate or resolve the registry binding; ordinary bash/read/edit calls are unaffected.
 
 ### Keeping the hosts current
 
@@ -200,6 +218,24 @@ The v2.6.1 release is shipped and publicly attested. See docs/validation/release
 The MCP server reads the active OMP or Claude Code project. It does not use editor LSP as a substitute for the agent-facing MCP API.
 
 Direct untrusted writes to `.specs` are not an alternative API. Use `spec_patch` to preview and apply changes through hash-checked transactions.
+
+For local stdio, a recognized legacy root `Status` or `Version` spelling must be explicitly confirmed by the local owner. From the project root, run `node <installed-plugin>/dist/mcp/review-owner.js --spec <slug> --normalize-metadata` in an interactive terminal. Inspect the displayed old and new fields, README hashes and all target content; for `ACTIVE`, accept every target before confirming `REVIEW`. The command preserves the version value, writes the normalized metadata and review together, and checks the snapshot again before writing. Commit the reviewed content and README, add that immutable commit SHA under the spec slug in `OMP_SPEC_KIT_APPROVED_COVERAGE_REFS` without replacing other entries, then restart stdio MCP. The local boundary is the OS account and configured Git ref; agents sharing either cannot be distinguished from the owner.
+
+For the first or a subsequent local BDD coverage approval, the owner runs `node <installed-plugin>/dist/mcp/review-bdd-owner.js --spec <slug> --map <coverage.json>` in an interactive terminal from the project root containing `.specs`. Review the displayed requirements, criteria, Gherkin examples and calculated map before confirming the displayed phrase. The command checks the snapshot again and changes only `ACCEPTANCE_CRITERIA.md`. Commit the reviewed material and criteria, configure the exact commit SHA as above, and restart stdio MCP. BDD approval and semantic review are separate decisions; the same OS-account limitation applies to both. The Windows PTY regression test requires Python and the test-only `pywinpty` package; the plugin runtime does not.
+
+File transactions refuse linked or otherwise unsafe paths. They assume that another process using the same OS account does not replace an already checked parent directory with a junction while a transaction is running.
+
+Hosted writes prepare a pinned Git snapshot in a private checkout, preserving unrelated repository entries without checking them out. The checkout refuses links, submodules, filters or encodings it cannot safely reproduce within the materialized scope, more than 2,000 materialized files, files over 32 MiB, or more than 128 MiB total; archiving includes the specification's assets in those limits. A confirmed clean private checkout is removed; an interrupted or unexpected one is retained for reconciliation.
+
+For a legacy migration, prepare the exact `migrateSpec` JSON and run `node <installed-plugin>/dist/mcp/review-migration-owner.js --spec <slug> --proposal <file>` interactively. The owner reviews the target and mapping before the command creates a separate review commit; configure its immutable SHA as above and retry the exact proposal against the unchanged source snapshot.
+
+Hosted migration recovery and branch merge return retryable `PRESERVATION_STORE_UNAVAILABLE` when the preservation receipt cannot be read. Migration recovery returns retryable `PRESERVATION_CONFIRM_UNAVAILABLE` when that receipt cannot be confirmed against Git or storage. Restore access and retry the same request; a preview does not reserve or confirm a receipt.
+
+After `cancelTransfer`, `checkoutRestored` is true only when the managed checkout is at the recorded base revision. When it remains at an older revision, the response keeps it intact, reports `checkoutHead` and `expectedBase`, and directs the owner to reconcile that checkout; canonical documents remain available through MCP.
+
+The unreleased prototype's authority records and locks remain on disk but are not treated as authority; re-establish preservation proof through the supported migration flow if such trial data was used. Stop all prototype processes before starting the new version against the same store. The released JSONL ledger and specification files are unchanged.
+
+The JSONL authority uses [fs-native-extensions 1.5.5](https://github.com/holepunchto/fs-native-extensions) (Apache-2.0) for OS locks held on open file descriptors. Windows and Linux process-crash probes verify that a live holder retains exclusive access and a killed holder releases it; the permanent per-scope lock inode is never removed. The published package includes native prebuilds and works with `npm ci --ignore-scripts`; authority operations fail closed if a compatible binary or OS lock is unavailable. A heartbeat or modification-time timeout cannot prove that a paused holder has stopped and, without fencing, could let two writers proceed.
 
 The canonical corpus lives on orphan `spec-<slug>` branches of the project repository and is served by the spec registry over MCP; this repository's `main` carries no `.specs/` (see `scripts/check-no-root-specs.mjs`). Code gates run against the frozen fixture under `tests/fixtures/kernel/authoring-real-corpus`; the live corpus is checked through the service with `npm run check:corpus:remote`.
 

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { createSpecService } from "../src/adapters/query-service.js";
+import { patchWithInstructions } from "./helpers/instruction-client.mjs";
 import { MountManager, parseProjectsConfig } from "../src/service/mounts.js";
 import { executeExtendedQuery } from "../src/kernel/query/extended.js";
 import { buildKernelGraph } from "../src/kernel/graph/build.js";
@@ -125,8 +126,8 @@ describe("readiness in the spec_patch preview", () => {
 
   it("carries the verdict on an assembled corpus", async () => {
     const service = createSpecService(root);
-    const envelope = await service.runQuery(
-      "specPatch",
+    const envelope = await patchWithInstructions(
+      service,
       {
         intent: "patch",
         spec: SPEC,
@@ -148,8 +149,8 @@ describe("readiness in the spec_patch preview", () => {
     try {
       await writeStubSpec(stubRoot, "stub-spec");
       const service = createSpecService(stubRoot);
-      const envelope = await service.runQuery(
-        "specPatch",
+      const envelope = await patchWithInstructions(
+        service,
         {
           intent: "patch",
           spec: "stub-spec",
@@ -212,8 +213,8 @@ describe("the durable log through the adapter", () => {
       await cpFixtureCorpus(assembled);
       const service = createSpecService(assembled, { audit: (entry) => entries.push(entry) });
       const patch = (text, requestId) =>
-        service.runQuery(
-          "specPatch",
+        patchWithInstructions(
+          service,
           {
             intent: "patch",
             spec: SPEC,

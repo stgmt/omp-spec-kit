@@ -6,6 +6,7 @@ const DEFINITION_INTEGRITY_CODES = new Set([
   "MISSING_SCENARIO_ID",
   "DUPLICATE_SCENARIO_ID_TAG",
   "INVALID_LOCAL_ID",
+  "STALE_LOCAL_ID",
   "MALFORMED_HEADING",
   "FORBIDDEN_EDGE_ENDPOINT",
   "DUPLICATE_DEFINITION",
@@ -13,6 +14,64 @@ const DEFINITION_INTEGRITY_CODES = new Set([
   "MALFORMED_REFERENCE",
   "AMBIGUOUS_REFERENCE",
 ]);
+
+// A broken, untouched neighbor must not prevent work on another specification.
+// Errors in the selected spec, reachable foreign dependencies, newly introduced
+// errors anywhere, and diagnostics without a trustworthy scope remain blockers.
+export function blockingGraphErrors(before, after, spec) {
+  // A truncated diagnostic list can hide an error in the selected spec or a
+  // dependency. Never infer isolation from an incomplete before/after view.
+  const incomplete = [...before.diagnostics, ...after.diagnostics].find((item) =>
+    ["DIAGNOSTIC_LIMIT_REACHED", "CORPUS_LIMIT_EXCEEDED"].includes(item.code));
+  if (incomplete) return [incomplete];
+  const layouts = new Set((after.graph.specLayouts ?? []).map((entry) => entry.specSlug));
+  const relevant = new Set([spec]);
+  const outgoing = new Map();
+  const addEdge = (from, to) => {
+    if (!from || !layouts.has(to)) return;
+    const targets = outgoing.get(from) ?? new Set();
+    targets.add(to);
+    outgoing.set(from, targets);
+  };
+  for (const ref of after.graph.referenceOccurrences ?? []) {
+    const from = typeof ref.sourceCanonicalId === "string" ? ref.sourceCanonicalId.split(":", 1)[0]
+      : /^\.specs\/([^/]+)\//u.exec(ref.span?.path ?? "")?.[1];
+    const to = /^([^:]+):/u.exec(ref.rawTarget ?? "")?.[1];
+    addEdge(from, to);
+  }
+  // Markdown labels can look local while their resolved path names a foreign
+  // spec. Follow the kernel's target path, including for transitive links.
+  for (const link of after.graph.markdownLinkOccurrences ?? []) {
+    const from = /^\.specs\/([^/]+)\//u.exec(link.path ?? "")?.[1];
+    const to = /^\.specs\/([^/]+)\//u.exec(link.targetPath ?? "")?.[1];
+    addEdge(from, to);
+  }
+  const queue = [spec];
+  for (let index = 0; index < queue.length; index += 1) {
+    for (const target of outgoing.get(queue[index]) ?? []) {
+      if (relevant.has(target)) continue;
+      relevant.add(target);
+      queue.push(target);
+    }
+  }
+
+  const key = (item) => JSON.stringify([item.diagnosticId ?? null, item.code ?? null, item.specSlug ?? null,
+    item.span ?? null, item.relatedSpans ?? null, item.canonicalId ?? null, item.details ?? null, item.message ?? null]);
+  const previous = new Map();
+  for (const item of before.diagnostics.filter((entry) => entry.severity === "ERROR")) {
+    const id = key(item);
+    previous.set(id, (previous.get(id) ?? 0) + 1);
+  }
+  return after.diagnostics.filter((item) => {
+    if (item.severity !== "ERROR") return false;
+    const id = key(item), count = previous.get(id) ?? 0;
+    if (count > 0) previous.set(id, count - 1);
+    const declared = typeof item.specSlug === "string" ? item.specSlug : null;
+    const fromPath = /^\.specs\/([^/]+)\//u.exec(item.span?.path ?? "")?.[1] ?? null;
+    const scope = declared && fromPath && declared !== fromPath ? null : declared ?? fromPath;
+    return !scope || relevant.has(scope) || count === 0;
+  });
+}
 
 // Permit only references proven to have belonged to the same original
 // scenario, and only while their explicitly named destination still has

@@ -12,6 +12,7 @@ import { createYouTrackAuth } from "../src/service/auth.js";
 import { loadLiveFixture } from "./e2e/lib/live-fixture.mjs";
 import { ensureExtYoutrack, extBindBody, EXT_TENANT, EXT_YT_HOST_URL, EXT_USERS } from "./e2e/lib/idp-fixture.mjs";
 import { seedSpecBranch } from "./service/lib/spec-repo.mjs";
+import { applyGuidedPatch, prepareGuidedPatch } from "../src/mcp/guided-client.js";
 
 const execFileAsync = promisify(execFile);
 const IDENTITY = { name: "spec-bot", email: "bot@example.invalid" };
@@ -79,6 +80,7 @@ async function setup() {
     service,
     api,
     url: `${api}/mcp`,
+    operatorBare: bare,
     byoBare,
     byoUrl,
     tokens: {
@@ -251,8 +253,8 @@ describe("External IdP binding (TASK-13): probe, bind, auth, isolation", () => {
     assert.equal(mismatch.status, 400);
     assert.equal(mismatch.body.error, "TOKEN_MISMATCH");
 
-    // Your own token is verified as yourself and wrapped into a ready
-    // .mcp.json pinned to your tenant and project.
+    // Your own token is verified as yourself and wrapped into a user-level
+    // MCP snippet; repository identity is supplied per call.
     const own = await rest(api, tokens.mia, "POST", "/onboarding/token", { token: tokens.mia });
     assert.equal(own.status, 200, JSON.stringify(own.body));
     assert.equal(own.body.login, "mia");
@@ -260,8 +262,11 @@ describe("External IdP binding (TASK-13): probe, bind, auth, isolation", () => {
     const snippet = JSON.parse(own.body.mcpJson);
     assert.equal(snippet.mcpServers["omp-spec-kit"].headers["X-Spec-Idp"], EXT_TENANT);
     assert.equal(snippet.mcpServers["omp-spec-kit"].headers["X-Spec-Project"], undefined, "no connection-wide project header");
-    assert.equal(snippet.projectSelection.project, "acme/gamma");
-    assert.equal(snippet.projectSelection.record.schema, "omp-spec-kit/project-binding@1");
+    assert.deepEqual(snippet.projectSelection, {
+      mode: "git-repository",
+      explicitArgument: "project",
+      project: "acme/gamma",
+    });
   });
 
   it("enforces tenant isolation and group gating for external users", async () => {
@@ -292,7 +297,7 @@ describe("External IdP binding (TASK-13): probe, bind, auth, isolation", () => {
   });
 
   it("external users read and write inside their own project scope — from their own repo", async () => {
-    const { api, url, tokens, byoBare, byoUrl } = await setup();
+    const { api, url, tokens, operatorBare, byoBare, byoUrl } = await setup();
     const bound = await rest(api, tokens.alice, "POST", "/idp/bind", extBindBody({ serviceToken: ext.serviceToken, youtrackUrl: EXT_YT_HOST_URL }));
     assert.equal(bound.status, 200, JSON.stringify(bound.body));
 
@@ -310,19 +315,30 @@ describe("External IdP binding (TASK-13): probe, bind, auth, isolation", () => {
 
     // mia patches a spec in her tenant project — the write lands under
     // acme/gamma in the CUSTOMER repo, never the operator's.
-    const patch = await callTool(url, tokens.mia, "spec_patch", {
+    const call = async (name, args) => (await callTool(url, tokens.mia, name, args)).structuredContent;
+    const prepared = await prepareGuidedPatch(call, {
       intent: "patch",
+      project: "acme/gamma",
       spec: "gamma-spec",
       reason: "ext idp write path",
       dryRun: false,
       operations: [{ kind: "insert_at_eof", document: "README.md", text: "\nExternal write\n" }],
       requestId: "ext-write-1",
-    }).then((r) => r.structuredContent);
+    });
+    assert.ok(prepared.request.instructionReceipts?.length > 0, "the external user received the required guide");
+    assert.ok(prepared.preview.instructionPreview, "the guide-backed preview is bound to this write");
+    const patch = await applyGuidedPatch(call, prepared);
     assert.equal(patch.ok, true, JSON.stringify(patch.error ?? {}));
     assert.equal(patch.data.outcome, "APPLIED");
 
     const { stdout } = await execFileAsync("git", ["--git-dir", byoBare, "show", "spec-gamma-spec:.specs/gamma-spec/README.md"]);
     assert.match(stdout, /External write/u, `ext write did not land in the customer repo: ${stdout.slice(0, 200)}`);
+    const operatorRefs = await execFileAsync("git", ["--git-dir", operatorBare, "for-each-ref", "--format=%(refname:short)", "refs/heads"]);
+    assert.doesNotMatch(operatorRefs.stdout, /^spec-gamma-spec$/mu, "the operator repository must not contain the external specification");
+
+    const readback = await call("spec_documents", { action: "read", project: "acme/gamma", spec: "gamma-spec", doc: "README.md", readForEdit: true });
+    assert.equal(readback.ok, true, JSON.stringify(readback.error));
+    assert.match(readback.data.content, /External write/u, "the external user can read back the applied content through MCP");
 
     const catalog = await callTool(url, tokens.mia, "spec_catalog", { view: "specs" }).then((r) => r.structuredContent);
     assert.equal(catalog.ok, true);

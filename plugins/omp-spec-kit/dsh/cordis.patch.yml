@@ -1,0 +1,36 @@
+# DeepSeek Harness bundle layer for omp-spec-kit.
+#
+# The MCP server stays external: this row only names the registry endpoint.
+# Both values resolve through the credential store at connect time
+# (expandTemplates), so the profile never carries a secret.
+# Headless profiles disable the interactive credential store because one-shot
+# jobs usually launch with environment credentials. The MCP row below needs that
+# service to resolve ${credential:...}, so restore the same provider row here:
+# desktop keeps its enabled row, headless gets it back. The default path is
+# $DSH_HOME/.credentials.yaml, and the provider also reads the inherited env.
+- id: credentials
+  name: '@deepseek-ai/dsh-credentials-local'
+  disabled: false
+
+- insert:
+    - id: mcp-omp-spec-kit
+      name: '@deepseek-ai/dsh-mcp-client'
+      inject: [credentials]
+      config:
+        serverName: omp-spec-kit
+        transport: streamable-http
+        url: '${credential:OMP_SPEC_REGISTRY_URL}'
+        headers:
+          Authorization: 'Bearer ${credential:OMP_SPEC_REGISTRY_TOKEN}'
+        expandTemplates: true
+        startupTimeoutMs: 10000
+        toolCallTimeoutMs: 60000
+        failOnStartupError: false
+    - id: omp-spec-kit-gate
+      name: 'omp-spec-kit/dsh/gate'
+    - id: omp-spec-kit-session
+      name: 'omp-spec-kit/dsh/session'
+    - id: omp-spec-kit-skills
+      name: 'omp-spec-kit/dsh/skills'
+    - id: omp-spec-kit-doctor
+      name: 'omp-spec-kit/dsh/doctor'

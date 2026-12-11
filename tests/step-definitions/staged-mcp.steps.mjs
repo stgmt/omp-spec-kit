@@ -10,9 +10,27 @@ import { createTempRepo, removeTempRepo, writeStagedCorpus } from "../helpers/ke
 import { runQueryE2E, prepareQueryFixtures } from "../helpers/query-e2e.mjs";
 import { runToolE2E, ALL_TOOL_NAMES, prepareToolE2EFixtures } from "../helpers/tool-e2e.mjs";
 import { runExtensionProbe, spawnMcpServer } from "../helpers/mcp-world.mjs";
+import { patchWithMcpInstructions } from "../helpers/instruction-client.mjs";
+import { approveFixtureAsLocalOwner } from "../helpers/semantic-owner-fixture.mjs";
 
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, "..", "..");
 const SERVER_PATH = path.join(REPOSITORY_ROOT, "plugins", "omp-spec-kit", "dist", "mcp", "server.js");
+const stagedClientKeys = new WeakMap();
+let nextStagedClientKey = 0;
+
+// Each packaged stdio server owns its receipt key. Keep guide retrieval,
+// preview and apply within the same process and return the real MCP frame.
+async function guidedPatch(server, arguments_) {
+  if (!stagedClientKeys.has(server)) stagedClientKeys.set(server, `staged-client-${++nextStagedClientKey}`);
+  let last;
+  const call = async (name, args) => {
+    last = await server.request("tools/call", { name, arguments: args });
+    return last.result.structuredContent;
+  };
+  const result = await patchWithMcpInstructions(stagedClientKeys.get(server), call, arguments_);
+  assert.deepEqual(last.result.structuredContent, result);
+  return last;
+}
 
 const READ_COMPLETE_CALLS = Object.freeze([
   ["mcp_preflight", {}],
@@ -88,52 +106,43 @@ Then("the registry has exactly 9 names and every call has a bounded envelope", f
 When("an authoring spec patch is executed with dryRun false", { timeout: 30000 }, async function () {
   const overview = await this.stagedMcp.server.request("tools/call", { name: "spec_catalog", arguments: { schemaVersion: KERNEL_SCHEMA_VERSION, requestId: "bdd-overview", view: "overview", specSlugs: [] } });
   const fingerprint = overview.result.structuredContent.graph.fingerprint;
-  const applied = await this.stagedMcp.server.request("tools/call", {
-    name: "spec_patch",
-    arguments: {
-      schemaVersion: KERNEL_SCHEMA_VERSION,
-      requestId: "bdd-apply",
-      intent: "patch",
-      dryRun: false,
-      repositoryRootFingerprint: fingerprint,
-      spec: "product",
-      reason: "verify spec patch applies",
-      operations: [{ kind: "insert_at_eof", document: "README.md", text: "BDD authoring marker" }],
-    },
+  const applied = await guidedPatch(this.stagedMcp.server, {
+    schemaVersion: KERNEL_SCHEMA_VERSION,
+    requestId: "bdd-apply",
+    intent: "patch",
+    dryRun: false,
+    repositoryRootFingerprint: fingerprint,
+    spec: "product",
+    reason: "verify spec patch applies",
+    operations: [{ kind: "insert_at_eof", document: "README.md", text: "BDD authoring marker" }],
   });
   this.stagedMcp.apply = applied.result.structuredContent;
   const appendOverview = await this.stagedMcp.server.request("tools/call", { name: "spec_catalog", arguments: { schemaVersion: KERNEL_SCHEMA_VERSION, requestId: "bdd-append-overview", view: "overview", specSlugs: [] } });
   const appendFingerprint = appendOverview.result.structuredContent.graph.fingerprint;
-  const appendApplied = await this.stagedMcp.server.request("tools/call", {
-    name: "spec_patch",
-    arguments: {
-      schemaVersion: KERNEL_SCHEMA_VERSION,
-      requestId: "bdd-append-apply",
-      intent: "patch",
-      dryRun: false,
-      repositoryRootFingerprint: appendFingerprint,
-      spec: "product",
-      reason: "verify section append preserves the document",
-      operations: [{ kind: "insert_after_heading", document: "README.md", heading: "Current product status", text: "\nBDD append marker\n" }],
-    },
+  const appendApplied = await guidedPatch(this.stagedMcp.server, {
+    schemaVersion: KERNEL_SCHEMA_VERSION,
+    requestId: "bdd-append-apply",
+    intent: "patch",
+    dryRun: false,
+    repositoryRootFingerprint: appendFingerprint,
+    spec: "product",
+    reason: "verify section append preserves the document",
+    operations: [{ kind: "insert_after_heading", document: "README.md", heading: "Current product status", text: "\nBDD append marker\n" }],
   });
   this.stagedMcp.append = { applied: appendApplied.result.structuredContent };
   const refreshedOverview = await this.stagedMcp.server.request("tools/call", {
     name: "spec_catalog",
     arguments: { schemaVersion: KERNEL_SCHEMA_VERSION, requestId: "bdd-rename-overview", view: "overview", specSlugs: [] },
   });
-  const renameApplied = await this.stagedMcp.server.request("tools/call", {
-    name: "spec_patch",
-    arguments: {
-      schemaVersion: KERNEL_SCHEMA_VERSION,
-      requestId: "bdd-rename-apply",
-      intent: "patch",
-      dryRun: false,
-      repositoryRootFingerprint: refreshedOverview.result.structuredContent.graph.fingerprint,
-      spec: "product",
-      reason: "verify heading rename preserves the document",
-      operations: [{ kind: "replace_in_section", document: "README.md", heading: "Current product status", oldText: "Current product status", newText: "Current product status renamed" }],
-    },
+  const renameApplied = await guidedPatch(this.stagedMcp.server, {
+    schemaVersion: KERNEL_SCHEMA_VERSION,
+    requestId: "bdd-rename-apply",
+    intent: "patch",
+    dryRun: false,
+    repositoryRootFingerprint: refreshedOverview.result.structuredContent.graph.fingerprint,
+    spec: "product",
+    reason: "verify heading rename preserves the document",
+    operations: [{ kind: "replace_in_section", document: "README.md", heading: "Current product status", oldText: "Current product status", newText: "Current product status renamed" }],
   });
   this.stagedMcp.rename = { applied: renameApplied.result.structuredContent };
 });
@@ -241,25 +250,19 @@ Then("aliases work, unknown fields fail, and removed tools stay unknown", functi
 });
 
 When("a new specification is created and archived through the spec patch door", { timeout: 30000 }, async function () {
-  const firstAttempt = await this.stagedMcp.server.request("tools/call", {
-    name: "spec_patch",
-    arguments: { schemaVersion: KERNEL_SCHEMA_VERSION, requestId: "bdd-archive-create", intent: "createSpec", spec: "archive-bdd", reason: "create archive fixture", title: "Archive BDD", dryRun: false },
-  });
+  const firstAttempt = await guidedPatch(this.stagedMcp.server,
+    { schemaVersion: KERNEL_SCHEMA_VERSION, requestId: "bdd-archive-create", intent: "createSpec", spec: "archive-bdd", reason: "create archive fixture", title: "Archive BDD", dryRun: false });
   const firstResult = firstAttempt.result.structuredContent;
   assert.equal(firstResult.ok, true, JSON.stringify(firstResult));
   assert.equal(firstResult.data.outcome, "REFUSED", JSON.stringify(firstResult));
   assert.equal(firstResult.data.error?.code, "ELICITATION_REQUIRED", JSON.stringify(firstResult));
 
-  const created = await this.stagedMcp.server.request("tools/call", {
-    name: "spec_patch",
-    arguments: { schemaVersion: KERNEL_SCHEMA_VERSION, requestId: "bdd-archive-create-retry", intent: "createSpec", spec: "archive-bdd", reason: "create archive fixture", title: "Archive BDD", dryRun: false },
-  });
+  const created = await guidedPatch(this.stagedMcp.server,
+    { schemaVersion: KERNEL_SCHEMA_VERSION, requestId: "bdd-archive-create-retry", intent: "createSpec", spec: "archive-bdd", reason: "create archive fixture", title: "Archive BDD", dryRun: false });
   const createdApplied = created.result.structuredContent;
   assert.equal(createdApplied.data.outcome, "APPLIED", JSON.stringify(createdApplied));
-  const archive = await this.stagedMcp.server.request("tools/call", {
-    name: "spec_patch",
-    arguments: { schemaVersion: KERNEL_SCHEMA_VERSION, requestId: "bdd-archive-apply", intent: "archiveSpec", spec: "archive-bdd", reason: "archive exact fixture", dryRun: false },
-  });
+  const archive = await guidedPatch(this.stagedMcp.server,
+    { schemaVersion: KERNEL_SCHEMA_VERSION, requestId: "bdd-archive-apply", intent: "archiveSpec", spec: "archive-bdd", reason: "archive exact fixture", dryRun: false });
   const archivedApply = archive.result.structuredContent;
   assert.equal(archivedApply.data.outcome, "APPLIED", JSON.stringify(archivedApply));
   this.stagedMcp.archive = { created: createdApplied, archivedApply };
@@ -428,6 +431,7 @@ Then("stale cursor, conflict, and target indeterminate recoveries are bounded an
 
 After({ tags: "@staged-mcp" }, async function () {
   if (this.stagedMcp?.server) await this.stagedMcp.server.close();
+  this.stagedMcp?.restoreOwner?.();
   if (this.stagedMcp?.root) await removeTempRepo(this.stagedMcp.root);
   if (this.stagedMcp?.outsideRoot) await removeTempRepo(this.stagedMcp.outsideRoot);
   if (this.stagedMcp?.outside) await removeTempRepo(this.stagedMcp.outside);
@@ -459,8 +463,8 @@ When("the registry and safe authoring are exercised", { timeout: 60000 }, async 
     reason: "authoring proof",
     operations: [{ kind: "insert_at_eof", document: "README.md", text: "authoring marker" }],
   };
-  const applied = await this.stagedMcp.server.request("tools/call", { name: "spec_patch", arguments: patchArgs });
-  const replay = await this.stagedMcp.server.request("tools/call", { name: "spec_patch", arguments: { ...patchArgs, requestId: "v05-replay" } });
+  const applied = await guidedPatch(this.stagedMcp.server, patchArgs);
+  const replay = await guidedPatch(this.stagedMcp.server, { ...patchArgs, requestId: "v05-replay" });
   const proposal = applied.result.structuredContent;
   this.stagedMcp.v05 = { proposal, applied, replay };
 });
@@ -542,6 +546,26 @@ When("all consolidated branches and all 15 spec patch intents are exercised", { 
   const server = this.stagedMcp.server;
   const root = this.stagedMcp.root;
 
+  // These independent intent previews operate on a draft, not on completed
+  // tasks and approved examples from the production-shaped query fixture.
+  // The synthetic local owner reviews the exact resulting draft before the
+  // setSpecStatus(active) preview; semantic and BDD gates remain enabled.
+  const tasksPath = path.join(root, ".specs", "product", "TASKS.md");
+  const tasks = await readFile(tasksPath, "utf8");
+  const draftTasks = tasks.replace(/(\*\*Status:\*\*[ \t]*)Completed\b/gu, "$1Planned");
+  assert.notEqual(draftTasks, tasks);
+  await writeFile(tasksPath, draftTasks);
+  const storiesPath = path.join(root, ".specs", "product", "product-user-stories.feature");
+  const stories = await readFile(storiesPath, "utf8");
+  const draftStories = stories.replace(/[ \t]+@spec-ready\b/gu, "");
+  assert.notEqual(draftStories, stories);
+  await writeFile(storiesPath, draftStories);
+  const readmePath = path.join(root, ".specs", "product", "README.md");
+  const readme = await readFile(readmePath, "utf8");
+  const draftReadme = readme.replace(/^# Product specification\r?\n/u, "# Product specification\n\nStatus: DRAFT\n");
+  assert.notEqual(draftReadme, readme);
+  await writeFile(readmePath, draftReadme);
+
   // Create temporary spec for document/lifecycle proposal checks
   const tempSpecDir = path.join(root, "." + "specs", "temp-e2e-spec");
   await mkdir(tempSpecDir, { recursive: true });
@@ -565,6 +589,7 @@ When("all consolidated branches and all 15 spec patch intents are exercised", { 
 
   // Restart server to reload graph with temp-e2e-spec and roadmap-e2e
   await server.close();
+  this.stagedMcp.restoreOwner = await approveFixtureAsLocalOwner(root, "product");
   this.stagedMcp.server = spawnMcpServer({ serverPath: SERVER_PATH, root, cwd: root, env: {} });
   const freshServer = this.stagedMcp.server;
 
@@ -622,7 +647,7 @@ When("all consolidated branches and all 15 spec patch intents are exercised", { 
     ["mcp_preflight", {}, "mcpPreflight", "mcp-preflight"],
 
     // 10. spec_patch - all 13 intents
-    ["spec_patch", { intent: "patch", repositoryRootFingerprint: fingerprint, spec: "product", reason: "bdd test", requestId: "bdd-int-patch", operations: [{ kind: "insert_at_eof", document: "README.md", text: "bdd" }] }, "specPatch", null],
+    ["spec_patch", { intent: "patch", repositoryRootFingerprint: fingerprint, spec: "product", reason: "bdd test", requestId: "bdd-int-patch", operations: [{ kind: "insert_after_heading", document: "README.md", heading: "Current product status", text: "\nbdd\n" }] }, "specPatch", null],
     ["spec_patch", { intent: "amendRequirement", spec: "product", requirement: "FR-1", body: "amend", reason: "amend reason", requestId: "bdd-int-amend" }, "specPatch", null],
     ["spec_patch", { intent: "addAcceptanceCriterion", spec: "product", requirement: "FR-1", criterion: "crit", reason: "ac reason", requestId: "bdd-int-ac" }, "specPatch", null],
     ["spec_patch", { intent: "addPhase", spec: "product", title: "New Phase", reason: "phase reason", requestId: "bdd-int-phase" }, "specPatch", null],
@@ -641,7 +666,9 @@ When("all consolidated branches and all 15 spec patch intents are exercised", { 
   ];
   this.branchResults = [];
   for (const [tool, args, expectedOp, expectedKind, expectedError] of calls) {
-    const res = await freshServer.request("tools/call", { name: tool, arguments: args });
+    const res = tool === "spec_patch"
+      ? await guidedPatch(freshServer, args)
+      : await freshServer.request("tools/call", { name: tool, arguments: args });
     this.branchResults.push({ tool, args, expectedOp, expectedKind, expectedError, res });
   }
 });
@@ -711,19 +738,15 @@ When("assembleRoadmap is applied and re-run as dryRun", { timeout: 30000 }, asyn
   const server = this.stagedMcp.server;
 
   // Apply assembleRoadmap (dryRun: false)
-  this.roadmapApply = await server.request("tools/call", {
-    name: "spec_patch",
-    arguments: { schemaVersion: KERNEL_SCHEMA_VERSION, requestId: "bdd-roadmap-apply", intent: "assembleRoadmap", spec: "roadmap-e2e", reason: "apply assembly", dryRun: false },
-  });
+  this.roadmapApply = await guidedPatch(server,
+    { schemaVersion: KERNEL_SCHEMA_VERSION, requestId: "bdd-roadmap-apply", intent: "assembleRoadmap", spec: "roadmap-e2e", reason: "apply assembly", dryRun: false });
 
   // Read the applied content
   this.roadmapAfterApply = await readFile(path.join(roadmapDir, "ROADMAP.md"), "utf8");
 
   // Re-run as dryRun to check idempotency
-  this.roadmapRerun = await server.request("tools/call", {
-    name: "spec_patch",
-    arguments: { schemaVersion: KERNEL_SCHEMA_VERSION, requestId: "bdd-roadmap-rerun", intent: "assembleRoadmap", spec: "roadmap-e2e", reason: "idempotency check", dryRun: true },
-  });
+  this.roadmapRerun = await guidedPatch(server,
+    { schemaVersion: KERNEL_SCHEMA_VERSION, requestId: "bdd-roadmap-rerun", intent: "assembleRoadmap", spec: "roadmap-e2e", reason: "idempotency check", dryRun: true });
 });
 
 Then("the first apply changes ROADMAP.md and the re-run produces no diff", function () {
