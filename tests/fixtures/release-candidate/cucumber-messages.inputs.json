@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "61f41d96cd5ba99e6ae7f2e84deda0284f6b69e1d76c0ea009e915177feba486",
+  "aggregateSha256": "575cdb65979c0c89fbd772c5ac51e5426b7005ecbc24645a581301f34910d675",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -55,8 +55,8 @@
     },
     {
       "path": "package.json",
-      "bytes": 8794,
-      "sha256": "849f29966726d8c9866c0335f2128f4117f11646099ba5dfebd65c0adb4f2716"
+      "bytes": 8825,
+      "sha256": "8060dd83fce08d3e34aa305aa7170cec874b2b76b82005bde08caf0a2e5a0bab"
     },
     {
       "path": "plugins/omp-spec-kit/.claude-plugin/plugin.json",
@@ -141,7 +141,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/manifest.json",
       "bytes": 6027,
-      "sha256": "1c2eba62b4b912dc239dc880062b410c6f85e06f391710630406ac282503baf0"
+      "sha256": "330335e52eb435cadcef3a9eb598923ed5c0eac3c2b5f5296d60459e8b3002f1"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/skills/engineering-anti-bike/SKILL.md",
@@ -160,8 +160,8 @@
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/adapters/tool-contracts.js",
-      "bytes": 62323,
-      "sha256": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6"
+      "bytes": 64700,
+      "sha256": "cfaa0a1f81d9ee757050e7bb624748341e92f5275593efdd6420f596861ed634"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/authoring/elicitation-guard.js",
@@ -311,7 +311,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/manifest.json",
       "bytes": 3883,
-      "sha256": "6ae69574538c5f26f21788327502713b145ad0f0904feb2c7090180ce47c4d7f"
+      "sha256": "be4630b0f649ccda0c26230cec27a057ed414a9e4cefe9fa1f1c03115d4fc719"
     },
     {
       "path": "plugins/omp-spec-kit/hooks/hooks.json",
@@ -775,8 +775,8 @@
     },
     {
       "path": "src/adapters/document-service.js",
-      "bytes": 20656,
-      "sha256": "6312b9733dcd726e27f598a3ffe1ca8ed36ad8a4e39e108b0ceb36be162e9df0"
+      "bytes": 20744,
+      "sha256": "6d3749522d355c6c0265a98f740af4d9575132ec70167ff6488efca466075697"
     },
     {
       "path": "src/adapters/marker-secret.js",
@@ -800,8 +800,8 @@
     },
     {
       "path": "src/adapters/tool-contracts.js",
-      "bytes": 62323,
-      "sha256": "02b7e2617ac23b8d9e6c4693b26c378821167e6b8ed9c7d52c20355d64e55df6"
+      "bytes": 64700,
+      "sha256": "cfaa0a1f81d9ee757050e7bb624748341e92f5275593efdd6420f596861ed634"
     },
     {
       "path": "src/adapters/youtrack-links.js",
@@ -1155,8 +1155,8 @@
     },
     {
       "path": "src/service/index.js",
-      "bytes": 27534,
-      "sha256": "227c55d4144d98f6556b6529d7452a6933c34b7fe637f8401d6231c439195207"
+      "bytes": 27638,
+      "sha256": "bba3a18fd16a409d26469dfda6760aa4bb11b5698634336f421cc5c88950326a"
     },
     {
       "path": "src/service/ledger.js",
@@ -1432,6 +1432,11 @@
       "path": "tests/codex/hook.test.mjs",
       "bytes": 20098,
       "sha256": "fe2d3157de80514c70b7bd0a450af8f58c2ffedc5d8d9afba80513679a323cd0"
+    },
+    {
+      "path": "tests/contract-parity.test.mjs",
+      "bytes": 3968,
+      "sha256": "90c11452d7be0a1ef935bd722ff76879cd911a30c4852ceaf5d2b6953e36e9af"
     },
     {
       "path": "tests/corpus-storage-rule.test.mjs",
