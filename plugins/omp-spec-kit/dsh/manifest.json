@@ -4,7 +4,7 @@
   "generatedBy": "scripts/build-dsh-bundle.mjs",
   "files": {
     "cordis.patch.yml": {
-      "sha256": "36688cfd8f99544d1515938bb1354bc6daba4205336351a9da71139770bee466"
+      "sha256": "1768dc0b5dde9b2b559acadf93f3c044465b098ff3c64a505e7a9d9d0e62c179"
     },
     "lib/binding.js": {
       "sha256": "819701e0117cd10730a8ee361cde88eb73ed2115ac66d93c81450f1006e2b536"
@@ -35,6 +35,9 @@
     },
     "lib/tool-names.js": {
       "sha256": "026215fbf5be1b610fcc05ee230a2aced5a40baefa5cf6dd20fdb07609240db9"
+    },
+    "lib/update.js": {
+      "sha256": "f1bd6704d499c167f955b6fcb614e729d4976bf05cea447764fc33602da688c2"
     },
     "skills/engineering-anti-bike/SKILL.md": {
       "sha256": "0b108ab4870187c036e5c75f913d0aa1a1d69bca7f4995645146301128f42547"
@@ -136,7 +139,7 @@
       "sha256": "a2283e9347fcaaf3a61125b64531c85dcdfce9ac20937dc929e468b67054eb94"
     },
     "upstream/manifest.json": {
-      "sha256": "7ff5723fcd769c429e1f34999bbbe4419a40ffb20efe529b50d3abee7d912dbf"
+      "sha256": "6ae69574538c5f26f21788327502713b145ad0f0904feb2c7090180ce47c4d7f"
     }
   }
 }

@@ -352,8 +352,8 @@ async function verifyPackage() {
   assertExactKeys(manifest.engines, ["omp", "dsh"], "package engines", fail);
   if (manifest.engines.omp !== "18.0.11") fail("package must pin OMP 18.0.11");
   if (manifest.engines.dsh !== ">=0.2.2-rc.5") fail("package engines.dsh mismatch");
-  assertExactKeys(manifest.exports, ["./dsh/gate", "./dsh/session", "./dsh/skills", "./dsh/doctor", "./package.json"], "package exports", fail);
-  for (const key of ["./dsh/gate", "./dsh/session", "./dsh/skills", "./dsh/doctor"]) {
+  assertExactKeys(manifest.exports, ["./dsh/gate", "./dsh/session", "./dsh/skills", "./dsh/doctor", "./dsh/update", "./package.json"], "package exports", fail);
+  for (const key of ["./dsh/gate", "./dsh/session", "./dsh/skills", "./dsh/doctor", "./dsh/update"]) {
     if (typeof manifest.exports[key] !== "string" || !manifest.exports[key].startsWith("./dsh/lib/")) {
       fail(`package export ${key} must point into ./dsh/lib/`);
     }

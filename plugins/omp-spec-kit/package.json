@@ -1,6 +1,6 @@
 {
   "name": "omp-spec-kit",
-  "version": "4.0.6",
+  "version": "4.0.7",
   "description": "Safe, reviewable specification queries and authoring for the active OMP project.",
   "homepage": "https://github.com/stgmt/omp-spec-kit",
   "repository": {
@@ -35,6 +35,7 @@
     "./dsh/session": "./dsh/lib/session.js",
     "./dsh/skills": "./dsh/lib/skills.js",
     "./dsh/doctor": "./dsh/lib/doctor.js",
+    "./dsh/update": "./dsh/lib/update.js",
     "./package.json": "./package.json"
   },
   "dsh": {

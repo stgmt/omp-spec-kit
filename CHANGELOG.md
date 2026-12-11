@@ -2,6 +2,11 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## 4.0.7 — 2026-12-11
+
+### Added
+- **DeepSeek Harness receives new stable GitHub releases automatically.** A Git-pinned profile checks for a newer release and asks the host plugin manager to install it while no agent is running. Existing file-based installations need a one-time migration to the Git source. Headless Docker E2E covers successful updates, hot reload, preserved settings, retained package contents and rejection of an invalid release candidate.
+
 ## 4.0.6 — 2026-12-11
 
 ### Fixed

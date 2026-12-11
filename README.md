@@ -40,13 +40,22 @@ The plugin connects Claude Code to the configured MCP registry and registers a `
 
 DeepSeek Harness (DSH `0.2.2-rc.5` or newer) is served by the same `omp-spec-kit` package. The package carries a `dsh/` layer and declares `dsh.bundle.patch`, so installing or updating `omp-spec-kit` as a DSH profile bundle delivers the `@deepseek-ai/dsh-mcp-client` row, the `tools/pre-execute` gate, user-level project binding, runtime skills, and diagnostics together.
 
+Install the Git source pinned to the full `commit` in the latest GitHub release's `candidate.json`:
+
 ```sh
-npm run build (or npm run build:dsh)
-npm pack plugins/omp-spec-kit
-dsh plugin --profile <name> add /absolute/path/omp-spec-kit-<version>.tgz
+dsh plugin --profile <name> add 'github:stgmt/omp-spec-kit#<release-commit>&path:plugins/omp-spec-kit'
 ```
 
-In the Desktop app, use **Plugins → Add plugin** with the absolute tarball path; the `desktop` profile is owned by Electron and is not installed through the CLI. The old `omp-spec-kit-dsh` package remains only as a compatibility wrapper for existing profiles; do not install both. Configure `OMP_SPEC_REGISTRY_URL` and `OMP_SPEC_REGISTRY_TOKEN` in the credential store (or the host environment), run `/spec-kit-bind owner/project` in the workspace, and use `/spec-kit-doctor` when tools or credentials are missing. Bindings live in `~/.agents/omp-spec-kit/projects.json`; the repository receives no binding file. The gate is a barrier, not a sandbox, and the server-side hash-checked `spec_patch` remains the authority.
+In Desktop, enter that same source in **Plugins → Add plugin**; the `desktop` profile is owned by Electron and is not installed through the CLI. The bundle checks for newer stable GitHub releases and uses the host plugin manager to install them when no agent is running. Existing tarball installations need a one-time replacement with the Git source: Harness cannot update a `file:` dependency from GitHub. A headless profile without hot reload uses the new version on its next start. The old `omp-spec-kit-dsh` package remains a compatibility wrapper; do not install both. Configure `OMP_SPEC_REGISTRY_URL` and `OMP_SPEC_REGISTRY_TOKEN` in the credential store, run `/spec-kit-bind owner/project`, and use `/spec-kit-doctor` when needed. The gate is a barrier, not a sandbox, and the server-side hash-checked `spec_patch` remains the authority.
+
+To exercise the update against an isolated headless Linux Harness, run from the repository root:
+
+```sh
+docker build -f tests/dsh/Dockerfile -t omp-dsh-update-e2e .
+docker run --rm -v "$PWD:/workspace:ro" omp-dsh-update-e2e
+docker run --rm -v "$PWD:/workspace:ro" omp-dsh-update-e2e --invalid-candidate
+docker run --rm -v "$PWD:/workspace:ro" omp-dsh-update-e2e --hmr
+```
 
 The integration plan and decisions are in [`docs/plans/dsh-integration.md`](docs/plans/dsh-integration.md).
 

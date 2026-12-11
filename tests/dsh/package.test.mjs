@@ -34,7 +34,7 @@ describe("DSH bundle package contract", () => {
 
   it("exports every row the patch mounts", () => {
     const manifest = readJson("package.json");
-    for (const subpath of ["./gate", "./session", "./skills", "./doctor"]) {
+    for (const subpath of ["./gate", "./session", "./skills", "./doctor", "./update"]) {
       const target = manifest.exports[subpath];
       assert.equal(typeof target, "string", subpath);
       assert.equal(existsSync(path.join(packageRoot, target)), true, `${subpath} -> ${target}`);
@@ -49,7 +49,7 @@ describe("DSH bundle package contract", () => {
     assert.match(patch, /Bearer \$\{credential:OMP_SPEC_REGISTRY_TOKEN\}/u);
     assert.match(patch, /expandTemplates: true/u);
     assert.match(patch, /failOnStartupError: false/u);
-    for (const id of ["mcp-omp-spec-kit", "omp-spec-kit-gate", "omp-spec-kit-session", "omp-spec-kit-skills", "omp-spec-kit-doctor"]) {
+    for (const id of ["mcp-omp-spec-kit", "omp-spec-kit-gate", "omp-spec-kit-session", "omp-spec-kit-skills", "omp-spec-kit-doctor", "omp-spec-kit-update"]) {
       assert.match(patch, new RegExp(`id: ${id}\n`, "u"));
     }
     assert.match(patch, /^- id: credentials\n  name: '@deepseek-ai\/dsh-credentials-local'/mu);
@@ -61,7 +61,7 @@ describe("DSH bundle package contract", () => {
     assert.equal(main.dsh.bundle.patch, "./dsh/cordis.patch.yml");
     assert.equal(main.engines.dsh, ">=0.2.2-rc.5");
     assert.ok(main.files.includes("dsh/"));
-    for (const subpath of ["./dsh/gate", "./dsh/session", "./dsh/skills", "./dsh/doctor"]) {
+    for (const subpath of ["./dsh/gate", "./dsh/session", "./dsh/skills", "./dsh/doctor", "./dsh/update"]) {
       assert.equal(typeof main.exports[subpath], "string", subpath);
       assert.equal(existsSync(path.join(mainPackageRoot, main.exports[subpath])), true, subpath);
     }
@@ -70,7 +70,7 @@ describe("DSH bundle package contract", () => {
     assert.ok(Object.keys(manifest.files).length >= 40);
     assert.equal(existsSync(path.join(bundledRoot, "package.json")), false);
     const patch = readFileSync(path.join(bundledRoot, "cordis.patch.yml"), "utf8");
-    for (const name of ["gate", "session", "skills", "doctor"]) {
+    for (const name of ["gate", "session", "skills", "doctor", "update"]) {
       assert.match(patch, new RegExp(`name: 'omp-spec-kit/dsh/${name}'`, "u"));
     }
     assert.doesNotMatch(patch, /omp-spec-kit-dsh\//u);

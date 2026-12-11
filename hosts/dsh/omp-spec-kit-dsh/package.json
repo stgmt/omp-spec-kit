@@ -21,6 +21,7 @@
     "./session": "./lib/session.js",
     "./skills": "./lib/skills.js",
     "./doctor": "./lib/doctor.js",
+    "./update": "./lib/update.js",
     "./package.json": "./package.json"
   },
   "files": [

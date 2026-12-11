@@ -27,11 +27,13 @@ Both hosts read the same payload from the single catalog `.claude-plugin/marketp
 
 The same package carries the DSH bundle layer under `dsh/`. Installing or updating `omp-spec-kit` as a DSH profile bundle delivers the nine tools, the `.specs` gate, runtime skills, and the doctor commands together; there is no second package to install.
 
+Install the Git source pinned to the full `commit` from the latest GitHub release's `candidate.json`:
+
 ```text
-dsh plugin --profile <name> add /absolute/path/omp-spec-kit-<version>.tgz
+dsh plugin --profile <name> add 'github:stgmt/omp-spec-kit#<release-commit>&path:plugins/omp-spec-kit'
 ```
 
-In the Desktop app, use **Plugins → Add plugin** with the absolute tarball path (the Desktop profile is owned by Electron and `dsh --profile desktop ...` is rejected). Configure `OMP_SPEC_REGISTRY_URL` and `OMP_SPEC_REGISTRY_TOKEN` in the DSH credential store or the host environment, then run `/spec-kit-bind owner/project` in the workspace. Bindings live in `~/.agents/omp-spec-kit/projects.json`; the repository receives no binding file.
+In Desktop, enter that source in **Plugins → Add plugin** (the Desktop profile is owned by Electron). New stable GitHub releases are installed automatically through the host when no agent is running. Existing tarball installations require a one-time replacement with the Git source because Harness cannot update a `file:` dependency from GitHub. A headless profile without hot reload uses the updated version on its next start. Configure `OMP_SPEC_REGISTRY_URL` and `OMP_SPEC_REGISTRY_TOKEN` in the DSH credential store or the host environment, then run `/spec-kit-bind owner/project` in the workspace.
 
 The legacy `omp-spec-kit-dsh` package remains only as a compatibility wrapper for profiles installed before the layer moved into the main package. Do not install both: they declare the same MCP server name and rows.
 

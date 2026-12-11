@@ -16,6 +16,16 @@ env:
   OMP_SPEC_KIT_CORPUS_ROOT: ${{ github.workspace }}/tests/fixtures/kernel/authoring-real-corpus
 
 jobs:
+  dsh-auto-update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f tests/dsh/Dockerfile -t omp-dsh-update-e2e .
+      - run: docker run --rm -v "$PWD:/workspace:ro" omp-dsh-update-e2e
+      - run: docker run --rm -v "$PWD:/workspace:ro" omp-dsh-update-e2e --hmr
+      - run: docker run --rm -v "$PWD:/workspace:ro" omp-dsh-update-e2e --invalid-candidate
+
   plugin:
     runs-on: ubuntu-latest
     steps:
