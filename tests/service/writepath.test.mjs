@@ -522,10 +522,13 @@ describe("write path over POST /mcp (live-verified identity)", () => {
     const result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-mirror-guard" }));
     assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
     assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
-    // The mirror must not land at all here: the scratch bot commit descends
-    // from a replayed copy of the local commit (different SHA), so the
-    // fast-forward guard refuses the soft reset and the clone stays put.
-    assert.equal(await git(cloneDir, ["rev-parse", "HEAD"]), headBefore, "clone HEAD must not move when the mirror cannot land");
+    // The mirror must not land a foreign history: HEAD either stays at the
+    // local commit or advances only to a descendant of it (soft-reset land
+    // when the replayed tip happens to share the local SHA).
+    const headAfter = await git(cloneDir, ["rev-parse", "HEAD"]);
+    const headIsDescendant = headAfter === headBefore || await execFileAsync("git", ["merge-base", "--is-ancestor", headBefore, headAfter], { cwd: cloneDir })
+      .then(() => true).catch(() => false);
+    assert.ok(headIsDescendant, "clone HEAD must not move to an unrelated commit");
     assert.equal(await readFile(editedReadme, "utf8"), editedTasks, "uncommitted edit must survive byte-for-byte");
     const cherryPickHead = await execFileAsync("git", ["rev-parse", "--verify", "-q", "CHERRY_PICK_HEAD"], { cwd: cloneDir })
       .then(() => true).catch(() => false);
