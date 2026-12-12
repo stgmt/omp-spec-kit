@@ -2,7 +2,7 @@
   "schema": "review-evidence@1",
   "provider": "local release, service and DSH Docker E2E measurements",
   "records": "records.md",
-  "sha256": "edfdc51ae1fb6461b78dd9fd5174158aafb25f5f0887abad67b921ecc62866fe",
+  "sha256": "e592ec4fdf4becf9dde1a2e77fc1053d8704ba544c0d40af96b76903cb82c322",
   "scope": [
     ".github/**",
     "docs/**",
