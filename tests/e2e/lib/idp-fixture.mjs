@@ -1,6 +1,7 @@
 import { compose, waitFor, YT_URL } from "./compose.mjs";
+import { randomUUID } from "node:crypto";
 import { completeWizard, youtrackNeedsWizard } from "./wizard.mjs";
-import { createYouTrackAdmin } from "./youtrack.mjs";
+import { createRunOwnedToken, createYouTrackAdmin } from "./youtrack.mjs";
 import { ADMIN_PASSWORD } from "./bootstrap.mjs";
 
 /**
@@ -9,7 +10,7 @@ import { ADMIN_PASSWORD } from "./bootstrap.mjs";
  * test runner, `youtrack-ext:8080` inside the compose network. Wizard runs
  * once per volume; the user/group seed is idempotent.
  */
-export const EXT_YT_HOST_URL = "http://127.0.0.1:8082";
+export const EXT_YT_HOST_URL = `http://127.0.0.1:${process.env.SPEC_AUTH_E2E_YT_EXT_PORT ?? "8082"}`;
 export const EXT_YT_NET_URL = "http://youtrack-ext:8080";
 export const EXT_TENANT = "acme";
 export const EXT_PROJECTS = ["acme/gamma"];
@@ -27,18 +28,19 @@ export const EXT_USERS = Object.freeze({
   oda: { password: "OdaPass!2026", groups: [], role: null },
 });
 
-export function extAdmin() {
-  return createYouTrackAdmin({ login: "admin", password: ADMIN_PASSWORD, baseUrl: EXT_YT_HOST_URL });
+export function extAdmin({ beforeMutation } = {}) {
+  return createYouTrackAdmin({ login: "admin", password: ADMIN_PASSWORD, baseUrl: EXT_YT_HOST_URL, beforeMutation });
 }
 
 /** Brings youtrack-ext up, completes the wizard if needed, seeds users/groups. */
-export async function ensureExtYoutrack({ logger = () => {} } = {}) {
+export async function ensureExtYoutrack({ logger = () => {}, beforeMutation } = {}) {
+  const tokenRun = randomUUID();
   compose(["up", "-d", "youtrack-ext"]);
   await waitFor(`${EXT_YT_HOST_URL}/`, { label: "ext YouTrack HTTP", timeoutMs: 300_000 });
   if (await youtrackNeedsWizard(EXT_YT_HOST_URL)) {
-    await completeWizard({ adminPassword: ADMIN_PASSWORD, url: EXT_YT_HOST_URL, serviceName: "youtrack-ext", logger });
+    await completeWizard({ adminPassword: ADMIN_PASSWORD, url: EXT_YT_HOST_URL, serviceName: "youtrack-ext", logger, beforeMutation });
   }
-  const admin = extAdmin();
+  const admin = extAdmin({ beforeMutation });
   await admin.me();
   const serviceIds = [await admin.youtrackServiceId(), await admin.hubServiceId()];
 
@@ -54,22 +56,20 @@ export async function ensureExtYoutrack({ logger = () => {} } = {}) {
     for (const groupName of spec.groups) {
       await admin.addUserToGroup(groups[groupName].id, user.id);
     }
-    await admin.revokePermanentTokens({ userId: user.id, name: `${login}-ext-e2e` });
-    const token = await admin.createPermanentToken({ userId: user.id, name: `${login}-ext-e2e`, serviceIds });
-    users[login] = { id: user.id, login, password: spec.password, token: token.token, role: spec.role };
+    const token = await createRunOwnedToken(admin, { userId: user.id, name: `${login}-ext-e2e-${tokenRun}`, serviceIds });
+    users[login] = { id: user.id, login, password: spec.password, token: token.token, tokenId: token.id, role: spec.role };
     logger(`ext: provisioned ${login} (${spec.role ?? "no groups"})`);
   }
 
   const me = await admin.me();
-  await admin.revokePermanentTokens({ userId: me.id, name: "ext-e2e-service" });
-  const serviceToken = await admin.createPermanentToken({ userId: me.id, name: "ext-e2e-service", serviceIds });
+  const serviceToken = await createRunOwnedToken(admin, { userId: me.id, name: `ext-e2e-service-${tokenRun}`, serviceIds });
   return { admin, users, serviceToken: serviceToken.token, groups };
 }
 
 /** Minimal bind body for the ext tenant against a service on the same network. */
-export function extBindBody({ serviceToken, youtrackUrl = EXT_YT_NET_URL, repo = undefined, projects = EXT_PROJECTS }) {
+export function extBindBody({ serviceToken, youtrackUrl = EXT_YT_NET_URL, repo = undefined, projects = EXT_PROJECTS, tenant = EXT_TENANT }) {
   return {
-    tenant: EXT_TENANT,
+    tenant,
     youtrackUrl,
     serviceToken,
     projects,

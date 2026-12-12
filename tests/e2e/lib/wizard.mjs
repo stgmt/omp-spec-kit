@@ -1,5 +1,6 @@
 import { chromium } from "playwright-core";
 import { containerLogs, waitFor, YT_URL } from "./compose.mjs";
+import { protectOwnedBrowser, verifyOwnedContour, verifyOwnedEndpoint } from "./owned-contour.mjs";
 
 const CHROME_CHANNEL = "chrome";
 
@@ -45,12 +46,19 @@ async function clickWhenEnabled(page, locator, timeoutMs = 30_000) {
  * welcome link -> base URL (Next + Continue dialog) -> admin credentials ->
  * license (Finish) -> setup wait page -> /api/config serves JSON.
  */
-export async function completeWizard({ adminPassword, url = YT_URL, serviceName = "youtrack", getLogs, logger = console.log }) {
+export async function completeWizard({ adminPassword, url = YT_URL, serviceName = "youtrack", getLogs, logger = console.log, beforeMutation }) {
+  const owner = verifyOwnedContour();
+  const expected = serviceName === "youtrack" ? `http://127.0.0.1:${owner.ports.yt}`
+    : serviceName === "youtrack-ext" ? `http://127.0.0.1:${owner.ports.ytExt}` : null;
+  if (url !== expected) throw new Error("wizard target is outside the owned delivery contour");
+  verifyOwnedEndpoint(serviceName);
+  beforeMutation?.(url);
   const token = await waitForWizardToken({ serviceName, getLogs });
-  logger(`wizard: completing setup in browser (token ${token.slice(0, 6)}…)`);
+  logger("wizard: completing setup in browser");
   const browser = await chromium.launch({ channel: CHROME_CHANNEL, headless: true });
   try {
     const page = await browser.newPage();
+    await protectOwnedBrowser(page, { allowedServices: [serviceName], beforeMutation });
     page.setDefaultTimeout(60_000);
     await page.goto(`${url}/?wizard_token=${token}`, { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(3_000);
@@ -92,7 +100,7 @@ export async function completeWizard({ adminPassword, url = YT_URL, serviceName 
         await page.waitForTimeout(2_000);
         continue;
       }
-      throw new Error(`wizard stuck at step ${step} (${page.url()})`);
+      throw new Error(`wizard stuck at step ${step}`);
     }
     await waitFor(`${url}/api/config`, {
       label: "YouTrack setup to finish",
@@ -113,6 +121,8 @@ export async function completeWizard({ adminPassword, url = YT_URL, serviceName 
       await new Promise((resolve) => setTimeout(resolve, 5_000));
     }
     logger("wizard: YouTrack is configured");
+  } catch (error) {
+    throw new Error(String(error?.message ?? error).replaceAll(token, "[redacted]"));
   } finally {
     await browser.close();
   }

@@ -190,18 +190,9 @@
 
     function agentSectionHtml() {
       var html = '<div data-testid="agent-panel">';
-      html += '<p class="hint">Get a ready-to-paste <code>.mcp.json</code> for your agent. '
-        + 'Issuing a new token revokes the previous one — update the file if you re-generate.</p>';
-      var scopes = (meInfo && meInfo.scopes) || [];
-      if (scopes.length > 1) {
-        html += '<label class="hint" for="agent-project">Project</label><select id="agent-project" data-testid="agent-project">';
-        for (var i = 0; i < scopes.length; i += 1) {
-          var sel = scopes[i] === meInfo.defaultScope ? ' selected' : '';
-          html += '<option value="' + escapeHtml(scopes[i]) + '"' + sel + '>' + escapeHtml(scopes[i]) + '</option>';
-        }
-        html += '</select>';
-      }
-      html += '<div class="btns"><button data-testid="agent-mint" type="button">Get my .mcp.json</button></div>';
+      html += '<p class="hint">Get an MCP server configuration for your agent. '
+        + 'Issuing a new token revokes the previous one — update your user configuration if you re-generate.</p>';
+      html += '<div class="btns"><button data-testid="agent-mint" type="button">Get my agent configuration</button></div>';
       html += '<p class="state" data-testid="agent-result"' + (agent.message ? '' : ' hidden') + '>' + escapeHtml(agent.message || '') + '</p>';
       if (agent.status === 'mint-denied') {
         html += '<div class="repo-form" data-testid="agent-token-row">'
@@ -213,10 +204,9 @@
       }
       if (agent.status === 'ready' && agent.mcpJson) {
         html += '<p class="state">Signed in as <b data-testid="agent-login">' + escapeHtml(agent.login || '?') + '</b>'
-          + (agent.project ? ', project <b data-testid="agent-project-value">' + escapeHtml(agent.project) + '</b>' : '')
           + ' → <code data-testid="agent-url">' + escapeHtml(agent.url || '') + '</code></p>';
         html += '<pre data-testid="agent-mcp">' + escapeHtml(agent.mcpJson) + '</pre>';
-        html += '<p class="hint">Paste this into <code>.mcp.json</code> at the root of the project where your agent runs.</p>';
+        html += '<p class="hint">Install and enable the spec-kit plugin or guard for your agent; an MCP connection alone does not send Git context and may use your default project. Merge the server entry into your agent’s user-level MCP configuration, not a file in your repository: Claude <code>~/.claude.json</code>, OMP <code>~/.omp/agent/mcp.json</code> (or the active profile), Codex <code>~/.codex/config.toml</code>, OpenCode <code>~/.config/opencode/opencode.json</code>. Codex and OpenCode use their own config formats. Keep the token private. Git origin selects the project automatically; use the project argument on a call if it is ambiguous.</p>';
         html += '<div class="btns">'
           + '<button class="secondary" data-testid="agent-copy" type="button">Copy</button>'
           + '<button class="secondary" data-testid="agent-dismiss" type="button">Dismiss (clears the token)</button>'

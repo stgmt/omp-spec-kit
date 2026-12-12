@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { randomBytes } from "node:crypto";
+import { createInterface } from "node:readline/promises";
 import { findAvailablePort, tcpProbe } from "../../src/tools/endpoint-alloc.js";
 import { writeRuntimeManifest } from "../../src/tools/runtime-manifest.js";
 import { waitFor } from "../../tests/e2e/lib/compose.mjs";
@@ -26,6 +27,8 @@ import { completeWizard, youtrackNeedsWizard } from "../../tests/e2e/lib/wizard.
 import { createYouTrackAdmin } from "../../tests/e2e/lib/youtrack.mjs";
 import { ensureWidget, findDashboard } from "../../scripts/spec-dashboard-setup.mjs";
 import { seedDemo } from "./seed-demo.mjs";
+import { reviewDemo } from "./review-demo.mjs";
+import { composeEnvironment } from "./compose-env.mjs";
 import { installCodexGuard, installOpenCodeGuard } from "./guards.mjs";
 import { provisionSpecProjection, verifyAppPlacement, verifyProjection } from "./provision-spec.mjs";
 
@@ -76,7 +79,8 @@ const OVERRIDE_PATH = path.join(SKILL_DIR, "compose.override.yml");
 
 const log = (msg) => console.log(`[stack] ${msg}`);
 const compose = (args) =>
-  spawnSync("docker", ["compose", ...args], { cwd: SKILL_DIR, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  spawnSync("docker", ["compose", ...args], { cwd: SKILL_DIR, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    env: composeEnvironment({ env: process.env, args, hasEnvFile: existsSync(path.join(SKILL_DIR, ".env")) }) });
 const composeMust = (args, label = args.join(" ")) => {
   const r = compose(args);
   if (r.status !== 0) throw new Error(`docker compose ${label} failed:\n${r.stdout}\n${r.stderr}`);
@@ -202,7 +206,7 @@ async function mcpClient(token) {
 async function loadTemplateSpec(token) {
   const mcp = await mcpClient(token);
   try {
-    return await seedDemo({ mcp, project: SCOPE, templateDir: TEMPLATE_DIR, log });
+    return await seedDemo({ mcp, project: SCOPE, templateDir: TEMPLATE_DIR, log, collectPendingReview: true });
   } finally {
     await mcp.close();
   }
@@ -289,13 +293,14 @@ async function main() {
   log(`app ${appVersion} verified: Spec Service is an administration-menu page`);
 
   log("phase 5 - template spec via MCP");
-  await admin.revokePermanentTokens({ userId: me.id, name: "spec-stack-seed" }).catch(() => {});
-  const seedToken = (await admin.createPermanentToken({ userId: me.id, name: "spec-stack-seed", serviceIds })).token;
+  const previousSeedTokens = await admin.listPermanentTokens({ userId: me.id });
+  const seedCredential = await admin.createPermanentToken({ userId: me.id, name: `spec-stack-seed-${randomBytes(6).toString("hex")}`, serviceIds });
+  const seedToken = seedCredential.token;
   let seeded;
   if (WITH_DEMO) {
     seeded = await loadTemplateSpec(seedToken);
   } else {
-    seeded = "no demo specs (fresh install)";
+    seeded = { summary: "no demo specs (fresh install)", pendingReviews: [] };
     log("phase 5 - --no-demo: skipping template seeding; the board starts empty");
   }
 
@@ -305,8 +310,12 @@ async function main() {
   log("phase 7 — enabling service-side projection by default");
   process.env.SPEC_REGISTRY_PROJECTION = "1";
   composeMust(["up", "-d"], "up -d with projection");
-  const projection = await verifyProjection(admin);
-  log(`projection ready: ${projection.cards} card(s), pointer ${projection.pointer}`);
+  if (seeded.pendingReviews.length) {
+    log("projection started; convergence will be verified after the owner reviews the drafts");
+  } else {
+    const projection = await verifyProjection(admin);
+    log(`projection ready: ${projection.cards} card(s), pointer ${projection.pointer}`);
+  }
 
   log("phase 8 — Spec Board dashboard");
   const dashboardUrl = await provisionDashboard(admin);
@@ -324,7 +333,7 @@ async function main() {
   } else if (opencodeGuard.status === "skipped") {
     log(`phase 9 — guard skipped (the host keeps its existing agent config): ${opencodeGuard.detail}`);
   } else {
-    log(`phase 9 — guard installed in ${opencodeGuard.path}`);
+    log(`phase 9 — guard configured in ${opencodeGuard.path}; verify the agent's existing credential can access this stack`);
   }
 
   log("phase 10 — Codex guard");
@@ -340,17 +349,59 @@ async function main() {
   } else if (codexGuard.status === "skipped") {
     log(`phase 10 — guard skipped (the host keeps its existing agent config): ${codexGuard.detail}`);
   } else {
-    log(`phase 10 — guard installed in ${codexGuard.path}; run /hooks once to trust it`);
+    log(`phase 10 — guard configured in ${codexGuard.path}; verify its credential and run /hooks once to trust it`);
+  }
+  // Installer success does not prove that an existing user environment was
+  // rotated. Keep prior credentials alive until every active client is known
+  // to use the replacement; silently revoking one breaks existing agents.
+  if (previousSeedTokens.some(({ name }) => name === "spec-stack-seed" || String(name).startsWith("spec-stack-seed-"))) {
+    log("previous agent credentials remain active; verify each client before revoking them");
   }
 
-  console.log("\n━━━ spec-stack ready ━━━");
+  console.log(seeded.pendingReviews.length ? "\n━━━ spec-stack: owner review required ━━━" : "\n━━━ spec-stack ready ━━━");
   console.log(`YouTrack:    ${YT_HOST()}`);
-  console.log(`Login:       ${ADMIN_LOGIN} / ${ADMIN_PASSWORD}`);
-  console.log(`Specs:       ${seeded}`);
+  console.log(`Login:       ${ADMIN_LOGIN}`);
+  console.log(`Specs:       ${seeded.summary}`);
   console.log(`Dashboard:   ${dashboardUrl}`);
+  if (seeded.pendingReviews.length) {
+    for (const pending of seeded.pendingReviews) console.log(`Pending:     ${SCOPE}/${pending.spec} (${pending.code})`);
+    console.log("Review:      node skills/spec-stack-setup/setup.mjs --review-demo");
+    console.log("Resume:      node skills/spec-stack-setup/setup.mjs");
+    console.log("The demo is incomplete; repeat review and resume until no owner decisions remain.");
+    process.exitCode = 2;
+  }
 }
 
-main().catch((error) => {
+async function reviewPendingDemo() {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("Owner review requires an interactive terminal");
+  const running = (compose(["ps", "--services", "--filter", "status=running"]).stdout ?? "").trim();
+  if (!running) throw new Error("The demo stack is not running; run setup first");
+  for (const service of ["youtrack", "spec-registryd"]) {
+    const binding = (compose(["port", service, String(PORTS[service].container)]).stdout ?? "").trim();
+    const match = /:(\d+)$/u.exec(binding);
+    if (!match) throw new Error(`Cannot find the running ${service} port`);
+    ports[service] = Number(match[1]);
+  }
+  const admin = createYouTrackAdmin({ login: ADMIN_LOGIN, password: ADMIN_PASSWORD, baseUrl: YT_HOST(), logger: log });
+  const me = await admin.me();
+  const serviceIds = [await admin.youtrackServiceId(), await admin.hubServiceId()];
+  const credential = await admin.createPermanentToken({ userId: me.id, name: `spec-stack-review-${randomBytes(6).toString("hex")}`, serviceIds });
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  let mcp;
+  try {
+    mcp = await mcpClient(credential.token);
+    const results = await reviewDemo({ mcp, project: SCOPE, templateDir: TEMPLATE_DIR,
+      ask: (prompt) => terminal.question(prompt) });
+    for (const { spec, status } of results) console.log(`${SCOPE}/${spec}: ${status}`);
+    console.log("Run node skills/spec-stack-setup/setup.mjs to resume the demo. Further newly created draft tasks may require another review.");
+  } finally {
+    terminal.close();
+    await mcp?.close();
+    await admin.revokePermanentToken({ userId: me.id, tokenId: credential.id });
+  }
+}
+
+(process.argv.includes("--review-demo") ? reviewPendingDemo() : main()).catch((error) => {
   console.error(`\n[stack] FAILED: ${error?.message ?? error}`);
   process.exit(1);
 });

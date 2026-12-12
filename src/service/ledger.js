@@ -1,6 +1,8 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
+import { lstat, mkdir, open, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
+import { canonicalJson } from "../authoring/transactions.js";
+import { authorityScopeParts } from "./authority-scope.js";
 
 /**
  * Service-owned store (DESIGN "Authority split"): fields git cannot express
@@ -63,6 +65,47 @@ CREATE TABLE IF NOT EXISTS access_log (
   spec TEXT,
   request_id TEXT,
   result TEXT
+);
+CREATE TABLE IF NOT EXISTS semantic_review_receipts (
+  project TEXT NOT NULL,
+  repository TEXT NOT NULL,
+  spec TEXT NOT NULL,
+  topic TEXT NOT NULL,
+  section_sha256 TEXT NOT NULL,
+  commit_sha TEXT NOT NULL,
+  reviewer TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project, repository, spec, topic)
+);
+CREATE TABLE IF NOT EXISTS scoped_authority_records (
+  kind TEXT NOT NULL,
+  project TEXT NOT NULL,
+  repository TEXT NOT NULL,
+  spec TEXT NOT NULL,
+  topic TEXT NOT NULL,
+  record_key TEXT NOT NULL,
+  value_json TEXT NOT NULL,
+  value_sha256 TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (kind, project, repository, spec, topic, record_key)
+);
+CREATE TABLE IF NOT EXISTS preserved_migration_receipts (
+  project TEXT NOT NULL,
+  repository TEXT NOT NULL,
+  spec TEXT NOT NULL,
+  topic TEXT NOT NULL,
+  request_hash TEXT NOT NULL,
+  source_snapshot TEXT NOT NULL,
+  mapping_hash TEXT NOT NULL,
+  base_commit TEXT NOT NULL,
+  target_commit TEXT NOT NULL,
+  target_tree TEXT NOT NULL,
+  guide_set_hash TEXT NOT NULL,
+  principal TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('pending', 'confirmed')),
+  created_at TEXT NOT NULL,
+  confirmed_at TEXT,
+  PRIMARY KEY (project, repository, spec, topic, request_hash)
 );
 CREATE TABLE IF NOT EXISTS repo_bindings (
   project TEXT PRIMARY KEY,
@@ -130,6 +173,11 @@ function migrateLedger(db) {
   if (!columns.has("repo_branch")) db.exec("ALTER TABLE ledger ADD COLUMN repo_branch TEXT");
   const reservationColumns = new Set(db.prepare("PRAGMA table_info(publication_reservations)").all().map((row) => row.name));
   if (!reservationColumns.has("tag_object")) db.exec("ALTER TABLE publication_reservations ADD COLUMN tag_object TEXT");
+  const preservationColumns = new Set(db.prepare("PRAGMA table_info(preserved_migration_receipts)").all().map((row) => row.name));
+  // A pre-release receipt without an authenticated principal is not trusted;
+  // the added nullable column keeps the database readable while validation
+  // below rejects those rows instead of manufacturing an identity for them.
+  if (!preservationColumns.has("principal")) db.exec("ALTER TABLE preserved_migration_receipts ADD COLUMN principal TEXT");
   const bindingColumns = new Set(db.prepare("PRAGMA table_info(repo_bindings)").all().map((row) => row.name));
   if (!bindingColumns.has("migrated_from_branch")) db.exec("ALTER TABLE repo_bindings ADD COLUMN migrated_from_branch TEXT");
   const credentialColumns = new Set(db.prepare("PRAGMA table_info(repo_credentials)").all().map((row) => row.name));
@@ -143,6 +191,101 @@ function migrateLedger(db) {
   }
 }
 
+function boundedLedgerField(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 512 && !/[\x00-\x1f\x7f]/u.test(value);
+}
+
+function validateSemanticReceipt(entry) {
+  if (!entry || !boundedLedgerField(entry.project) || !boundedLedgerField(entry.repository) || !boundedLedgerField(entry.spec) ||
+      !(entry.topic === null || boundedLedgerField(entry.topic)) ||
+      !/^[a-f0-9]{64}$/u.test(entry.sectionSha256 ?? "") ||
+      !/^[a-f0-9]{40,64}$/u.test(entry.commit ?? "") || !/^[a-f0-9]{64}$/u.test(entry.reviewer ?? "")) {
+    throw new Error("invalid semantic review receipt");
+  }
+}
+
+// Internal authority records share one compare-and-set primitive. Callers
+// validate the contents of their own record; this layer guarantees scoped,
+// durable storage and never turns an unreadable or locked record into absence.
+const SCOPED_AUTHORITY_KINDS = new Set(["bdd", "bdd-review", "bdd-transfer", "semantic", "semantic-transfer", "migration-review", "authority-runner", "branch-transfer", "write-intent"]);
+const SCOPED_AUTHORITY_MAX_BYTES = 8 * 1024 * 1024;
+const SCOPED_AUTHORITY_HASH = /^[a-f0-9]{64}$/u;
+function requireScopedAuthority(kind, scope, key, expectedDigest = null) {
+  if (!SCOPED_AUTHORITY_KINDS.has(kind) || !validatePreservationScope(scope) ||
+      !SCOPED_AUTHORITY_HASH.test(key ?? "") ||
+      !(expectedDigest === null || SCOPED_AUTHORITY_HASH.test(expectedDigest ?? ""))) {
+    throw new TypeError("invalid scoped authority kind, scope, key or expected digest");
+  }
+}
+function scopedAuthorityScope(scope) {
+  return authorityScopeParts(scope);
+}
+function requireAuthorityGuards(guards, target) {
+  if (!Array.isArray(guards) || guards.length > 16) throw new TypeError("invalid authority guards");
+  const targetId = canonicalJson([target.kind, scopedAuthorityScope(target.scope), target.key]);
+  const ids = new Set();
+  for (const guard of guards) {
+    requireScopedAuthority(guard.kind, guard.scope, guard.key, guard.expectedDigest);
+    const id = canonicalJson([guard.kind, scopedAuthorityScope(guard.scope), guard.key]);
+    if (id === targetId || ids.has(id)) throw new TypeError("duplicate authority guard");
+    ids.add(id);
+  }
+}
+function scopedAuthorityValue(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("authority value must be an object");
+  const text = canonicalJson(value);
+  if (typeof text !== "string" || Buffer.byteLength(text, "utf8") > SCOPED_AUTHORITY_MAX_BYTES) {
+    throw new TypeError("authority value exceeds the byte limit");
+  }
+  const parsed = JSON.parse(text);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new TypeError("invalid authority value");
+  return { value: parsed, text, digest: createHash("sha256").update(text).digest("hex") };
+}
+function checkedScopedAuthority(value, digest) {
+  if (!SCOPED_AUTHORITY_HASH.test(digest ?? "")) throw new Error("invalid stored authority digest");
+  const checked = scopedAuthorityValue(value);
+  if (checked.digest !== digest) throw new Error("stored authority digest mismatch");
+  return { status: "present", value: checked.value, digest };
+}
+
+const PRESERVATION_FIELDS = Object.freeze([
+  "project", "repository", "spec", "topic", "requestHash", "sourceSnapshot", "mappingHash",
+  "baseCommit", "targetCommit", "targetTree", "guideSetHash", "principal",
+]);
+const PRESERVATION_DIGEST = /^[a-f0-9]{64}$/u;
+const PRESERVATION_OID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
+function validatePreservationScope(scope) {
+  return !!scope && boundedLedgerField(scope.project) && PRESERVATION_DIGEST.test(scope.repository ?? "") &&
+    boundedLedgerField(scope.spec) && (scope.topic === null || boundedLedgerField(scope.topic));
+}
+function validatePreservationEntry(entry) {
+  return validatePreservationScope(entry) &&
+    ["requestHash", "sourceSnapshot", "mappingHash", "guideSetHash", "principal"].every((key) => PRESERVATION_DIGEST.test(entry[key] ?? "")) &&
+    ["baseCommit", "targetCommit", "targetTree"].every((key) => PRESERVATION_OID.test(entry[key] ?? ""));
+}
+function requirePreservationScope(scope, requestHash = null) {
+  if (!validatePreservationScope(scope) || (requestHash !== null && !PRESERVATION_DIGEST.test(requestHash ?? ""))) {
+    throw new Error("invalid preservation receipt scope or request hash");
+  }
+}
+function preservedEntry(entry) {
+  if (!validatePreservationEntry(entry)) throw new Error("invalid preservation receipt");
+  return Object.fromEntries(PRESERVATION_FIELDS.map((name) => [name, entry[name]]));
+}
+function samePreservationEntry(left, right) {
+  return PRESERVATION_FIELDS.every((name) => left[name] === right[name]);
+}
+function validStoredPreservationReceipt(entry) {
+  const allowed = new Set([...PRESERVATION_FIELDS, "state", "createdAt", "confirmedAt"]);
+  return validatePreservationEntry(entry) && Object.keys(entry).every((name) => allowed.has(name)) &&
+    typeof entry.createdAt === "string" && Number.isFinite(Date.parse(entry.createdAt)) &&
+    ((entry.state === "pending" && entry.confirmedAt === null) ||
+      (entry.state === "confirmed" && typeof entry.confirmedAt === "string" && Number.isFinite(Date.parse(entry.confirmedAt))));
+}
+function preservationConflict() {
+  return { ok: false, code: "PRESERVATION_REQUEST_CONFLICT" };
+}
+
 class SqliteStore {
   constructor(db, file) {
     this.db = db;
@@ -153,9 +296,15 @@ class SqliteStore {
   static async open(file) {
     const { DatabaseSync } = await import("node:sqlite");
     const db = new DatabaseSync(file);
-    db.exec(SCHEMA_SQL);
-    migrateLedger(db);
-    return new SqliteStore(db, file);
+    try {
+      db.exec("PRAGMA busy_timeout = 5000");
+      db.exec(SCHEMA_SQL);
+      migrateLedger(db);
+      return new SqliteStore(db, file);
+    } catch (error) {
+      try { db.close(); } catch {}
+      throw error;
+    }
   }
 
   getClaim(key) {
@@ -203,6 +352,173 @@ class SqliteStore {
   getLedger(specKey) {
     return this.db.prepare("SELECT spec_key, version, digest, commit_sha, published_at, repo_url, repo_branch FROM ledger WHERE spec_key = ? ORDER BY published_at DESC").all(specKey)
       .map((row) => ({ specKey: row.spec_key, version: row.version, digest: row.digest, commitSha: row.commit_sha, publishedAt: row.published_at, repoUrl: row.repo_url, repoBranch: row.repo_branch }));
+  }
+
+  recordSemanticReview({ project, repository, spec, topic, sectionSha256, commit, reviewer }) {
+    validateSemanticReceipt({ project, repository, spec, topic, sectionSha256, commit, reviewer });
+    this.db.prepare(`INSERT INTO semantic_review_receipts
+      (project, repository, spec, topic, section_sha256, commit_sha, reviewer, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(project, repository, spec, topic) DO UPDATE SET
+        section_sha256=excluded.section_sha256, commit_sha=excluded.commit_sha,
+        reviewer=excluded.reviewer, updated_at=excluded.updated_at`)
+      .run(project, repository, spec, topic ?? "", sectionSha256, commit, reviewer, new Date().toISOString());
+  }
+  getSemanticReview({ project, repository, spec, topic }) {
+    const row = this.db.prepare("SELECT * FROM semantic_review_receipts WHERE project=? AND repository=? AND spec=? AND topic=?")
+      .get(project, repository, spec, topic ?? "");
+    return row ? { project: row.project, repository: row.repository, spec: row.spec, topic: row.topic || null,
+      sectionSha256: row.section_sha256, commit: row.commit_sha, reviewer: row.reviewer } : null;
+  }
+
+  async getScopedAuthority(kind, scope, key) {
+    requireScopedAuthority(kind, scope, key);
+    try {
+      const row = this.db.prepare(`SELECT value_json, value_sha256 FROM scoped_authority_records
+        WHERE kind=? AND project=? AND repository=? AND spec=? AND topic=? AND record_key=?`)
+        .get(kind, scope.project, scope.repository, scope.spec, scope.topic ?? "", key);
+      return row ? checkedScopedAuthority(JSON.parse(row.value_json), row.value_sha256) : { status: "missing" };
+    } catch { return { status: "unavailable" }; }
+  }
+
+  async compareAndSetScopedAuthority(kind, scope, key, expectedDigest, value) {
+    requireScopedAuthority(kind, scope, key, expectedDigest);
+    const next = scopedAuthorityValue(value);
+    const params = [kind, scope.project, scope.repository, scope.spec, scope.topic ?? "", key];
+    try {
+      const result = expectedDigest === null
+        ? this.db.prepare(`INSERT INTO scoped_authority_records
+            (kind, project, repository, spec, topic, record_key, value_json, value_sha256, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
+          .run(...params, next.text, next.digest, new Date().toISOString())
+        : this.db.prepare(`UPDATE scoped_authority_records SET value_json=?, value_sha256=?, updated_at=?
+            WHERE kind=? AND project=? AND repository=? AND spec=? AND topic=? AND record_key=? AND value_sha256=?`)
+          .run(next.text, next.digest, new Date().toISOString(), ...params, expectedDigest);
+      if (result.changes === 1) return { ok: true, digest: next.digest, reused: false };
+      const current = await this.getScopedAuthority(kind, scope, key);
+      if (current.status === "present" && current.digest === next.digest) return { ok: true, digest: next.digest, reused: true };
+      return current.status === "unavailable" ? { ok: false, code: "AUTHORITY_UNAVAILABLE" } : { ok: false, conflict: true };
+    } catch { return { ok: false, code: "AUTHORITY_UNAVAILABLE" }; }
+  }
+
+  async compareAndSetScopedAuthorityWithGuards({ guards, kind, scope, key, expectedDigest, value }) {
+    requireScopedAuthority(kind, scope, key, expectedDigest);
+    requireAuthorityGuards(guards, { kind, scope, key });
+    const next = scopedAuthorityValue(value);
+    const lookup = this.db.prepare(`SELECT value_json, value_sha256 FROM scoped_authority_records
+      WHERE kind=? AND project=? AND repository=? AND spec=? AND topic=? AND record_key=?`);
+    const read = (item) => {
+      const row = lookup.get(item.kind, item.scope.project, item.scope.repository, item.scope.spec, item.scope.topic ?? "", item.key);
+      return row ? checkedScopedAuthority(JSON.parse(row.value_json), row.value_sha256) : null;
+    };
+    let transaction = false;
+    try {
+      this.db.exec("BEGIN IMMEDIATE");
+      transaction = true;
+      for (const guard of guards) {
+        if ((read(guard)?.digest ?? null) !== guard.expectedDigest) {
+          this.db.exec("ROLLBACK"); transaction = false;
+          return { ok: false, conflict: true };
+        }
+      }
+      const current = read({ kind, scope, key });
+      if (current?.digest === next.digest) {
+        this.db.exec("COMMIT"); transaction = false;
+        return { ok: true, digest: next.digest, reused: true };
+      }
+      if ((current?.digest ?? null) !== expectedDigest) {
+        this.db.exec("ROLLBACK"); transaction = false;
+        return { ok: false, conflict: true };
+      }
+      this.db.prepare(`INSERT INTO scoped_authority_records
+        (kind, project, repository, spec, topic, record_key, value_json, value_sha256, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(kind, project, repository, spec, topic, record_key)
+        DO UPDATE SET value_json=excluded.value_json, value_sha256=excluded.value_sha256, updated_at=excluded.updated_at`)
+        .run(kind, scope.project, scope.repository, scope.spec, scope.topic ?? "", key, next.text, next.digest, new Date().toISOString());
+      this.db.exec("COMMIT"); transaction = false;
+      return { ok: true, digest: next.digest, reused: false };
+    } catch {
+      if (transaction) { try { this.db.exec("ROLLBACK"); } catch {} }
+      return { ok: false, code: "AUTHORITY_UNAVAILABLE" };
+    }
+  }
+
+  getPreservedMigration(scope, requestHash = null) {
+    requirePreservationScope(scope, requestHash);
+    const where = "project=? AND repository=? AND spec=? AND topic=?";
+    const params = [scope.project, scope.repository, scope.spec, scope.topic ?? ""];
+    const query = this.db.prepare(`SELECT * FROM preserved_migration_receipts WHERE ${where}${requestHash === null ? "" : " AND request_hash=?"} ORDER BY created_at, request_hash`);
+    const convert = (row) => {
+      const receipt = { project: row.project, repository: row.repository, spec: row.spec, topic: row.topic || null,
+        requestHash: row.request_hash, sourceSnapshot: row.source_snapshot, mappingHash: row.mapping_hash,
+        baseCommit: row.base_commit, targetCommit: row.target_commit, targetTree: row.target_tree,
+        guideSetHash: row.guide_set_hash, principal: row.principal, state: row.state, createdAt: row.created_at, confirmedAt: row.confirmed_at };
+      if (!validStoredPreservationReceipt(receipt)) throw new Error("invalid stored preservation receipt");
+      return receipt;
+    };
+    if (requestHash !== null) {
+      const row = query.get(...params, requestHash);
+      return row ? convert(row) : null;
+    }
+    return query.all(...params).map(convert);
+  }
+
+  async reservePreservedMigration(value) {
+    const entry = preservedEntry(value);
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      let current = this.getPreservedMigration(entry, entry.requestHash);
+      if (current && !samePreservationEntry(current, entry)) {
+        this.db.exec("ROLLBACK");
+        return preservationConflict();
+      }
+      const reused = current !== null;
+      if (!current) {
+        this.db.prepare(`INSERT INTO preserved_migration_receipts
+          (project, repository, spec, topic, request_hash, source_snapshot, mapping_hash, base_commit,
+           target_commit, target_tree, guide_set_hash, principal, state, created_at, confirmed_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL)`)
+          .run(entry.project, entry.repository, entry.spec, entry.topic ?? "", entry.requestHash,
+            entry.sourceSnapshot, entry.mappingHash, entry.baseCommit, entry.targetCommit, entry.targetTree,
+            entry.guideSetHash, entry.principal, new Date().toISOString());
+        current = this.getPreservedMigration(entry, entry.requestHash);
+      }
+      this.db.exec("COMMIT");
+      return { ok: true, reused, receipt: current };
+    } catch (error) {
+      try { this.db.exec("ROLLBACK"); } catch {}
+      throw error;
+    }
+  }
+
+  async confirmPreservedMigration(scope, requestHash, principal) {
+    requirePreservationScope(scope, requestHash);
+    if (!PRESERVATION_DIGEST.test(principal ?? "")) throw new Error("invalid preservation confirmation principal");
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      let current = this.getPreservedMigration(scope, requestHash);
+      if (!current) {
+        this.db.exec("ROLLBACK");
+        return { ok: false, code: "PRESERVATION_RECEIPT_MISSING" };
+      }
+      if (current.principal !== principal) {
+        this.db.exec("ROLLBACK");
+        return { ok: false, code: "PRESERVATION_PRINCIPAL_MISMATCH" };
+      }
+      const reused = current.state === "confirmed";
+      if (!reused) {
+        this.db.prepare(`UPDATE preserved_migration_receipts SET state='confirmed', confirmed_at=?
+          WHERE project=? AND repository=? AND spec=? AND topic=? AND request_hash=? AND state='pending'`)
+          .run(new Date().toISOString(), scope.project, scope.repository, scope.spec, scope.topic ?? "", requestHash);
+        current = this.getPreservedMigration(scope, requestHash);
+        if (current?.state !== "confirmed") throw new Error("preservation confirmation disappeared");
+      }
+      this.db.exec("COMMIT");
+      return { ok: true, reused, receipt: current };
+    } catch (error) {
+      try { this.db.exec("ROLLBACK"); } catch {}
+      throw error;
+    }
   }
 
   getPublicationReservation(specKey, version) {
@@ -435,26 +751,306 @@ class SqliteStore {
   }
 }
 
+let nativeLockModule;
+async function nativeLocks() {
+  nativeLockModule ??= import("fs-native-extensions").then((module) => module.default ?? module);
+  try {
+    const library = await nativeLockModule;
+    if (typeof library.tryLock !== "function" || typeof library.unlock !== "function") throw new Error("native lock API is incomplete");
+    return library;
+  } catch (cause) {
+    throw Object.assign(new Error("Native authority locking is unavailable on this platform"), { code: "AUTHORITY_LOCK_UNAVAILABLE", cause });
+  }
+}
+
 class JsonlStore {
   constructor(file, state) {
     this.file = file;
     this.state = state;
     this.driver = "jsonl";
+    this.persistQueue = Promise.resolve();
+    this.authorityQueues = new Map();
   }
 
   static async open(file) {
-    let state = { claims: [], ledger: [], access_log: [], repo_bindings: [], repo_credentials: [], project_registrations: [], idp_bindings: [], idp_credentials: [] };
+    let state = { claims: [], ledger: [], access_log: [], repo_bindings: [], repo_credentials: [], project_registrations: [], idp_bindings: [], idp_credentials: [], semantic_review_receipts: [], preserved_migration_receipts: [] };
+    let stored;
     try {
-      state = { ...state, ...JSON.parse(await readFile(file, "utf8")) };
-    } catch {}
+      stored = JSON.parse(await readFile(file, "utf8"));
+    } catch (error) {
+      if (error?.code === "ENOENT") return new JsonlStore(file, state);
+      throw error;
+    }
+    if (!stored || typeof stored !== "object" || Array.isArray(stored) ||
+        Object.keys(state).some((key) => Object.hasOwn(stored, key) && !Array.isArray(stored[key]))) {
+      throw new Error("invalid existing JSONL registry state");
+    }
+    state = { ...state, ...stored };
     return new JsonlStore(file, state);
   }
 
   async persist() {
+    const pending = this.persistQueue.catch(() => {}).then(() => this.persistSnapshot(this.state));
+    this.persistQueue = pending;
+    return pending;
+  }
+  async persistSnapshot(state) {
     const tmp = `${this.file}.tmp`;
     await mkdir(path.dirname(this.file), { recursive: true });
-    await writeFile(tmp, JSON.stringify(this.state, null, 2));
+    const handle = await open(tmp, "w", 0o600);
+    try {
+      await handle.writeFile(JSON.stringify(state, null, 2));
+      await handle.sync();
+    } finally { await handle.close(); }
     await rename(tmp, this.file);
+  }
+
+  authorityDirectory(scope) {
+    if (!scope || !boundedLedgerField(scope.project) || !boundedLedgerField(scope.repository) ||
+        !boundedLedgerField(scope.spec) || !(scope.topic === null || boundedLedgerField(scope.topic))) {
+      throw new Error("invalid authority scope");
+    }
+    const key = createHash("sha256").update(JSON.stringify(["omp-authority-scope-v2",
+      scope.project, scope.repository, scope.spec, scope.topic])).digest("hex");
+    return path.join(`${this.file}.authority`, "scopes-v2", key);
+  }
+  authorityPath(kind, scope, requestHash = "") {
+    const directory = this.authorityDirectory(scope);
+    if (kind === "preservation") {
+      requirePreservationScope(scope, requestHash);
+      return path.join(directory, `preservation-${requestHash}.json`);
+    }
+    const key = createHash("sha256").update(JSON.stringify([kind, scope.project, scope.repository, scope.spec, scope.topic, requestHash])).digest("hex");
+    return path.join(directory, `${kind}-${key}.json`);
+  }
+  async enqueueAuthority(directories, work) {
+    const keys = [...new Set(directories)].sort();
+    const preceding = keys.map((key) => this.authorityQueues.get(key)).filter(Boolean);
+    let release;
+    const finished = new Promise((resolve) => { release = resolve; });
+    // Reserve every scope before awaiting. Every wait therefore points to an
+    // earlier operation, including multi-scope CAS, so cycles are impossible.
+    for (const key of keys) this.authorityQueues.set(key, finished);
+    try {
+      await Promise.all(preceding);
+      return await work();
+    } finally {
+      for (const key of keys) if (this.authorityQueues.get(key) === finished) this.authorityQueues.delete(key);
+      release();
+    }
+  }
+  async withAuthorityLock(filename, work) {
+    const directory = path.dirname(filename);
+    await mkdir(directory, { recursive: true });
+    const library = await nativeLocks();
+    // This inode is permanent. Removing or replacing it lets two processes
+    // lock different files for the same scope. The OS releases the fd lock on
+    // process death, so there is no PID guessing or recovery-lock chain.
+    const handle = await open(path.join(directory, ".authority-guard"), "a+", 0o600);
+    let acquired = false;
+    try {
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        try { acquired = library.tryLock(handle.fd); }
+        catch (cause) { throw Object.assign(new Error("Native authority locking failed"), { code: "AUTHORITY_LOCK_UNAVAILABLE", cause }); }
+        if (acquired) break;
+        if (attempt === 199) throw Object.assign(new Error("authority store lock is held; retry later"), { code: "SEMANTIC_STORE_BUSY" });
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      return await work();
+    } finally {
+      try { if (acquired) library.unlock(handle.fd); } finally { await handle.close(); }
+    }
+  }
+  async persistAuthority(filename, value) {
+    const temporary = `${filename}.${randomBytes(16).toString("hex")}.tmp`;
+    try {
+      const handle = await open(temporary, "wx", 0o600);
+      try { await handle.writeFile(JSON.stringify(value)); await handle.sync(); }
+      finally { await handle.close(); }
+      await rename(temporary, filename);
+    } finally { await unlink(temporary).catch((error) => { if (error?.code !== "ENOENT") throw error; }); }
+  }
+  async readAuthority(filename, ignoreLock = false) {
+    // A lock may accompany an already-durable record, or a write that has not
+    // reached disk yet. Serialize reads with writers, including dead-holder
+    // recovery, so neither case can be mistaken for a missing record.
+    if (!ignoreLock) {
+      await nativeLocks();
+      try { await stat(path.dirname(filename)); }
+      catch (error) { if (error?.code === "ENOENT") return null; throw error; }
+      return this.withAuthorityLock(filename, () => this.readAuthority(filename, true));
+    }
+    try {
+      const value = JSON.parse(await readFile(filename, "utf8"));
+      if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid stored authority record");
+      return value;
+    }
+    catch (error) { if (error?.code === "ENOENT") return null; throw error; }
+  }
+
+  async recordSemanticReview(entry) {
+    validateSemanticReceipt(entry);
+    const filename = this.authorityPath("semantic", entry);
+    return this.enqueueAuthority([path.dirname(filename)], () =>
+      this.withAuthorityLock(filename, () => this.persistAuthority(filename, entry)));
+  }
+  async getSemanticReview(scope) {
+    const row = await this.readAuthority(this.authorityPath("semantic", scope));
+    if (row === null) return null;
+    validateSemanticReceipt(row);
+    if (row.project !== scope.project || row.repository !== scope.repository || row.spec !== scope.spec || row.topic !== scope.topic) {
+      throw new Error("semantic review authority scope mismatch");
+    }
+    return row;
+  }
+
+  async getScopedAuthority(kind, scope, key) {
+    requireScopedAuthority(kind, scope, key);
+    const actualScope = scopedAuthorityScope(scope);
+    const filename = this.authorityPath(`scoped-${kind}`, actualScope, key);
+    try {
+      // Acquiring the lock is essential: a locked read returning null must not
+      // be mistaken for "never recorded" by a canonical legacy fallback.
+      const row = await this.readAuthority(filename);
+      if (row === null) return { status: "missing" };
+      if (row.kind !== kind || row.key !== key || canonicalJson(row.scope) !== canonicalJson(actualScope)) {
+        throw new Error("scoped authority identity mismatch");
+      }
+      return checkedScopedAuthority(row.value, row.digest);
+    } catch { return { status: "unavailable" }; }
+  }
+
+  async compareAndSetScopedAuthority(kind, scope, key, expectedDigest, value) {
+    requireScopedAuthority(kind, scope, key, expectedDigest);
+    const next = scopedAuthorityValue(value);
+    const actualScope = scopedAuthorityScope(scope);
+    const filename = this.authorityPath(`scoped-${kind}`, actualScope, key);
+    const pending = this.enqueueAuthority([path.dirname(filename)], () => this.withAuthorityLock(filename, async () => {
+      const row = await this.readAuthority(filename, true);
+      let current = null;
+      if (row !== null) {
+        if (row.kind !== kind || row.key !== key || canonicalJson(row.scope) !== canonicalJson(actualScope)) {
+          throw new Error("scoped authority identity mismatch");
+        }
+        current = checkedScopedAuthority(row.value, row.digest);
+      }
+      if (current?.digest === next.digest) return { ok: true, digest: next.digest, reused: true };
+      if ((current?.digest ?? null) !== expectedDigest) return { ok: false, conflict: true };
+      await this.persistAuthority(filename, { kind, scope: actualScope, key, value: next.value, digest: next.digest });
+      return { ok: true, digest: next.digest, reused: false };
+    }));
+    try { return await pending; }
+    catch { return { ok: false, code: "AUTHORITY_UNAVAILABLE" }; }
+  }
+
+  async compareAndSetScopedAuthorityWithGuards({ guards, kind, scope, key, expectedDigest, value }) {
+    requireScopedAuthority(kind, scope, key, expectedDigest);
+    requireAuthorityGuards(guards, { kind, scope, key });
+    const next = scopedAuthorityValue(value);
+    const target = { kind, scope: scopedAuthorityScope(scope), key, expectedDigest };
+    const normalized = [...guards.map((guard) => ({ ...guard, scope: scopedAuthorityScope(guard.scope) })), target]
+      .map((item) => ({ ...item, filename: this.authorityPath(`scoped-${item.kind}`, item.scope, item.key) }))
+      .sort((left, right) => left.filename < right.filename ? -1 : left.filename > right.filename ? 1 : 0);
+    const directories = [...new Set(normalized.map(({ filename }) => path.dirname(filename)))].sort();
+    const held = async (position, work) => position === directories.length ? work()
+      : this.withAuthorityLock(path.join(directories[position], ".scope"), () => held(position + 1, work));
+    const pending = this.enqueueAuthority(directories, () => held(0, async () => {
+      let current = null;
+      for (const item of normalized) {
+        const row = await this.readAuthority(item.filename, true);
+        let found = null;
+        if (row !== null) {
+          if (row.kind !== item.kind || row.key !== item.key || canonicalJson(row.scope) !== canonicalJson(item.scope)) {
+            throw new Error("scoped authority identity mismatch");
+          }
+          found = checkedScopedAuthority(row.value, row.digest);
+        }
+        if (item.kind === kind && item.key === key && canonicalJson(item.scope) === canonicalJson(target.scope)) {
+          current = found;
+        } else if ((found?.digest ?? null) !== item.expectedDigest) {
+          return { ok: false, conflict: true };
+        }
+      }
+      if (current?.digest === next.digest) return { ok: true, digest: next.digest, reused: true };
+      if ((current?.digest ?? null) !== expectedDigest) return { ok: false, conflict: true };
+      const filename = this.authorityPath(`scoped-${kind}`, target.scope, key);
+      await this.persistAuthority(filename, { kind, scope: target.scope, key, value: next.value, digest: next.digest });
+      return { ok: true, digest: next.digest, reused: false };
+    }));
+    try { return await pending; }
+    catch { return { ok: false, code: "AUTHORITY_UNAVAILABLE" }; }
+  }
+
+  async getPreservedMigration(scope, requestHash = null) {
+    requirePreservationScope(scope, requestHash);
+    let rows;
+    if (requestHash !== null) {
+      const row = await this.readAuthority(this.authorityPath("preservation", scope, requestHash));
+      if (row && (row.project !== scope.project || row.repository !== scope.repository || row.spec !== scope.spec ||
+          row.topic !== scope.topic || row.requestHash !== requestHash)) throw new Error("preservation receipt scope mismatch");
+      rows = row ? [row] : [];
+    } else {
+      // Scope is part of the directory identity, so an unrelated project's
+      // lock or malformed receipt cannot block or contaminate this lookup.
+      // The older flat preservation layout was never released; leave any such
+      // trial files untouched instead of guessing the scope of their locks.
+      const directory = this.authorityDirectory(scope);
+      await nativeLocks();
+      try { await stat(directory); }
+      catch (error) { if (error?.code === "ENOENT") return []; throw error; }
+      rows = await this.withAuthorityLock(path.join(directory, ".scope"), async () => {
+        const names = await readdir(directory);
+        if (names.length > 100000) throw new Error("authority store exceeds bounded scan");
+        const candidates = names.filter((name) => /^preservation-[a-f0-9]{64}\.json$/u.test(name));
+        const read = await Promise.all(candidates.map(async (name) => {
+          const filename = path.join(directory, name);
+          const row = await this.readAuthority(filename, true);
+          if (row && (!validStoredPreservationReceipt(row) || this.authorityPath("preservation", row, row.requestHash) !== filename)) {
+            throw new Error("invalid stored preservation receipt");
+          }
+          return row;
+        }));
+        return read.filter((row) => row && row.project === scope.project && row.repository === scope.repository &&
+          row.spec === scope.spec && row.topic === scope.topic);
+      });
+    }
+    if (rows.some((row) => !validStoredPreservationReceipt(row)) ||
+        new Set(rows.map((row) => row.requestHash)).size !== rows.length) throw new Error("invalid stored preservation receipt");
+    if (requestHash !== null) return rows.length === 1 ? { ...rows[0] } : null;
+    return rows.map((row) => ({ ...row }));
+  }
+
+  async reservePreservedMigration(value) {
+    const entry = preservedEntry(value);
+    const filename = this.authorityPath("preservation", entry, entry.requestHash);
+    return this.enqueueAuthority([path.dirname(filename)], () => this.withAuthorityLock(filename, async () => {
+      const current = await this.readAuthority(filename, true);
+      if (current && !validStoredPreservationReceipt(current)) throw new Error("invalid stored preservation receipt");
+      if (current) return samePreservationEntry(current, entry)
+        ? { ok: true, reused: true, receipt: { ...current } } : preservationConflict();
+      const receipt = { ...entry, state: "pending", createdAt: new Date().toISOString(), confirmedAt: null };
+      await this.persistAuthority(filename, receipt);
+      return { ok: true, reused: false, receipt: { ...receipt } };
+    }));
+  }
+
+  async confirmPreservedMigration(scope, requestHash, principal) {
+    requirePreservationScope(scope, requestHash);
+    if (!PRESERVATION_DIGEST.test(principal ?? "")) throw new Error("invalid preservation confirmation principal");
+    const filename = this.authorityPath("preservation", scope, requestHash);
+    return this.enqueueAuthority([path.dirname(filename)], () => this.withAuthorityLock(filename, async () => {
+      let receipt = await this.readAuthority(filename, true);
+      if (!receipt) return { ok: false, code: "PRESERVATION_RECEIPT_MISSING" };
+      if (!validStoredPreservationReceipt(receipt)) throw new Error("invalid stored preservation receipt");
+      if (receipt.principal !== principal) return { ok: false, code: "PRESERVATION_PRINCIPAL_MISMATCH" };
+      const reused = receipt.state === "confirmed";
+      if (!reused) {
+        if (receipt.state !== "pending") throw new Error("invalid preservation receipt state");
+        receipt = { ...receipt, state: "confirmed", confirmedAt: new Date().toISOString() };
+        await this.persistAuthority(filename, receipt);
+      }
+      return { ok: true, reused, receipt: { ...receipt } };
+    }));
   }
 
   getClaim(key) {
@@ -622,12 +1218,28 @@ class JsonlStore {
   close() {}
 }
 
-/** Opens the sqlite driver when available, JSONL fallback otherwise. */
-export async function createStore({ file } = {}) {
+/** Reopen the existing backend; only a new store may fall back from unavailable SQLite. */
+export async function createStore({ file, driver = null } = {}) {
   if (!file) throw new Error("store file path is required");
-  try {
-    return await SqliteStore.open(file);
-  } catch {
-    return await JsonlStore.open(`${file}.json`);
+  if (driver === "jsonl") return JsonlStore.open(`${file}.json`);
+  if (driver === "sqlite") return SqliteStore.open(file);
+  if (driver !== null) throw new Error("unknown store driver");
+  const exists = async (filename) => {
+    try { await lstat(filename); return true; }
+    catch (error) { if (error?.code === "ENOENT") return false; throw error; }
+  };
+  const [sqliteExists, jsonlExists] = await Promise.all([exists(file), exists(`${file}.json`)]);
+  if (sqliteExists && jsonlExists) {
+    throw Object.assign(new Error(`Both ${file} and ${file}.json exist. Inspect both stores and select SPEC_REGISTRY_STORE_DRIVER=sqlite or jsonl; neither was changed.`),
+      { code: "STORE_DRIVER_AMBIGUOUS" });
   }
+  if (sqliteExists) return SqliteStore.open(file);
+  if (jsonlExists) return JsonlStore.open(`${file}.json`);
+  try { await import("node:sqlite"); }
+  catch (error) {
+    if (error?.code === "ERR_UNKNOWN_BUILTIN_MODULE" ||
+        (error?.code === "ERR_MODULE_NOT_FOUND" && /node:sqlite/u.test(error.message))) return JsonlStore.open(`${file}.json`);
+    throw error;
+  }
+  return SqliteStore.open(file);
 }

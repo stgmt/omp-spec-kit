@@ -8,21 +8,30 @@ import {
   annotationsFor,
   jsonSchemaFor,
 } from "../src/adapters/tool-contracts.js";
+import { PLUGIN_VERSION } from "../src/adapters/plugin-version.js";
+import { SERVICE_TOOL_CONTRACTS } from "../src/service/contracts.js";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outputPath = path.join(repositoryRoot, "docs", "mcp-tools.html");
 
-if (TOOL_CONTRACTS.length !== 9) {
-  throw new Error(`Expected 9 MCP contracts, received ${TOOL_CONTRACTS.length}`);
-}
+const contracts = [
+  ...TOOL_CONTRACTS.map((contract) => ({ contract, availability: "stdio and hosted" })),
+  ...SERVICE_TOOL_CONTRACTS.map((contract) => ({ contract, availability: "hosted only" })),
+];
+const readCount = contracts.filter(({ contract }) => annotationsFor(contract).readOnlyHint).length;
+const mutatingCount = contracts.length - readCount;
 
 const catalog = {
-  generatedFrom: "src/adapters/tool-contracts.js",
-  toolCount: TOOL_CONTRACTS.length,
+  generatedFrom: ["src/adapters/tool-contracts.js", "src/service/contracts.js"],
+  version: PLUGIN_VERSION,
+  toolCount: contracts.length,
+  stdioToolCount: TOOL_CONTRACTS.length,
+  hostedOnlyToolCount: SERVICE_TOOL_CONTRACTS.length,
   instructions: MCP_SERVER_INSTRUCTIONS,
   outputSchema: KERNEL_ENVELOPE_OUTPUT_SCHEMA,
-  tools: TOOL_CONTRACTS.map((contract) => ({
+  tools: contracts.map(({ contract, availability }) => ({
     tool: contract.tool,
+    availability,
     label: contract.label,
     operation: contract.operation,
     description: contract.description,
@@ -165,12 +174,12 @@ const html = `<!doctype html>
 <body>
   <header class="hero">
     <div class="eyebrow">OMP Spec Kit · MCP reference</div>
-    <h1>10 MCP tool contracts</h1>
-    <p>Человекочитаемый каталог ровно тех 10 инструментов, которые публикуются сервером v0.10.1. Откройте карточку, чтобы увидеть назначение, варианты ветвления, параметры, машинные метки, примеры аргументов и точную JSON-схему.</p>
+    <h1>${contracts.length} MCP tool contracts</h1>
+    <p>Каталог версии ${PLUGIN_VERSION}: ${TOOL_CONTRACTS.length} общих инструментов stdio и hosted и ${SERVICE_TOOL_CONTRACTS.length} дополнительных инструментов hosted. Доступность hosted-инструментов зависит от роли и настроек сервиса. Карточка показывает назначение, параметры и точную JSON-схему.</p>
     <div class="stats">
-      <div class="stat"><strong id="tool-count">10</strong><br>инструментов</div>
-      <div class="stat"><strong id="read-count">9</strong><br>без записи</div>
-      <div class="stat"><strong id="mutating-count">1</strong><br>изменяющий</div>
+      <div class="stat"><strong id="tool-count">${contracts.length}</strong><br>инструментов в каталоге</div>
+      <div class="stat"><strong id="read-count">${readCount}</strong><br>только чтение</div>
+      <div class="stat"><strong id="mutating-count">${mutatingCount}</strong><br>могут изменять данные</div>
       <div class="stat"><strong>200</strong><br>максимум первой строки описания</div>
     </div>
   </header>
@@ -197,7 +206,7 @@ const html = `<!doctype html>
       <section class="notice">
         <h2>Как читать каталог</h2>
         <p><b>Назначение</b> — краткое объяснение задачи инструмента. <b>Дискриминатор ветки</b> — параметр выбора варианта запроса (<code>view</code>, <code>mode</code>, <code>action</code>, <code>check</code>, <code>intent</code>). <b>Варианты</b> — обязательные и опциональные аргументы конкретной ветки с минимальным JSON-примером.</p>
-        <p><b>Машинные метки</b>: ровно 9 инструментов безопасны для чтения; единственная операция изменения состояния — <code>spec_patch</code>.</p>
+        <p><b>Машинные метки</b> показывают свойства каждого инструмента. Инструменты с отметкой «только hosted» недоступны через локальный stdio; hosted дополнительно ограничивает их по роли.</p>
         <div class="instructions"><b>Инструкция сервера MCP</b><br><span id="instructions"></span></div>
       </section>
 
@@ -214,7 +223,7 @@ const html = `<!doctype html>
       </div>
       <section id="tool-list" aria-label="Список контрактов"></section>
       <div id="empty" class="empty" hidden>Ничего не найдено. Измените поиск или фильтр.</div>
-      <div class="footer">Источник данных: <code>src/adapters/tool-contracts.js</code>. Страница создаётся командой <code>npm run docs:mcp</code>; внешние библиотеки и сеть не нужны.</div>
+      <div class="footer">Источники данных: <code>src/adapters/tool-contracts.js</code> и <code>src/service/contracts.js</code>. Страница создаётся командой <code>npm run docs:mcp</code>; внешние библиотеки и сеть не нужны.</div>
     </main>
   </div>
 
@@ -231,7 +240,7 @@ const html = `<!doctype html>
       const outputSchema = document.getElementById('output-schema');
       const esc = (value) => String(value).replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
       const pretty = (value) => JSON.stringify(value, null, 2);
-      const isMutating = (tool) => tool.annotations.destructiveHint;
+      const isMutating = (tool) => !tool.annotations.readOnlyHint;
       const schemaType = (schema) => Array.isArray(schema?.type) ? schema.type.join(' | ') : (schema?.type || 'any');
 
       const fieldExampleValue = (f) => {
@@ -281,10 +290,10 @@ const html = `<!doctype html>
       };
 
       const annotationText = {
-        readOnlyHint: ['readOnlyHint', 'не меняет корпус'],
-        destructiveHint: ['destructiveHint', 'может изменить файлы спецификаций'],
-        idempotentHint: ['idempotentHint', 'повторный вызов безопасен'],
-        openWorldHint: ['openWorldHint', 'работает локально в репозитории']
+        readOnlyHint: ['readOnlyHint', 'только чтение', 'может изменять данные'],
+        destructiveHint: ['destructiveHint', 'может выполнять разрушительные изменения', 'разрушительные изменения не заявлены'],
+        idempotentHint: ['idempotentHint', 'повторный вызов заявлен идемпотентным', 'идемпотентность не заявлена'],
+        openWorldHint: ['openWorldHint', 'может взаимодействовать с внешними системами', 'открытый мир не заявлен']
       };
 
       const renderTool = (tool) => {
@@ -340,10 +349,11 @@ const html = `<!doctype html>
             '<div class="subsection"><div class="code-head"><h3>Минимальный пример</h3><button class="copy" type="button" data-copy="ex-' + esc(tool.tool) + '">Копировать</button></div><pre id="ex-' + esc(tool.tool) + '">' + esc(pretty(example)) + '</pre></div></div>';
         }
 
-        const annotationItems = Object.keys(annotationText).map((key) => '<li><b>' + esc(annotationText[key][0]) + '</b><br>' + esc(annotationText[key][1]) + '</li>').join('');
+        const annotationItems = Object.keys(annotationText).map((key) => '<li><b>' + esc(annotationText[key][0]) + ': ' + esc(tool.annotations[key]) + '</b><br>' + esc(annotationText[key][tool.annotations[key] ? 1 : 2]) + '</li>').join('');
         const badgeCount = tool.discriminator ? Object.keys(tool.variants).length + ' веток' : (tool.fields?.length ?? 0) + ' параметров';
         const badges = [
           '<span class="badge ' + (isMutating(tool) ? 'danger' : 'safe') + '">' + (isMutating(tool) ? 'изменяет' : 'только чтение') + '</span>',
+          '<span class="badge">' + (tool.availability === 'hosted only' ? 'только hosted' : 'stdio и hosted') + '</span>',
           '<span class="badge">' + (tool.annotations.idempotentHint ? 'идемпотентный' : 'неидемпотентный') + '</span>',
           '<span class="badge">' + badgeCount + '</span>'
         ].join('');
@@ -406,4 +416,4 @@ const html = `<!doctype html>
 
 await mkdir(path.dirname(outputPath), { recursive: true });
 await writeFile(outputPath, html, "utf8");
-console.log(`Generated ${path.relative(repositoryRoot, outputPath)} from ${TOOL_CONTRACTS.length} MCP contracts.`);
+console.log(`Generated ${path.relative(repositoryRoot, outputPath)} from ${contracts.length} MCP contracts.`);

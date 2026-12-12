@@ -10,7 +10,7 @@ import {
 } from "../src/authoring/elicitation-guard.js";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
 import { buildKernelGraph } from "../src/kernel/graph/build.js";
-import { SpecPatchService } from "../src/authoring/service.js";
+import { SpecPatchService } from "./helpers/instruction-client.mjs";
 
 const repositoryRoot = process.cwd();
 const specsDirName = "." + "specs";

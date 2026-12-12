@@ -10,6 +10,7 @@ import { after, describe, it } from "node:test";
 import { startService } from "../../src/service/index.js";
 import { loadLiveFixture } from "../e2e/lib/live-fixture.mjs";
 import { seedSpecBranch } from "./lib/spec-repo.mjs";
+import { patchWithMcpInstructions } from "../helpers/instruction-client.mjs";
 
 const execFileAsync = promisify(execFile);
 const IDENTITY = { name: "spec-bot", email: "bot@example.invalid" };
@@ -22,7 +23,7 @@ after(async () => {
     service.store?.close?.();
   }
   await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
-  await Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }).catch(() => {})));
+  await Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch(() => {})));
 });
 
 async function tempDir(prefix) {
@@ -97,11 +98,10 @@ describe("onboarding over POST /onboarding/token (live-verified identity)", () =
     const snippet = JSON.parse(issued.mcpJson);
     assert.equal(snippet.mcpServers["omp-spec-kit"].headers.Authorization, `Bearer ${issued.token}`);
     assert.equal(snippet.mcpServers["omp-spec-kit"].headers["X-Spec-Project"], undefined, "no connection-wide project header");
-    assert.equal(snippet.projectSelection.mode, "per-call");
-    assert.equal(snippet.projectSelection.argument, "project");
+    assert.equal(snippet.projectSelection.mode, "git-repository");
+    assert.equal(snippet.projectSelection.explicitArgument, "project");
     assert.equal(snippet.projectSelection.project, "stgmt/alpha");
-    assert.equal(snippet.projectSelection.record.schema, "omp-spec-kit/project-binding@1");
-    assert.match(snippet.projectSelection.record.path, /\.omp-spec-kit\/project\.json$/u);
+    assert.equal(snippet.projectSelection.record, undefined);
 
     // The issued token is a real caller: same verified identity as alice.
     const listed = await mcpCall(url, issued.token, { method: "tools/list" });
@@ -112,11 +112,12 @@ describe("onboarding over POST /onboarding/token (live-verified identity)", () =
     const read = await toolCall(url, issued.token, "spec_catalog", { project: "stgmt/alpha", view: "specs" });
     assert.equal(read.isError, false, JSON.stringify(read.structuredContent?.error ?? {}));
 
-    const write = await toolCall(url, issued.token, "spec_patch", {
+    const write = await patchWithMcpInstructions(`${url}\0${issued.token}`,
+      async (name, args) => (await toolCall(url, issued.token, name, args)).structuredContent, {
       intent: "patch", spec: "spec-kernel", reason: "write with the onboarding-issued token", dryRun: false, requestId: "onb-1",
       operations: [{ kind: "insert_at_eof", document: "TASKS.md", text: "\nwritten with an issued token\n" }],
     });
-    assert.equal(write.structuredContent.data.outcome, "APPLIED", JSON.stringify(write.structuredContent?.error ?? {}));
+    assert.equal(write.data?.outcome, "APPLIED", JSON.stringify(write.error ?? {}));
     const body = await git(bare, ["log", "--format=%B", "-1", "spec-spec-kernel"]);
     assert.match(body, /Spec-Author: alice/u, "the issued token carries the same verified login");
 

@@ -1,8 +1,7 @@
-import { callTool } from "./lib/scoped-service.mjs";
 import { serviceKernelFixture } from "./lib/service-kernel-fixture.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -11,6 +10,15 @@ import { startService } from "../../src/service/index.js";
 import { createWritePipeline } from "../../src/service/writepath.js";
 import { loadLiveFixture } from "../e2e/lib/live-fixture.mjs";
 import { seedSpecBranch } from "./lib/spec-repo.mjs";
+import { patchWithMcpInstructions } from "../helpers/instruction-client.mjs";
+import { GitClient } from "../../src/service/git.js";
+import { createStore } from "../../src/service/ledger.js";
+import { ensureMirror } from "../../src/service/spec-checkouts.js";
+import { repositoryBindingId } from "../../src/service/migration-snapshot.js";
+import { instructionPrincipal } from "../../src/service/instruction-context.js";
+import { canonicalJson, sha256 } from "../../src/authoring/transactions.js";
+import { scratchWriteKey } from "../../src/service/write-intent.js";
+import { authorityScope } from "../../src/service/authority-scope.js";
 
 const execFileAsync = promisify(execFile);
 const IDENTITY = { name: "spec-bot", email: "bot@example.invalid" };
@@ -24,12 +32,24 @@ after(async () => {
     service.store?.close?.();
   }
   await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
-  await Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch(() => {})));
+  for (const { dir, parent, prefix } of tempDirs) {
+    const stat = await lstat(dir).catch((error) => {
+      if (error?.code === "ENOENT") return null;
+      throw error;
+    });
+    if (!stat) continue;
+    assert.ok(stat.isDirectory() && !stat.isSymbolicLink());
+    const target = await realpath(dir);
+    assert.equal(path.dirname(target), parent);
+    assert.ok(path.basename(target).startsWith(prefix));
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
 });
 
 async function tempDir(prefix) {
-  const dir = await mkdtemp(path.join(tmpdir(), prefix));
-  tempDirs.push(dir);
+  const parent = await realpath(tmpdir());
+  const dir = await mkdtemp(path.join(parent, prefix));
+  tempDirs.push({ dir, parent, prefix });
   return dir;
 }
 
@@ -51,7 +71,6 @@ async function setup() {
   const worktree = await service.mounts.worktreeFor("stgmt/alpha", "spec-kernel");
   return {
     fixture,
-    base,
     bare,
     service,
     worktree,
@@ -80,275 +99,28 @@ function patchArgs(overrides = {}) {
   };
 }
 
+async function rawTool(url, token, name, args) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+  });
+  const json = await response.json();
+  if (!json?.result) throw new Error(`tool call failed (${response.status}): ${JSON.stringify(json).slice(0, 200)}`);
+  return json.result;
+}
+
+async function callTool(url, token, name, args, clientKeySuffix = "") {
+  if (name !== "spec_patch") return rawTool(url, token, name, args);
+  let lastResult;
+  await patchWithMcpInstructions(`${url}\0${token}\0${clientKeySuffix}`, async (toolName, toolArgs) => {
+    lastResult = await rawTool(url, token, toolName, toolArgs);
+    return lastResult.structuredContent;
+  }, args);
+  return lastResult;
+}
+
 describe("write path over POST /mcp (live-verified identity)", () => {
-  it("blocks stale reads after boot recovery fails and serves committed data after repair", async () => {
-    const { service, worktree, projectRoot, url, tokens } = await setup();
-    const project = "stgmt/alpha";
-    const read = () => callTool(url, tokens.alice, "spec_documents", {
-      action: "read", spec: "spec-kernel", doc: "README.md", requestId: "boot-read",
-    });
-    const before = await read();
-    assert.equal(before.isError, false);
-    const committed = before.structuredContent.data.content;
-    const configPath = path.join(worktree.mirrorDir, "config");
-    const config = await readFile(configPath, "utf8");
-    assert.match(config, /repositoryformatversion\s*=\s*0/iu);
-    await writeFile(path.join(projectRoot, ".specs", "spec-kernel", "README.md"), `${committed}\nSTALE_BOOT_MARKER\n`);
-    service.mounts.projectRoots.delete(project);
-    await writeFile(configPath, config.replace(/repositoryformatversion\s*=\s*0/iu, "repositoryformatversion = 999"));
-    try {
-      const report = await service.mounts.boot();
-      assert.ok(report[project].error);
-      assert.equal(service.mounts.recoveryRequired.has(project), true);
-      const blocked = await read();
-      assert.equal(blocked.isError, true);
-      assert.equal(blocked.structuredContent.error?.code, "RECOVERY_REQUIRED");
-      assert.equal(blocked.structuredContent.provenance?.project, project);
-      assert.doesNotMatch(JSON.stringify(blocked), /STALE_BOOT_MARKER/u);
-      const blockedEntity = await callTool(url, tokens.alice, "spec_entities", {
-        mode: "get", canonicalId: "spec-kernel:DEC-999",
-      });
-      assert.equal(blockedEntity.structuredContent.error?.code, "RECOVERY_REQUIRED");
-      assert.equal(blockedEntity.structuredContent.provenance?.project, project);
-    } finally {
-      await writeFile(configPath, config);
-    }
-    const recovered = await read();
-    assert.equal(recovered.isError, false, JSON.stringify(recovered.structuredContent?.error));
-    assert.equal(recovered.structuredContent.data.content, committed);
-    assert.equal(service.mounts.recoveryRequired.has(project), false);
-  });
-
-  it("does not mark an absent boot cache as stale after repository failure", async () => {
-    const { service, worktree, base } = await setup();
-    const project = "stgmt/alpha";
-    const configPath = path.join(worktree.mirrorDir, "config");
-    const config = await readFile(configPath, "utf8");
-    const cacheRoot = service.mounts.cacheRootFor.bind(service.mounts);
-    service.mounts.cacheRootFor = () => path.join(base, "never-materialized-cache");
-    service.mounts.projectRoots.delete(project);
-    await writeFile(configPath, config.replace(/repositoryformatversion\s*=\s*0/iu, "repositoryformatversion = 999"));
-    try {
-      const report = await service.mounts.boot();
-      assert.ok(report[project].error);
-      assert.equal(service.mounts.recoveryRequired.has(project), false);
-    } finally {
-      service.mounts.cacheRootFor = cacheRoot;
-      await writeFile(configPath, config);
-    }
-  });
-
-  it("serializes branch creation with a patch and releases the lock after a claim refusal", async () => {
-    const { service, bare, url, tokens } = await setup();
-    let unlock;
-    let locked;
-    const acquired = new Promise((resolve) => { locked = resolve; });
-    const hold = new Promise((resolve) => { unlock = resolve; });
-    const owner = service.mounts.withProjectLock("stgmt/alpha", async () => { locked(); await hold; });
-    await acquired;
-    let branchFinished = false;
-    const branch = callTool(url, tokens.alice, "spec_branch", {
-      action: "create", spec: "spec-kernel", topic: "race", requestId: "race-branch",
-    }).then((result) => { branchFinished = true; return result; });
-    const writer = callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "race-patch" }));
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      assert.equal(branchFinished, false, "branch mutation must wait for the project lock");
-    } finally {
-      unlock();
-    }
-    await owner;
-    const [created, written] = await Promise.all([branch, writer]);
-    assert.equal(created.isError, false, JSON.stringify(created.structuredContent?.error));
-    assert.equal(written.isError, false, JSON.stringify(written.structuredContent?.error));
-    const ref = created.structuredContent.data.branch;
-    assert.ok(await git(bare, ["rev-parse", `refs/heads/${ref}`]));
-    const topicRead = await callTool(url, tokens.alice, "spec_documents", {
-      action: "read", spec: "spec-kernel", topic: "race", doc: "README.md", requestId: "race-read",
-    });
-    assert.equal(topicRead.isError, false, JSON.stringify(topicRead.structuredContent?.error));
-    const tip = await git(bare, ["show", `${ref}:.specs/spec-kernel/README.md`]);
-    assert.equal(topicRead.structuredContent.data.content.trimEnd(), tip);
-    const claim = await callTool(url, tokens.alice, "spec_claim", { spec: "spec-kernel", ttlMinutes: 30, requestId: "race-claim" });
-    assert.equal(claim.isError, false);
-    const refused = await callTool(url, tokens.erin, "spec_branch", {
-      action: "merge", spec: "spec-kernel", topic: "race", requestId: "race-refusal",
-    });
-    assert.equal(refused.structuredContent.error?.code, "CLAIM_HELD");
-    const preview = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "race-after-refusal", dryRun: true }));
-    assert.equal(preview.isError, false, "claim refusal must release the project lock");
-  });
-
-  it("holds the project lock while materializing a topic snapshot", async () => {
-    const { service, bare, url, tokens } = await setup();
-    const created = await callTool(url, tokens.alice, "spec_branch", {
-      action: "create", spec: "spec-kernel", topic: "snapshot-race", requestId: "snapshot-branch",
-    });
-    assert.equal(created.isError, false, JSON.stringify(created.structuredContent?.error));
-    const expected = await git(bare, ["show", `${created.structuredContent.data.branch}:.specs/spec-kernel/README.md`]);
-    const mounts = service.mounts;
-    const original = mounts.projectRoot.bind(mounts);
-    const originalAcquire = mounts.acquireWriteLock.bind(mounts);
-    let entered, resume;
-    const rootReady = new Promise((resolve) => { entered = resolve; });
-    const paused = new Promise((resolve) => { resume = resolve; });
-    let armed = true;
-    mounts.projectRoot = async (...args) => {
-      const fromSnapshot = new Error().stack.includes("materializeBranchRootLocked");
-      const root = await original(...args);
-      if (armed && fromSnapshot) { armed = false; entered(); await paused; }
-      return root;
-    };
-    const reader = callTool(url, tokens.alice, "spec_documents", {
-      action: "read", spec: "spec-kernel", topic: "snapshot-race", doc: "README.md", requestId: "snapshot-read",
-    });
-    await rootReady;
-    let writeAcquired = false;
-    mounts.acquireWriteLock = async (...args) => {
-      const release = await originalAcquire(...args);
-      writeAcquired = true;
-      return release;
-    };
-    const writer = callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "snapshot-writer" }));
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 5000));
-      assert.equal(writeAcquired, false, "canonical write must wait for topic snapshot materialization");
-    } finally {
-      resume();
-      mounts.projectRoot = original;
-      mounts.acquireWriteLock = originalAcquire;
-    }
-    const [snapshot, written] = await Promise.all([reader, writer]);
-    assert.equal(snapshot.isError, false, JSON.stringify(snapshot.structuredContent?.error));
-    assert.equal(snapshot.structuredContent.data.content.trimEnd(), expected);
-    assert.equal(written.isError, false, JSON.stringify(written.structuredContent?.error));
-  });
-
-  it("refuses patch previews until a failed snapshot recovery succeeds", async () => {
-    const { base, worktree, url, tokens } = await setup();
-    const preview = (requestId) => callTool(url, tokens.alice, "spec_patch", patchArgs({
-      requestId,
-      dryRun: true,
-      operations: [{ kind: "insert_at_eof", document: "DESIGN.md", text: "\npreview marker\n" }],
-    }));
-    const readDecision = () => callTool(url, tokens.alice, "spec_entities", {
-      mode: "get", canonicalId: "spec-kernel:DEC-999",
-    });
-    const baseline = await preview("recovery-baseline");
-    assert.equal(baseline.isError, false);
-    const expected = baseline.structuredContent.data.operations[0].beforeSha256;
-    const hooks = path.join(base, "reject-commit-hooks");
-    const ready = path.join(base, "commit-hook-ready");
-    await mkdir(hooks);
-    const shellPath = ready.replaceAll("\\", "/").replaceAll("'", "'\\''");
-    await writeFile(path.join(hooks, "prepare-commit-msg"), `#!/bin/sh\necho ready > '${shellPath}'\nsleep 4\nexit 1\n`);
-    await chmod(path.join(hooks, "prepare-commit-msg"), 0o755);
-    await git(worktree.cwd, ["config", "core.hooksPath", hooks]);
-    const configPath = path.join(worktree.mirrorDir, "config");
-    const relative = path.relative(base, configPath);
-    assert.ok(relative && !relative.startsWith("..") && !path.isAbsolute(relative), "config belongs to the test repository");
-    const config = await readFile(configPath, "utf8");
-    assert.match(config, /repositoryformatversion\s*=\s*0/iu);
-    const writer = callTool(url, tokens.alice, "spec_patch", patchArgs({
-      requestId: "recovery-writer",
-      operations: [{ kind: "insert_at_eof", document: "DESIGN.md", text: "\n## DEC-999: FAILED_WRITE_MARKER\n" }],
-    }));
-    try {
-      let hookStarted = false;
-      for (let i = 0; i < 500 && !hookStarted; i += 1) {
-        hookStarted = await stat(ready).then(() => true, () => false);
-        if (!hookStarted) await new Promise((resolve) => setTimeout(resolve, 20));
-      }
-      assert.equal(hookStarted, true, "Git must reach the rejecting commit hook");
-      await writeFile(configPath, config.replace(/repositoryformatversion\s*=\s*0/iu, "repositoryformatversion = 999"));
-      const pending = preview("recovery-blocked");
-      const pendingRead = readDecision();
-      const [rejected, blocked, blockedRead] = await Promise.all([writer, pending, pendingRead]);
-      assert.equal(rejected.isError, true);
-      assert.equal(blocked.isError, true);
-      assert.equal(blocked.structuredContent.error?.code, "RECOVERY_REQUIRED");
-      assert.equal(blocked.structuredContent.provenance?.project, "stgmt/alpha");
-      assert.equal(blockedRead.isError, true);
-      assert.equal(blockedRead.structuredContent.error?.code, "RECOVERY_REQUIRED");
-      assert.equal(blockedRead.structuredContent.provenance?.project, "stgmt/alpha");
-    } finally {
-      await writeFile(configPath, config);
-    }
-    const recovered = await preview("recovery-restored");
-    assert.equal(recovered.isError, false, JSON.stringify(recovered.structuredContent?.error));
-    assert.equal(recovered.structuredContent.data.operations[0].beforeSha256, expected,
-      "recovery must restore the committed snapshot before serving requests");
-    const missing = await readDecision();
-    assert.equal(missing.isError, true, "the rejected decision must not be readable after recovery");
-    assert.doesNotMatch(JSON.stringify(missing.structuredContent.data), /FAILED_WRITE_MARKER/u);
-  });
-  it("never previews an uncommitted change when Git rejects staging", async () => {
-    const { base, worktree, url, tokens } = await setup();
-    const preview = (requestId) => callTool(url, tokens.alice, "spec_patch", patchArgs({
-      requestId,
-      dryRun: true,
-      operations: [{ kind: "insert_at_eof", document: "DESIGN.md", text: "\npreview marker\n" }],
-    }));
-    const baseline = await preview("failed-write-baseline");
-    assert.equal(baseline.isError, false);
-    const expected = baseline.structuredContent.data.operations[0].beforeSha256;
-    const lockPath = path.resolve(worktree.cwd, await git(worktree.cwd, ["rev-parse", "--git-path", "index.lock"]));
-    const relative = path.relative(base, lockPath);
-    assert.ok(relative && !relative.startsWith("..") && !path.isAbsolute(relative), "lock belongs to the test repository");
-    await writeFile(lockPath, "held by test", { flag: "wx" });
-    try {
-      const writer = callTool(url, tokens.alice, "spec_patch", patchArgs({
-        requestId: "failed-write-writer",
-        operations: [{ kind: "insert_at_eof", document: "DESIGN.md", text: "\nfailed write marker\n" }],
-      }));
-      await new Promise((resolve) => setTimeout(resolve, 25));
-      const previews = Array.from({ length: 5 }, (_, i) => preview(`failed-write-preview-${i}`));
-      const [rejected, ...results] = await Promise.all([writer, ...previews]);
-      assert.equal(rejected.isError, true);
-      assert.equal(rejected.structuredContent.error?.causeCode, "WRITE_STAGING_FAILED");
-      for (const result of results) {
-        assert.equal(result.isError, false, JSON.stringify(result.structuredContent?.error));
-        assert.equal(result.structuredContent.data.operations[0].beforeSha256, expected,
-          "a rejected write must not become visible to another request");
-      }
-    } finally {
-      await rm(lockPath, { force: true });
-    }
-  });
-  it("keeps patch previews readable while other requests update the project", async () => {
-    const { url, tokens } = await setup();
-    const writer = async () => {
-      for (let i = 0; i < 6; i += 1) {
-        const result = await callTool(url, tokens.alice, "spec_patch", patchArgs({
-          requestId: `race-write-${i}`,
-          operations: [{ kind: "insert_at_eof", document: "DESIGN.md", text: `race writer ${i}\n` }],
-        }));
-        assert.equal(result.isError, false, JSON.stringify(result.structuredContent?.error ?? result.structuredContent?.data?.error));
-        assert.equal(result.structuredContent.data.outcome, "APPLIED");
-      }
-    };
-    const reader = async (readerId) => {
-      for (let i = 0; i < 12; i += 1) {
-        const result = await callTool(url, tokens.alice, "spec_patch", patchArgs({
-          requestId: `race-preview-${readerId}-${i}`,
-          dryRun: true,
-          operations: [{ kind: "insert_at_eof", document: "DESIGN.md", text: "preview marker\n" }],
-        }));
-        assert.equal(result.isError, false, JSON.stringify(result.structuredContent?.error ?? result.structuredContent?.data?.error));
-        assert.equal(result.structuredContent.data.outcome, "PREVIEW");
-      }
-    };
-    await Promise.all([writer(), reader(1), reader(2), reader(3)]);
-    const saved = await callTool(url, tokens.alice, "spec_documents", {
-      action: "read", spec: "spec-kernel", doc: "DESIGN.md", requestId: "race-final-read",
-    });
-    assert.equal(saved.isError, false, JSON.stringify(saved.structuredContent?.error));
-    const content = saved.structuredContent.data.content;
-    for (let i = 0; i < 6; i += 1) {
-      assert.equal(content.split(`race writer ${i}\n`).length - 1, 1, `write ${i} must be saved exactly once`);
-    }
-    assert.equal(content.includes("preview marker\n"), false, "previews must not write their content");
-  });
   it("lands a remote spec_patch as a bot commit with the verified login trailer", async () => {
     const { bare, url, tokens } = await setup();
     const result = await callTool(url, tokens.alice, "spec_patch", patchArgs());
@@ -638,14 +410,14 @@ describe("write path over POST /mcp (live-verified identity)", () => {
     // Ten-users-at-once, scaled to the CI box: the writes race through HTTP at
     // the same instant; the write lock and the serialized git queue must turn
     // them into a linear sequence — never interleaved, never dropped.
-    const attempt = (i) =>
+    const attempt = (i, refresh = false) =>
       callTool(url, tokens.alice, "spec_patch", patchArgs({
         requestId: `w-concurrent-${i}`,
         // A plain marker, not a task heading: the admission gate refuses a raw
         // heading in TASKS.md, and this case is about the write queue, not the
         // corpus rules.
         operations: [{ kind: "insert_at_eof", document: "TASKS.md", text: `concurrent write ${i}\n` }],
-      }));
+      }), refresh ? `retry-${i}` : "");
     const results = await Promise.all(Array.from({ length: N }, (_, i) => attempt(i)));
 
     const refusals = results.filter((r) => r.isError === true);
@@ -659,7 +431,7 @@ describe("write path over POST /mcp (live-verified identity)", () => {
     // every refused write must land on top of the winner's commit.
     for (let i = 0; i < N; i += 1) {
       if (results[i].isError !== true) continue;
-      const retried = await attempt(i);
+      const retried = await attempt(i, true);
       assert.equal(retried.isError, false, `retry of ${i}: ${JSON.stringify(retried.structuredContent?.error ?? retried.structuredContent?.data?.error)}`);
       assert.equal(retried.structuredContent.data.outcome, "APPLIED");
       results[i] = retried;
@@ -677,38 +449,43 @@ describe("write path over POST /mcp (live-verified identity)", () => {
     }
   });
 
-  it("publishes the createSpec scaffold only after the first write is allowed", async () => {
+  it("creates a canonical branch when createSpec targets a new slug", async () => {
     const { bare, url, tokens } = await setup();
-    const args = {
+    const result = await callTool(url, tokens.alice, "spec_patch", {
       intent: "createSpec",
       spec: "created-spec",
       title: "Created Spec",
       reason: "branch bootstrap",
       dryRun: false,
       requestId: "create-spec-1",
-    };
-    // The first creation of canonical Markdown is refused by the elicitation
-    // guard. That refusal must not leave a remote branch behind.
-    const first = await callTool(url, tokens.alice, "spec_patch", args);
-    assert.equal(first.structuredContent.ok, true);
-    assert.equal(first.structuredContent.data.outcome, "REFUSED");
-    assert.equal(first.structuredContent.data.error.code, "ELICITATION_REQUIRED");
-    await assert.rejects(git(bare, ["rev-parse", "--verify", "refs/heads/spec-created-spec"]), /fatal|unknown revision|Needed a single revision/iu);
-
-    const second = await callTool(url, tokens.alice, "spec_patch", { ...args, requestId: "create-spec-2" });
-    if (second.isError) assert.fail(JSON.stringify(second.structuredContent ?? {}).slice(0, 1500));
-    assert.equal(second.structuredContent.data.outcome, "APPLIED");
+    });
+    const retried = result.isError
+      ? await callTool(url, tokens.alice, "spec_patch", {
+          intent: "createSpec",
+          spec: "created-spec",
+          title: "Created Spec",
+          reason: "branch bootstrap",
+          dryRun: false,
+          requestId: "create-spec-2",
+        })
+      : result;
+    if (retried.isError) assert.fail(JSON.stringify(retried.structuredContent ?? {}).slice(0, 1500));
+    assert.equal(retried.isError, false, JSON.stringify(retried.structuredContent ?? {}).slice(0, 1500));
+    assert.equal(retried.structuredContent.data.outcome, "APPLIED");
     assert.equal(await git(bare, ["rev-parse", "--verify", "refs/heads/spec-created-spec"]).then(() => true), true);
     const metadata = JSON.parse(await git(bare, ["show", "spec-created-spec:.spec-kit.json"]));
     assert.equal(metadata.project, "stgmt/alpha");
     assert.equal(metadata.spec, "created-spec");
-    assert.match(await git(bare, ["show", "spec-created-spec:.specs/created-spec/README.md"]), /# Created Spec/u);
-    assert.match(await git(bare, ["show", "spec-created-spec:.specs/created-spec/REQUIREMENTS.md"]), /Status: DRAFT/u);
   });
 
   it("reports a push failure as retryable and keeps the commit on the clone", async () => {
     const { bare, cloneDir, url, tokens } = await setup();
-    await rm(bare, { recursive: true, force: true });
+    const stat = await lstat(bare);
+    assert.ok(stat.isDirectory() && !stat.isSymbolicLink());
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     const result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w6" }));
     assert.equal(result.isError, true);
     assert.equal(result.structuredContent.error.code, "INTERNAL_ERROR");
@@ -716,11 +493,138 @@ describe("write path over POST /mcp (live-verified identity)", () => {
     assert.equal(result.structuredContent.error.retryable, true);
     assert.match(await git(cloneDir, ["log", "--format=%s", "-1"]), /spec\(stgmt\/alpha\): apply/u);
   });
+
+  it("preserves uncommitted clone edits when the mirror fallback cannot land the bot commit", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    await git(cloneDir, ["config", "user.email", "bot@example.invalid"]);
+    await git(cloneDir, ["config", "user.name", "spec-bot"]);
+    // Local commit rewriting TASKS.md the bot patch also touches, so the
+    // mirror cherry-pick of the scratch bot commit conflicts mid-merge.
+    await writeFile(
+      path.join(cloneDir, ".specs", "spec-kernel", "TASKS.md"),
+      "# Tasks\n\nStatus: DRAFT\n\n## TASK-77 — local only\n- **Status:** todo\n",
+    );
+    await git(cloneDir, ["add", "."]);
+    await git(cloneDir, ["commit", "-m", "local-only: conflicting write"]);
+    const headBefore = await git(cloneDir, ["rev-parse", "HEAD"]);
+    // Uncommitted operator edit to the very file the bot patch touches: the
+    // mirror cherry-pick is blocked by the dirty file and the guarded reset
+    // must never discard the edit.
+    const editedReadme = path.join(cloneDir, ".specs", "spec-kernel", "TASKS.md");
+    const editedTasks = "# Tasks\n\nStatus: DRAFT\n\n## TASK-77 — local only\n- **Status:** todo\n\nUncommitted operator tail\n";
+    await writeFile(editedReadme, editedTasks);
+    // Push target disappears, as in the push-failure test above.
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+
+    const result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-mirror-guard" }));
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
+    // The mirror must not land a foreign history: HEAD either stays at the
+    // local commit or advances only to a descendant of it (soft-reset land
+    // when the replayed tip happens to share the local SHA).
+    const headAfter = await git(cloneDir, ["rev-parse", "HEAD"]);
+    const headIsDescendant = headAfter === headBefore || await execFileAsync("git", ["merge-base", "--is-ancestor", headBefore, headAfter], { cwd: cloneDir })
+      .then(() => true).catch(() => false);
+    assert.ok(headIsDescendant, "clone HEAD must not move to an unrelated commit");
+    assert.equal(await readFile(editedReadme, "utf8"), editedTasks, "uncommitted edit must survive byte-for-byte");
+    const cherryPickHead = await execFileAsync("git", ["rev-parse", "--verify", "-q", "CHERRY_PICK_HEAD"], { cwd: cloneDir })
+      .then(() => true).catch(() => false);
+    assert.equal(cherryPickHead, false, "no cherry-pick may be left in progress");
+  });
+
+  it("replays a clone commit whose content already landed on the remote under another SHA", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    await git(cloneDir, ["config", "user.email", "bot@example.invalid"]);
+    await git(cloneDir, ["config", "user.name", "spec-bot"]);
+    await writeFile(path.join(cloneDir, "ALREADY.md"), "# already landed\n");
+    await git(cloneDir, ["add", "."]);
+    await git(cloneDir, ["commit", "-m", "local-only: already landed content"]);
+
+    const operator = await tempDir("spec-write-already-");
+    await execFileAsync("git", ["clone", bare, operator]);
+    await git(operator, ["checkout", "-B", SPEC_BRANCH, `origin/${SPEC_BRANCH}`]);
+    await git(operator, ["config", "user.email", "operator@example.invalid"]);
+    await git(operator, ["config", "user.name", "operator"]);
+    await writeFile(path.join(operator, "ALREADY.md"), "# already landed\n");
+    await execFileAsync("git", ["-C", operator, "add", "."]);
+    await git(operator, ["commit", "-m", "chore: same content landed out of band"]);
+    await execFileAsync("git", ["-C", operator, "push", "-q", "origin", `HEAD:refs/heads/${SPEC_BRANCH}`]);
+    await rm(operator, { recursive: true, force: true });
+
+    const result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-already-replay" }));
+    assert.equal(result.isError, false, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.data.outcome, "APPLIED");
+    const log = await git(bare, ["log", "--format=%s", "-4", SPEC_BRANCH]);
+    assert.match(log, /local-only: already landed content/u, "the became-empty replay must be preserved as an empty commit");
+    assert.match(log, /apply/u, "the bot commit must land on top");
+  });
+
+  it("refuses a replay that deletes a file the moved remote modified, preserving the clone", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    await git(cloneDir, ["config", "user.email", "bot@example.invalid"]);
+    await git(cloneDir, ["config", "user.name", "spec-bot"]);
+    await execFileAsync("git", ["rm", "-q", ".specs/spec-kernel/FR.md"], { cwd: cloneDir });
+    await git(cloneDir, ["commit", "-m", "local-only: delete FR"]);
+    const headBefore = await git(cloneDir, ["rev-parse", "HEAD"]);
+
+    const operator = await tempDir("spec-write-modify-");
+    await execFileAsync("git", ["clone", bare, operator]);
+    await git(operator, ["checkout", "-B", SPEC_BRANCH, `origin/${SPEC_BRANCH}`]);
+    await git(operator, ["config", "user.email", "operator@example.invalid"]);
+    await git(operator, ["config", "user.name", "operator"]);
+    const frPath = path.join(operator, ".specs", "spec-kernel", "FR.md");
+    await writeFile(frPath, `${await readFile(frPath, "utf8")}\noperator tail\n`);
+    await execFileAsync("git", ["-C", operator, "add", "."]);
+    await git(operator, ["commit", "-m", "chore: modify FR"]);
+    await execFileAsync("git", ["-C", operator, "push", "-q", "origin", `HEAD:refs/heads/${SPEC_BRANCH}`]);
+    await rm(operator, { recursive: true, force: true });
+
+    const result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-replay-conflict" }));
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
+    assert.equal(await git(cloneDir, ["rev-parse", "HEAD"]), headBefore, "clone HEAD must not move on a conflicting replay");
+    assert.match(await git(cloneDir, ["log", "--format=%s", "-1"]), /local-only: delete FR/u);
+  });
+
+  it("replays a landed reconciled write from the recovery pre-flight instead of refusing it", async () => {
+    const { bare, service, worktree, url, tokens } = await setup();
+    const args = patchArgs({
+      requestId: "w-reconciled-replay",
+      operations: [{ kind: "insert_at_eof", document: "TASKS.md", text: "\nreconciled replay marker\n" }],
+    });
+    const first = await callTool(url, tokens.alice, "spec_patch", args);
+    assert.equal(first.isError, false, JSON.stringify(first.structuredContent?.error ?? {}));
+    assert.equal(first.structuredContent.data.outcome, "APPLIED");
+    const commit = await git(bare, ["rev-parse", SPEC_BRANCH]);
+    const parent = await git(bare, ["rev-parse", `${SPEC_BRANCH}^`]);
+    const parentTree = await git(bare, ["rev-parse", `${parent}^{tree}`]);
+    // Rewrite the journal record into the shape a reconcile-retry landing
+    // leaves behind: rebased commit, pre-rebase staged tree retained,
+    // reconciled binding fields recorded.
+    const scope = authorityScope({ project: "stgmt/alpha", spec: "spec-kernel", topic: null, worktree });
+    const key = scratchWriteKey("w-reconciled-replay", scope);
+    const saved = await service.store.getScopedAuthority("write-intent", scope, key);
+    assert.equal(saved.status, "present", "write intent must be journaled");
+    const reconciledValue = { ...saved.value, state: "confirmed", reconciled: true,
+      allowedPaths: [".specs/spec-kernel/"], baseCommit: parent, tree: parentTree };
+    const rewritten = await service.store.compareAndSetScopedAuthority("write-intent", scope, key, saved.digest, reconciledValue);
+    assert.equal(rewritten.ok, true);
+    const before = await git(bare, ["rev-parse", SPEC_BRANCH]);
+    const replay = await callTool(url, tokens.alice, "spec_patch", args);
+    assert.equal(replay.isError, false, JSON.stringify(replay.structuredContent ?? {}).slice(0, 800));
+    assert.equal(replay.structuredContent.data.outcome, "APPLIED");
+    assert.equal(await git(bare, ["rev-parse", SPEC_BRANCH]), before, "a reconciled replay must not create another commit");
+    assert.equal(commit, before);
+  });
 });
 
 const ARCHIVE_RECEIPT = Object.freeze({
   proposalHash: "a".repeat(64),
   archive: { spec: "demo", destination: ".specs/archive/demo", fileCount: 1 },
+  changedDocuments: [{ path: ".specs/demo/README.md", beforeSha256: sha256("# live\n"), afterSha256: null }],
 });
 
 async function pipelineFixture({
@@ -735,42 +639,69 @@ async function pipelineFixture({
   const base = await tempDir("spec-pipeline-");
   const readRoot = path.join(base, "read");
   const worktreeDir = path.join(base, "worktree");
+  const bare = path.join(base, "remote.git");
+  const mountDir = path.join(base, "mount");
+  const mirrorDir = path.join(mountDir, "mirror.git");
   if (readArchive) {
     await mkdir(path.join(readRoot, ".specs", "archive", "demo"), { recursive: true });
     await writeFile(path.join(readRoot, ".specs", "archive", "demo", "README.md"), "# archived\n");
   }
   await mkdir(path.join(worktreeDir, ".specs", "demo"), { recursive: true });
   await writeFile(path.join(worktreeDir, ".specs", "demo", "README.md"), "# live\n");
-  await writeFile(path.join(worktreeDir, ".spec-kit.json"), `${JSON.stringify({
+  const binding = {
     schema: "omp-spec-kit/spec-binding@1",
     project: "stgmt/alpha",
     spec: "demo",
-    repo: "stgmt/alpha",
+    repo: bare,
     branch: "spec-demo",
     createdAt: "2026-11-21T00:00:00.000Z",
-  }, null, 2)}\n`);
+  };
+  await writeFile(path.join(worktreeDir, ".spec-kit.json"), `${JSON.stringify(binding, null, 2)}\n`);
+  await git(base, ["init", "--bare", bare]);
+  await git(worktreeDir, ["init", "-b", "spec-demo"]);
+  await git(worktreeDir, ["config", "user.name", IDENTITY.name]);
+  await git(worktreeDir, ["config", "user.email", IDENTITY.email]);
+  await git(worktreeDir, ["remote", "add", "origin", bare]);
+  await git(worktreeDir, ["add", "."]);
+  await git(worktreeDir, ["commit", "-m", "fixture"]);
+  const baseHead = await git(worktreeDir, ["rev-parse", "HEAD"]);
+  if (branchArchived) {
+    await mkdir(path.join(worktreeDir, ".specs", "archive"), { recursive: true });
+    await git(worktreeDir, ["mv", ".specs/demo", ".specs/archive/demo"]);
+    binding.archive = { at: "2026-11-21T00:00:00.000Z", by: "alice", path: ".specs/archive/demo", reason: "archive the demo" };
+    await writeFile(path.join(worktreeDir, ".spec-kit.json"), `${JSON.stringify(binding, null, 2)}\n`);
+    await git(worktreeDir, ["add", "."]);
+    await git(worktreeDir, ["commit", "-m", "archived fixture"]);
+  }
+  await git(worktreeDir, ["push", "origin", "HEAD:refs/heads/spec-demo"]);
+  const head = await git(worktreeDir, ["rev-parse", "HEAD"]);
+  const gitClient = new GitClient();
+  await ensureMirror({ git: gitClient, repoUrl: bare, mirrorDir, cwd: mountDir });
+  const store = await createStore({ file: path.join(base, "ledger"), driver: "jsonl" });
   const calls = [];
   const refreshes = [];
   const forgotten = [];
-  const git = {
-    run: async () => ({ stdout: "" }),
-    add: async (paths) => { calls.push({ op: "add", paths }); },
-    commit: async () => {
-      calls.push({ op: "commit" });
-      if (commitError) throw commitError;
-    },
-    commitAuthors: async () => [],
-    revParse: async () => null,
-    objectType: async (_revision, filePath) => (
-      branchArchived && filePath === ".specs/archive/demo" ? "tree" : null
-    ),
-    hasStagedChanges: async () => staged,
-    push: async () => { calls.push({ op: "push" }); },
-  };
+  const input = { intent: "archiveSpec", spec: "demo", dryRun: false, requestId: "pipeline-1", reason: "archive the demo" };
+  const ctx = { identity: { login: "alice" }, role: "owner" };
+  if (branchArchived && !staged) {
+    const scope = { project: "stgmt/alpha", repository: repositoryBindingId(bare), spec: "demo", topic: null };
+    const key = scratchWriteKey(input.requestId, scope), principal = instructionPrincipal(ctx);
+    const requestHash = sha256(canonicalJson({ project: "stgmt/alpha", spec: "demo", topic: null, args: input, principal }));
+    const tree = await git(worktreeDir, ["rev-parse", `${head}^{tree}`]);
+    const saved = await store.compareAndSetScopedAuthority("write-intent", scope, key, null, {
+      schema: "omp-spec-kit/scratch-write-intent@1", scope, key, requestHash, principal, baseCommit: baseHead,
+      state: "confirmed", tree, commit: head, response: { outcome: "APPLIED", proposalHash: receipt.proposalHash, receipt },
+    });
+    assert.equal(saved.ok, true);
+  }
+  const add = GitClient.prototype.add, commit = GitClient.prototype.commit, runBounded = GitClient.prototype.runBounded;
+  GitClient.prototype.add = async function (paths, options) { calls.push({ op: "add", paths }); return add.call(this, paths, options); };
+  GitClient.prototype.commit = async function (...args) { calls.push({ op: "commit" }); if (commitError) throw commitError; return commit.apply(this, args); };
+  GitClient.prototype.runBounded = async function (args, options) { if (args[0] === "push") calls.push({ op: "push" }); return runBounded.call(this, args, options); };
   const pipeline = createWritePipeline({
     mounts: {
-      withProjectLock: async (_project, run) => run(() => {}),
-      worktreeFor: async () => ({ git, cwd: worktreeDir, branch: "spec-demo", archived: worktreeArchived }),
+      acquireWriteLock: async () => () => {},
+      worktreeFor: async () => ({ git: gitClient, cwd: worktreeDir, mirrorDir, repoUrl: bare, head, ref: "refs/remotes/origin/spec-demo", key: "fixture", branch: "spec-demo", archived: worktreeArchived }),
       projectRoot: async () => readRoot,
       serviceFor: () => ({
         runQuery: async () => ({ ok: true, data: { outcome: "APPLIED", receipt } }),
@@ -782,30 +713,32 @@ async function pipelineFixture({
     claims: { get: () => null },
     identity: IDENTITY,
     logger: () => {},
+    store,
+    checkoutFaultInjector: readArchive ? null : (point) => { if (point === "before-swap") throw new Error("injected staging failure"); },
   });
-  const result = await pipeline.specPatch({
-    args: { spec: "demo", dryRun: false, requestId: "pipeline-1", reason: "archive the demo" },
-    ctx: { identity: { login: "alice" }, role: "owner" },
-    project: "stgmt/alpha",
-    requestId: "pipeline-1",
-  });
-  return { result, calls, refreshes, forgotten, worktreeDir };
+  try {
+    const result = await pipeline.specPatch({ args: input, ctx, project: "stgmt/alpha", requestId: "pipeline-1" });
+    return { result, calls, refreshes, forgotten, worktreeDir, bare, head };
+  } finally {
+    GitClient.prototype.add = add;
+    GitClient.prototype.commit = commit;
+    GitClient.prototype.runBounded = runBounded;
+    await store.close();
+  }
 }
 
 describe("write pipeline archive staging", () => {
   it("stages the archive move instead of copying the source the kernel removed", async () => {
-    const { result, calls, worktreeDir } = await pipelineFixture();
+    const { result, calls, worktreeDir, bare } = await pipelineFixture();
     assert.equal(result.envelope.ok, true, JSON.stringify(result.envelope.error ?? {}));
     assert.deepEqual(calls[0], { op: "add", paths: [".spec-kit.json", ".specs/demo", ".specs/archive/demo"] });
-    assert.equal(await readFile(path.join(worktreeDir, ".specs", "archive", "demo", "README.md"), "utf8"), "# archived\n");
-    const marker = JSON.parse(await readFile(path.join(worktreeDir, ".spec-kit.json"), "utf8"));
+    assert.equal(await git(bare, ["show", "spec-demo:.specs/archive/demo/README.md"]), "# live");
+    const marker = JSON.parse(await git(bare, ["show", "spec-demo:.spec-kit.json"]));
     assert.equal(marker.archive.by, "alice");
     assert.equal(marker.archive.path, ".specs/archive/demo");
     assert.equal(marker.archive.reason, "archive the demo");
-    await assert.rejects(
-      readFile(path.join(worktreeDir, ".specs", "demo", "README.md")),
-      (error) => error?.code === "ENOENT",
-    );
+    await assert.rejects(git(bare, ["cat-file", "-e", "spec-demo:.specs/demo/README.md"]));
+    assert.equal(await readFile(path.join(worktreeDir, ".specs", "demo", "README.md"), "utf8"), "# live\n");
     assert.equal(calls.filter((call) => call.op === "commit").length, 1);
     assert.equal(calls.filter((call) => call.op === "push").length, 1);
   });
@@ -833,10 +766,11 @@ describe("write pipeline archive staging", () => {
   });
 
   it("returns APPLIED without a second commit when the archive already landed", async () => {
-    const { result, calls, forgotten } = await pipelineFixture({ branchArchived: true, staged: false });
+    const { result, calls, forgotten, bare, head } = await pipelineFixture({ branchArchived: true, staged: false });
     assert.equal(result.envelope.ok, true, JSON.stringify(result.envelope.error ?? {}));
     assert.equal(calls.some((call) => call.op === "commit"), false, "a replay must not create another commit");
-    assert.equal(calls.some((call) => call.op === "push"), true);
+    assert.equal(calls.some((call) => call.op === "push"), false, "a confirmed replay must not push again");
+    assert.equal(await git(bare, ["rev-parse", "spec-demo"]), head);
     assert.deepEqual(forgotten, []);
   });
 

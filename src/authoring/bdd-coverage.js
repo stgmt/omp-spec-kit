@@ -2,7 +2,11 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { scanBlocks } from "../kernel/parsers/md-blocks.js";
 import { criterionParent, extractReferenceTarget, isValidSpecSlug } from "../kernel/identity.js";
+import { tokenizeTargets } from "../kernel/parsers/markdown.js";
 import { canonicalJson, sha256 } from "./transactions.js";
+import { DEFAULT_LIMITS } from "../kernel/limits.js";
+import { localGitEnvironment } from "./git-environment.js";
+import { taskReferenceLinks } from "./task-reference-links.js";
 
 const git = promisify(execFile);
 const schema = "omp-spec-kit/bdd-coverage@1";
@@ -84,8 +88,128 @@ function validateMap(map, stored) {
   return null;
 }
 
+// Used by the hosted authority before accepting a persisted coverage map.
+export function validateStoredCoverageMap(map) { return validateMap(map, true); }
+
 function context(graph, spec) {
   return new Map(graph.nodes.filter((node) => node.specSlug === spec).map((node) => [node.localId, node]));
+}
+
+// The same dependency set is used when work is started and when reviewed
+// content underlying that work changes. Coverage follows the approved scope;
+// scenario ids are not limited to those tagged @spec-ready.
+export function taskSemanticDependencies({ graph, spec, task, approved, requirementsOverride = null }) {
+  const nodes = context(graph, spec);
+  const linkAnalysis = requirementsOverride === null ? taskReferenceLinks({ graph, task }) : { links: [], spans: [], findings: [] };
+  const taskReferences = (graph.referenceOccurrences ?? []).filter((entry) => entry.sourceCanonicalId === task?.canonicalId &&
+    ["REFS", "IMPLEMENTS"].includes(entry.requestedEdgeType));
+  const overlapsLink = (entry) => linkAnalysis.spans.some((span) => entry.span?.path === task?.span?.path &&
+    entry.span.startOffset < span.endOffset && span.startOffset < entry.span.endOffset);
+  const nonLinkReferences = taskReferences.filter((entry) => !overlapsLink(entry));
+  // Local identities may be written with their own spec prefix, but a
+  // reference to another spec must remain qualified. Dropping its prefix can
+  // make an unrelated local FR with the same number appear reviewed.
+  const normalize = (value) => {
+    const target = String(value ?? "");
+    return target.startsWith(`${spec}:`) ? target.slice(spec.length + 1) : target;
+  };
+  const requirementFor = (value) => {
+    const target = normalize(value);
+    const separator = target.indexOf(":");
+    const owner = separator < 0 ? "" : target.slice(0, separator + 1);
+    const localId = separator < 0 ? target : target.slice(separator + 1);
+    const parent = criterion.test(localId) ? criterionParent(localId)?.parentLocalId : localId;
+    return requirement.test(parent ?? "") ? `${owner}${parent}` : null;
+  };
+  let unindexedDirect = false, invalidDirect = false;
+  const requirementLinks = linkAnalysis.links.filter((link) => link.field === "Requirements");
+  const insideRequirementLink = (value) => {
+    if (typeof value !== "string" || !value || typeof task?.body !== "string" || !Number.isInteger(task?.span?.endOffset)) return false;
+    const bodyBase = task.span.endOffset + 1;
+    let at = -1, inside = false, outside = false;
+    while ((at = task.body.indexOf(value, at + 1)) !== -1) {
+      const start = bodyBase + at, end = start + value.length;
+      if (requirementLinks.some((link) => start >= link.span.startOffset && end <= link.span.endOffset)) inside = true;
+      else outside = true;
+    }
+    return inside && !outside;
+  };
+  const direct = requirementsOverride !== null ? [] : (task?.attributes?.requirements ?? []).flatMap((value) => {
+    if (typeof value !== "string") { invalidDirect = true; return []; }
+    let remaining = value;
+    let linked = insideRequirementLink(value);
+    for (const link of requirementLinks) {
+      if (remaining.includes(link.sourceText)) {
+        remaining = remaining.split(link.sourceText).join(" ");
+        linked = true;
+      }
+    }
+    const targets = [];
+    for (const { text } of tokenizeTargets(remaining)) {
+      if (insideRequirementLink(text)) { linked = true; continue; }
+      const candidate = text.replace(/^[`'"(]+|[`'");]+$/gu, "");
+      const target = extractReferenceTarget(text)?.target ?? null;
+      const explicit = /^(?:[A-Za-z0-9._-]+:)?(?:FR|NFR|AC)-[A-Za-z0-9._-]+$/u.test(candidate);
+      if (explicit && (!target || target !== candidate || !requirementFor(target))) invalidDirect = true;
+      if (!target || !requirementFor(target)) continue;
+      if (requirementLinks.length && !nonLinkReferences.some((entry) => entry.rawTarget === target)) {
+        unindexedDirect = true;
+        continue;
+      }
+      targets.push(target);
+    }
+    if (!targets.length && !linked && !unindexedDirect) invalidDirect = true;
+    return targets;
+  });
+  const edges = nonLinkReferences.map((entry) => entry.rawTarget);
+  if (requirementsOverride !== null && !Array.isArray(requirementsOverride)) throw new TypeError("requirementsOverride must be an array");
+  const selected = (requirementsOverride ?? [...direct, ...edges, ...linkAnalysis.links.map((link) => link.target)]).map(requirementFor);
+  if (requirementsOverride !== null && selected.some((id) => !id || id.includes(":"))) {
+    throw new TypeError("requirementsOverride must contain requirements from the selected specification");
+  }
+  const requirements = [...new Set([...selected.filter(Boolean),
+    ...(linkAnalysis.findings.length || unindexedDirect || invalidDirect ? ["<invalid-requirement-link>"] : [])])];
+  const scope = task?.attributes?.coverageScope ?? null;
+  const named = scope !== null ? approved?.scopes?.[scope] : null;
+  const namedMatches = named && Array.isArray(named.requirements) && sameIds(named.requirements, requirements);
+  const outcomes = Object.entries(approved?.outcomes ?? {}).filter(([id, outcome]) =>
+    scope !== null ? namedMatches && named.outcomes?.includes(id)
+      : (outcome.requirements ?? []).some((requirementId) => requirements.includes(requirementId)));
+  // The local review map cannot establish that foreign content was reviewed.
+  // Keep the foreign requirement in `requirements` so the BDD gate refuses
+  // until a scoped cross-spec authority check is available.
+  const localIds = new Set(requirements.filter((id) => requirement.test(id)));
+  for (const [, outcome] of outcomes) {
+    for (const id of [...(outcome.requirements ?? []), ...(outcome.criteria ?? [])]) localIds.add(id);
+    if (outcome.rule) localIds.add(outcome.rule);
+    const rule = nodes.get(outcome.rule);
+    const reference = outcome.scenario ?? rule?.attributes?.refs?.[outcome.outcome];
+    if (typeof reference === "string") {
+      const scenarioId = reference.split("#")[0];
+      localIds.add(scenarioId);
+      const scenario = nodes.get(scenarioId);
+      if (scenario?.attributes?.storyId) localIds.add(scenario.attributes.storyId);
+      if (scenario?.attributes?.caseId) localIds.add(scenario.attributes.caseId);
+    }
+  }
+  // A criterion attached to a covered requirement is part of the reviewed
+  // contract even when the map names only the requirement itself.
+  for (const node of nodes.values()) {
+    if (node.kind === "ACCEPTANCE_CRITERION" && localIds.has(node.attributes?.parentLocalId)) localIds.add(node.localId);
+  }
+  const ids = new Set([...localIds].map((id) => nodes.get(id)?.canonicalId).filter(Boolean));
+  for (const node of nodes.values()) {
+    if (node.kind === "DOCUMENT" && node.documentKind === "DESIGN") ids.add(node.canonicalId);
+    if (node.kind !== "DECISION") continue;
+    const linked = (graph.referenceOccurrences ?? []).some((entry) => entry.sourceCanonicalId === node.canonicalId &&
+      localIds.has(normalize(entry.rawTarget)));
+    if (linked) ids.add(node.canonicalId);
+  }
+  if (task?.canonicalId) ids.add(task.canonicalId);
+  return { ids: [...ids].sort(), requirements, scope,
+    ...(linkAnalysis.findings.length || unindexedDirect || invalidDirect ? { linkFindings: linkAnalysis.findings.length ? linkAnalysis.findings :
+      [{ code: unindexedDirect ? "CROSS_SPEC_REFERENCE_UNINDEXED" : "CROSS_SPEC_DEPENDENCY_INVALID",
+        message: unindexedDirect ? "A declared task requirement was not indexed outside a Markdown link" : "A declared task requirement is malformed" }] } : {}) };
 }
 
 function outcomeMaterial(item, nodes) {
@@ -146,11 +270,17 @@ export async function localApprovedCoverage(root, spec) {
     const bindings = JSON.parse(process.env.OMP_SPEC_KIT_APPROVED_COVERAGE_REFS ?? "{}");
     const commit = Object.hasOwn(bindings, spec) ? bindings[spec] : null;
     if (!matches(commit, /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u)) return null;
-    const { stdout } = await git("git", ["show", `${commit}:.specs/${spec}/ACCEPTANCE_CRITERIA.md`], {
-      cwd: root, timeout: 5_000, maxBuffer: 2 * 1024 * 1024, windowsHide: true,
+    const { stdout } = await git("git", ["show", `${commit}:./.specs/${spec}/ACCEPTANCE_CRITERIA.md`], {
+      cwd: root, env: localGitEnvironment(), timeout: 5_000, maxBuffer: DEFAULT_LIMITS.maxBytesPerDocument + 1, windowsHide: true,
     });
+    if (Buffer.byteLength(stdout, "utf8") > DEFAULT_LIMITS.maxBytesPerDocument) {
+      throw Object.assign(new Error("The committed acceptance criteria exceed the supported document limit"), { code: "BDD_COVERAGE_UNAVAILABLE" });
+    }
     return coverageRegion(stdout).map;
-  } catch {
+  } catch (caught) {
+    if (caught?.code === "BDD_COVERAGE_UNAVAILABLE" || caught?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+      throw Object.assign(new Error("The committed acceptance criteria exceed the supported document limit"), { code: "BDD_COVERAGE_UNAVAILABLE" });
+    }
     return null;
   }
 }
@@ -219,14 +349,20 @@ export function changedTaskCoverageFindings({ baseline, graph, spec, proposed, a
   });
 }
 
-export function changedReadyCoverageFindings({ baseline, graph, spec, proposed, approved }) {
+export function changedReadyCoverageFindings({ baseline, graph, spec, proposed, approved, draftTopic = false, preservedScenarioIds = [] }) {
   const ready = (state) => state.nodes.filter((node) => node.specSlug === spec &&
     node.kind === "SCENARIO" && node.attributes.ready);
   const shape = (node) => canonicalJson({
     path: node.span.path, tags: node.attributes.tags, pickles: node.attributes.pickles,
   });
   const previous = new Map(ready(baseline).map((node) => [node.localId, shape(node)]));
-  const selected = ready(graph).filter((node) => previous.get(node.localId) !== shape(node));
+  // A topic is a draft: an inherited ready marker may accompany a changed
+  // example while an owner prepares a new approval. This does not authorise
+  // the new example for merge or publication, and newly added markers still
+  // require current approval here.
+  const preserved = new Set(preservedScenarioIds);
+  const selected = ready(graph).filter((node) => previous.get(node.localId) !== shape(node) && !preserved.has(node.localId) &&
+    !(draftTopic && previous.has(node.localId)));
   if (!selected.length) return [];
   if (validateMap(approved, true)) return [{ message: "Approve the examples before promoting them to @spec-ready" }];
   const nodes = context(graph, spec);

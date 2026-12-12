@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { SpecPatchService } from "../src/authoring/service.js";
+import { SpecPatchService } from "./helpers/instruction-client.mjs";
 import { validateMigration } from "../src/authoring/migration.js";
 import { sha256, specificationDirectoryDigest } from "../src/authoring/transactions.js";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";

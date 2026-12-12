@@ -2,7 +2,15 @@ import { createHash } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { authoredField } from "./registry.js";
+import { parseSpecMetadata, specMetadataIssue, specMetadataTransitionIssue } from "../kernel/parsers/spec-metadata.js";
 import { specBranchName } from "./spec-binding.js";
+import { materializeBranchRoot } from "./migration-snapshot.js";
+import { trustedSemanticReview } from "./semantic-authority.js";
+import { missingSemanticReviews } from "../authoring/semantic-review.js";
+import { changedReadyCoverageFindings, taskCoverageFindings, taskSemanticDependencies } from "../authoring/bdd-coverage.js";
+import { readRepositorySpecs } from "../kernel/adapters/fs.js";
+import { buildKernelGraph } from "../kernel/graph/build.js";
+import { readBddCoverageAuthority } from "./bdd-authority.js";
 
 export function publishTagName(projectId, slug, version) {
   return `spec/${projectId}/${slug}/${version}`;
@@ -104,6 +112,44 @@ export function isRefSafeVersion(version) {
 export function createPublisher({ mounts, store, identity, logger = () => {} }) {
   const inFlight = new Map();
 
+  async function publicationReview(project, spec, worktree) {
+    const approved = await trustedSemanticReview({ store, project, spec, topic: null, worktree });
+    if (!approved) return { ok: false, message: "An owner must review the current specification before publication" };
+    let materialized;
+    try {
+      materialized = await materializeBranchRoot({ mounts, project, spec, worktree });
+      const corpus = await readRepositorySpecs({ root: materialized.root });
+      if (corpus.error) return { ok: false, message: "The committed specification could not be read for semantic review" };
+      const { graph } = buildKernelGraph(corpus);
+      const findings = missingSemanticReviews({ graph, files: corpus.files, spec, approved,
+        scope: { project, spec, topic: null } });
+      if (findings.length) return { ok: false, message: "The current specification has missing, stale or rejected semantic reviews", findings };
+      const requiresBdd = graph.nodes.some((node) => node.specSlug === spec &&
+        ((node.kind === "SCENARIO" && node.attributes?.ready) ||
+         (node.kind === "TASK" && ["ready", "in-progress", "done"].includes(node.attributes?.status))));
+      const authority = requiresBdd ? await readBddCoverageAuthority({ store, project, spec, topic: null, worktree }) : { status: "missing", map: null };
+      if (requiresBdd && !["trusted", "legacy"].includes(authority.status)) {
+        return { ok: false, code: "BDD_COVERAGE_INCOMPLETE", message: "Current BDD approval authority is missing, stale or unavailable", findings: [{ reason: authority.status }] };
+      }
+      const map = authority.map ?? null;
+      const ready = changedReadyCoverageFindings({ baseline: { nodes: [] }, graph, spec, proposed: map, approved: map });
+      const taskFindings = [];
+      for (const task of graph.nodes.filter((node) => node.specSlug === spec && node.kind === "TASK" &&
+        ["ready", "in-progress", "done"].includes(node.attributes?.status))) {
+        const dependencies = taskSemanticDependencies({ graph, spec, task, approved: map });
+        taskFindings.push(...taskCoverageFindings({ graph, spec, requirements: dependencies.requirements,
+          scope: dependencies.scope, proposed: map, approved: map }).map((finding) => ({ task: task.localId, ...finding })));
+      }
+      if (ready.length || taskFindings.length) return { ok: false, code: "BDD_COVERAGE_INCOMPLETE",
+        message: "Ready examples and task dependencies need current owner-approved BDD coverage", findings: [...ready, ...taskFindings] };
+      return { ok: true, bddAuthority: authority.status };
+    } catch {
+      return { ok: false, message: "The committed specification could not be checked against semantic review" };
+    } finally {
+      await materialized?.cleanup().catch((error) => logger(`semantic review scratch cleanup failed: ${error.message}`));
+    }
+  }
+
   async function snapshot(mount, headSha, projectId, slug) {
     const specPath = `.specs/${slug}`;
     let readme;
@@ -115,7 +161,7 @@ export function createPublisher({ mounts, store, identity, logger = () => {} }) 
     const status = authoredField(readme, "Status");
     const version = authoredField(readme, "Version");
     const treeHash = await mount.git.objectId(headSha, specPath, { cwd: mount.cwd });
-    return { specPath, status, version, treeHash };
+    return { specPath, status, version, treeHash, metadata: parseSpecMetadata(readme) };
   }
 
   function reject(projectId, slug, version, code, detail) {
@@ -152,6 +198,8 @@ export function createPublisher({ mounts, store, identity, logger = () => {} }) 
     if (!headSha) return { spec: specKey, outcome: "skipped", reason: "branch-missing" };
     const snap = await snapshot(mount, headSha, projectId, slug);
     if (!snap) return { spec: specKey, outcome: "skipped", reason: "unreadable" };
+    const metadataIssue = specMetadataIssue(snap.metadata);
+    if (metadataIssue) return reject(projectId, slug, snap.version, metadataIssue.code, metadataIssue.message);
     if (snap.status !== "ACTIVE") return { spec: specKey, outcome: "skipped", reason: `status:${snap.status ?? "none"}` };
     if (!snap.version) return reject(projectId, slug, null, "VERSION_MISSING", "ACTIVE spec has no authored Version field");
     if (!isRefSafeVersion(snap.version)) return reject(projectId, slug, snap.version, "VERSION_INVALID", "authored Version is not a valid git refname component");
@@ -202,6 +250,12 @@ export function createPublisher({ mounts, store, identity, logger = () => {} }) 
         return reject(projectId, slug, snap.version, "VERSION_EXISTS", `remote tag ${tag} appeared at ${winner.slice(0, 12)}`);
       }
     }
+
+    // Publication is a readiness boundary even when triggered by the
+    // background reconciler rather than by spec_patch. An existing published
+    // version may be read or healed above without inventing a new approval.
+    const review = await publicationReview(projectId, slug, { ...mount, head: headSha });
+    if (!review.ok) return { ...reject(projectId, slug, snap.version, review.code ?? "SEMANTIC_REVIEW_REQUIRED", review.message), findings: review.findings ?? [] };
 
     const remote = await git.lsRemote(`${tagRef}*`, { cwd: cwd() });
     const remoteSha = remoteTagCommit(remote, tagRef);
@@ -269,15 +323,21 @@ export function createPublisher({ mounts, store, identity, logger = () => {} }) 
   async function inspectMigration({ project, spec, worktree, operations, role, requestHash = null, allowStatusChange = false }) {
     const oldReadme = await worktree.git.show(worktree.head, `.specs/${spec}/README.md`, { cwd: worktree.cwd }).catch(() => null);
     if (oldReadme === null) return { ok: false, code: "PUBLICATION_STATE_UNKNOWN", message: "Cannot read the source README for publication validation" };
-    const oldStatus = authoredField(oldReadme, "Status");
-    const oldVersion = authoredField(oldReadme, "Version");
+    const oldMetadata = parseSpecMetadata(oldReadme);
     const readmeChanges = (operations ?? []).filter((operation) => operation?.document === "README.md");
     if (readmeChanges.length > 1 || readmeChanges.some((operation) => operation.kind !== "replace_document" || typeof operation.content !== "string")) {
       return { ok: false, code: "MIGRATION_README_INVALID", message: "A migration may provide one replacement README" };
     }
     const candidate = readmeChanges[0]?.content ?? oldReadme;
-    const status = authoredField(candidate, "Status");
-    const version = authoredField(candidate, "Version");
+    const metadata = parseSpecMetadata(candidate);
+    const issue = specMetadataTransitionIssue(oldMetadata, metadata,
+      { ownerResolution: role === "owner" && readmeChanges.length === 1 && candidate !== oldReadme,
+        allowActiveVersionBump: true });
+    if (issue) return { ok: false, code: issue.code, message: issue.message };
+    const oldStatus = oldMetadata.status.state === "valid" ? oldMetadata.status.value : oldMetadata.status.normalizedValue;
+    const oldVersion = oldMetadata.version.state === "valid" ? oldMetadata.version.value : oldMetadata.version.normalizedValue;
+    const status = metadata.status.state === "valid" ? metadata.status.value : null;
+    const version = metadata.version.state === "valid" ? metadata.version.value : null;
     if ((!allowStatusChange && status !== oldStatus) || (oldStatus === "ACTIVE" && status !== "ACTIVE")) return { ok: false, code: "MIGRATION_STATUS_CHANGED", message: "Migration must preserve the specification status" };
     if (status !== "ACTIVE") return { ok: true, active: false, published: false, version: null };
     if (store?.driver !== "sqlite" || typeof store.getLedger !== "function" || typeof store.insertLedgerIfAbsent !== "function" || typeof store.beginPublicationReservation !== "function") {

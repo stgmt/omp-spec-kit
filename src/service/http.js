@@ -16,10 +16,10 @@ import { scopeFromContext, requireScope } from "./scope.js";
  * reach the kernel. Auth failures map to HTTP: 401/403 from the verifier,
  * 503 (retryable) when YouTrack cannot be reached.
  */
-export function createServiceApp({ mounts, authenticate, serviceOps = {}, serviceContracts = [], wrappers = {}, endpoints = {}, audit, sync = null, webhookSecret = null, env = process.env }) {
+export function createServiceApp({ mounts, authenticate, serviceOps = {}, serviceContracts = [], wrappers = {}, endpoints = {}, audit, sync = null, webhookSecret = null, guideSecret = null, env = process.env }) {
   // The hosted transport selects a corpus by project only: a local worktree
   // path is refused rather than silently routed.
-  const dispatcher = createDispatcher({ mounts, serviceOps, serviceContracts, wrappers, allowDeclaredWorktree: false });
+  const dispatcher = createDispatcher({ mounts, serviceOps, serviceContracts, wrappers, allowDeclaredWorktree: false, guideSecret });
 
   const app = express();
   app.disable("x-powered-by");

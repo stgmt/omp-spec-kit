@@ -4,6 +4,13 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
+// Git for Windows defaults to MAX_PATH even when Node can access the same
+// files. Apply this only to the service's child process, before every command,
+// without editing the user's global or repository configuration.
+function processArgs(args) {
+  return process.platform === "win32" ? ["-c", "core.longpaths=true", ...args] : args;
+}
+
 /** Git context variables that override cwd/`-C` and must never reach a child. */
 const GIT_CONTEXT_VARS = Object.freeze([
   "GIT_DIR",
@@ -132,7 +139,7 @@ export class GitClient {
       return Promise.reject(new GitError(`git ${args[0]} refused: no cwd (the service never runs git against the process cwd)`, { args }));
     }
     return enqueue(`${cwd ?? ""}`, () =>
-      execFileAsync("git", args, { cwd, windowsHide: true, maxBuffer: 32 * 1024 * 1024, env: this.childEnv() })
+      execFileAsync("git", processArgs(args), { cwd, windowsHide: true, maxBuffer: 32 * 1024 * 1024, env: this.childEnv() })
         .then(({ stdout, stderr }) => ({ stdout, stderr }))
         .catch((error) => {
           throw new GitError(
@@ -149,11 +156,12 @@ export class GitClient {
   }
 
   /** Bounded command including queue time; kills its process tree on timeout. */
-  runBounded(args, { cwd = this.defaultCwd, timeoutMs = 30_000, input = null } = {}) {
-    if (!Array.isArray(args) || args.some((arg) => typeof arg !== "string") || typeof cwd !== "string" || cwd.length === 0 || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || (input !== null && typeof input !== "string")) {
+  runBounded(args, { cwd = this.defaultCwd, timeoutMs = 30_000, input = null, beforeSpawn = null } = {}) {
+    if (!Array.isArray(args) || args.some((arg) => typeof arg !== "string") || typeof cwd !== "string" || cwd.length === 0 || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || (input !== null && typeof input !== "string") || (beforeSpawn !== null && typeof beforeSpawn !== "function")) {
       return Promise.reject(new GitError("bounded git command has invalid arguments", { args }));
     }
     let started = false;
+    let preparing = false;
     let timedOut = false;
     let child = null;
     let deadlineReject;
@@ -166,16 +174,22 @@ export class GitClient {
         try { process.kill(-child.pid, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch {} }
       }
     };
-    const timeoutError = () => new GitError(`git ${args[0]} exceeded its ${timeoutMs}ms deadline`, { args: args.map((arg) => this.redact(arg)), exitCode: "TIMEOUT" });
+    const timeoutError = (beforeChild = false) => new GitError(`git ${args[0]} exceeded its ${timeoutMs}ms deadline`, { args: args.map((arg) => this.redact(arg)), exitCode: beforeChild ? "TIMEOUT_BEFORE_SPAWN" : "TIMEOUT" });
     const timer = setTimeout(() => {
       timedOut = true;
       if (started) killTree();
-      else deadlineReject(timeoutError());
+      else if (!preparing) deadlineReject(timeoutError(true));
     }, timeoutMs);
-    const queued = enqueue(cwd, () => new Promise((resolve, reject) => {
-      if (timedOut) return reject(timeoutError());
+    const queued = enqueue(cwd, async () => {
+      if (timedOut) throw timeoutError(true);
+      if (beforeSpawn !== null) {
+        preparing = true;
+        try { await beforeSpawn(); } finally { preparing = false; }
+        if (timedOut) throw timeoutError(true);
+      }
       started = true;
-      child = spawn("git", args, { cwd, windowsHide: true, detached: process.platform !== "win32", env: this.childEnv(), stdio: [input === null ? "ignore" : "pipe", "pipe", "pipe"] });
+      return new Promise((resolve, reject) => {
+      child = spawn("git", processArgs(args), { cwd, windowsHide: true, detached: process.platform !== "win32", env: this.childEnv(), stdio: [input === null ? "ignore" : "pipe", "pipe", "pipe"] });
       if (input !== null) { child.stdin.on("error", () => {}); child.stdin.end(input); }
       let stdout = "";
       let stderr = "";
@@ -191,10 +205,11 @@ export class GitClient {
       child.on("error", (error) => reject(new GitError(this.redact(`git ${args[0]} failed in ${cwd}: ${error.message}`), { args, exitCode: error.code })));
       child.on("close", (code) => {
         if (timedOut) return reject(timeoutError());
-        if (code !== 0 || overflow) return reject(new GitError(this.redact(`git ${args[0]} failed in ${cwd}: ${(stderr || "output limit exceeded").trim().slice(0, 500)}`), { args: args.map((arg) => this.redact(arg)), stdout: this.redact(stdout), stderr: this.redact(stderr), exitCode: code }));
+        if (code !== 0 || overflow) return reject(new GitError(this.redact(`git ${args[0]} failed in ${cwd}: ${(stderr || "output limit exceeded").trim().slice(0, 500)}`), { args: args.map((arg) => this.redact(arg)), stdout: this.redact(stdout), stderr: this.redact(stderr), exitCode: overflow ? "OUTPUT_LIMIT" : code }));
         resolve({ stdout, stderr });
       });
-    }));
+      });
+    });
     return Promise.race([queued, deadline]).finally(() => clearTimeout(timer));
   }
 
@@ -309,7 +324,7 @@ export class GitClient {
     if (identity?.name && identity?.email) {
       args.push("-c", `user.name=${identity.name}`, "-c", `user.email=${identity.email}`);
     }
-    args.push("rebase", ref);
+    args.push("rebase", "--empty=keep", "--reapply-cherry-picks", ref);
     await this.run(args, { cwd });
   }
 
@@ -332,7 +347,7 @@ export class GitClient {
       throw new GitError(`git show refused: no cwd`, { args: ["show"] });
     }
     return enqueue(cwd, () =>
-      execFileAsync("git", ["show", `${revision}:${filePath}`], {
+      execFileAsync("git", processArgs(["show", `${revision}:${filePath}`]), {
         cwd,
         windowsHide: true,
         maxBuffer: 32 * 1024 * 1024,
@@ -397,7 +412,7 @@ export class GitClient {
       throw new GitError("git cat-file refused: no cwd", { args: ["cat-file"] });
     }
     return enqueue(cwd, () => new Promise((resolve, reject) => {
-      const child = spawn("git", ["cat-file", "--batch"], { cwd, windowsHide: true, env: this.childEnv() });
+      const child = spawn("git", processArgs(["cat-file", "--batch"]), { cwd, windowsHide: true, env: this.childEnv() });
       const chunks = [];
       let stderr = "";
       child.stdout.on("data", (chunk) => chunks.push(chunk));

@@ -42,7 +42,12 @@ RESULTS_DIR="$ROOT/.omp-spec-kit/evidence/bdd-results"
 CANONICAL_RESULT="$ROOT/.omp-spec-kit/evidence/release-test-run.ndjson"
 CONTAINER_RESULTS_DIR="/omp-spec-kit-bdd-results"
 mkdir -p "$RESULTS_DIR"
+# The container runs as the node user while this directory and its mktemp
+# files are owned by the invoking user; make the results exchange-point
+# writable by both (CI runners are not uid 1000, so writes failed EACCES).
+chmod 777 "$RESULTS_DIR" || true
 HOST_RUN_FILE="$(mktemp "$RESULTS_DIR/run.XXXXXX.ndjson")"
+chmod 666 "$HOST_RUN_FILE" || true
 CONTAINER_RUN_FILE="$CONTAINER_RESULTS_DIR/$(basename "$HOST_RUN_FILE")"
 DOCKER_MOUNT_SOURCE="$RESULTS_DIR"
 if [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]]; then
@@ -53,20 +58,92 @@ elif [[ "$RESULTS_DIR" == /mnt/* ]] && command -v wslpath >/dev/null 2>&1; then
   DOCKER_MOUNT_SOURCE="$(wslpath -m "$RESULTS_DIR")"
 fi
 
-IMAGE="omp-spec-kit-bdd:local"
+IMAGE="omp-spec-kit-bdd-run:$("$NODE_BIN" -e 'process.stdout.write(require("node:crypto").randomUUID())')"
+image_lookup=""
+if image_lookup="$(docker image inspect "$IMAGE" 2>&1)"; then
+  echo "[docker-bdd] Refusing to replace an existing image tag: $IMAGE" >&2
+  exit 2
+elif [[ "$image_lookup" != *"No such image"* ]]; then
+  echo "[docker-bdd] Cannot verify that the run image tag is unused: $image_lookup" >&2
+  exit 2
+fi
+existing_image_ids="$(docker image ls --all --no-trunc --quiet)"
+image_id=""
+fixture_root=""
+selection_file=""
+cleanup_run_image() {
+  [[ -n "$image_id" ]] || return 0
+  if [[ $'\n'"$existing_image_ids"$'\n' == *$'\n'"$image_id"$'\n'* ]]; then
+    echo "[docker-bdd] Retaining image: its ID existed before this run." >&2
+    return 0
+  fi
+  local tags
+  tags="$(docker image inspect "$image_id" --format '{{join .RepoTags "\n"}}' 2>/dev/null)" || return 0
+  if [[ "$tags" != "$IMAGE" ]]; then
+    echo "[docker-bdd] Retaining image: its tag ownership changed." >&2
+    return 0
+  fi
+  docker image rm --no-prune "$image_id" >&2 || echo "[docker-bdd] Could not remove the run-owned image." >&2
+}
+cleanup_run() {
+  if [[ -n "$fixture_root" ]]; then
+    "$NODE_BIN" scripts/prepare-omp-v032-fixture.mjs cleanup "$fixture_root" >&2 || echo "[docker-bdd] Could not safely remove the prior fixture." >&2
+  fi
+  if [[ -n "$selection_file" ]]; then rm -f -- "$selection_file"; fi
+  cleanup_run_image
+}
+trap cleanup_run EXIT
 if [[ "${OMP_SPEC_KIT_BDD_MESSAGE_STDOUT:-}" == "1" ]]; then
   docker build --file tests/distribution/Dockerfile --tag "$IMAGE" . >&2
 else
   docker build --file tests/distribution/Dockerfile --tag "$IMAGE" . >&2
 fi
+image_id="$(docker image inspect "$IMAGE" --format '{{.Id}}')"
+if [[ ! "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+  echo "[docker-bdd] Build did not produce a verifiable image ID." >&2
+  exit 2
+fi
+
+selection_file="$(mktemp "$RESULTS_DIR/selection.XXXXXX.ndjson")"
+chmod 666 "$selection_file" || true
+container_selection="$CONTAINER_RESULTS_DIR/$(basename "$selection_file")"
+if ! MSYS_NO_PATHCONV=1 docker run --rm --user node \
+  --mount "type=bind,src=$DOCKER_MOUNT_SOURCE,dst=$CONTAINER_RESULTS_DIR" \
+  --env OMP_SPEC_KIT_BDD_CONTAINER=1 --env OMP_SPEC_KIT_BDD_MESSAGE_PATH="$container_selection" \
+  "$image_id" node scripts/run-bdd-container.mjs --dry-run "$@" >&2; then
+  echo "[docker-bdd] Cannot determine the selected scenarios; preserving canonical evidence." >&2
+  exit 1
+fi
+node_platform="$("$NODE_BIN" -p 'process.platform')"
+selection_arg="$selection_file"
+if [[ "$node_platform" == win32 ]]; then
+  if command -v cygpath >/dev/null 2>&1; then selection_arg="$(cygpath -w "$selection_file")"
+  elif command -v wslpath >/dev/null 2>&1; then selection_arg="$(wslpath -w "$selection_file")"
+  fi
+fi
+prepared="$("$NODE_BIN" scripts/prepare-omp-v032-fixture.mjs prepare "$selection_arg")"
+fixture_root="$("$NODE_BIN" -e 'const p=JSON.parse(process.argv[1]); process.stdout.write(p.root ?? "")' "$prepared")"
+fixture_manifest_sha="$("$NODE_BIN" -e 'const p=JSON.parse(process.argv[1]); process.stdout.write(p.manifestSha256 ?? "")' "$prepared")"
+fixture_mount_args=()
+if [[ -n "$fixture_root" ]]; then
+  fixture_mount_source="$fixture_root"
+  if [[ "$node_platform" == win32 ]] && command -v cygpath >/dev/null 2>&1; then
+    fixture_mount_source="$(cygpath -m "$fixture_root")"
+  elif [[ "$node_platform" == win32 ]] && command -v wslpath >/dev/null 2>&1; then
+    fixture_mount_source="$(wslpath -m "$(wslpath -u "$fixture_root")")"
+  fi
+  fixture_mount_args=(--mount "type=bind,src=$fixture_mount_source,dst=/omp-prior-fixture,readonly" --env "OMP_BDD_PRIOR_SHA=$fixture_manifest_sha")
+fi
 
 if ! MSYS_NO_PATHCONV=1 docker run --rm \
+  --user node \
   --mount "type=bind,src=$DOCKER_MOUNT_SOURCE,dst=$CONTAINER_RESULTS_DIR" \
+  "${fixture_mount_args[@]}" \
   --env OMP_SPEC_KIT_BDD_CONTAINER=1 \
   --env OMP_SPEC_KIT_BDD_MESSAGE_STDOUT="${OMP_SPEC_KIT_BDD_MESSAGE_STDOUT:-}" \
   --env OMP_SPEC_KIT_BDD_MESSAGE_PATH="$CONTAINER_RUN_FILE" \
-  "$IMAGE" \
-  node scripts/run-bdd-container.mjs "$@"; then
+  "$image_id" \
+  sh -c 'mkdir -p /home/node/task-workspace && cp -R /workspace/. /home/node/task-workspace/ && cd /home/node/task-workspace && if [ -n "${OMP_BDD_PRIOR_SHA:-}" ]; then node scripts/prepare-omp-v032-fixture.mjs verify /omp-prior-fixture "$OMP_BDD_PRIOR_SHA" && mkdir -p tests/fixtures/kernel/v0.3.2 && cp -R /omp-prior-fixture/prior/. tests/fixtures/kernel/v0.3.2/ && node scripts/prepare-omp-v032-fixture.mjs verify /omp-prior-fixture "$OMP_BDD_PRIOR_SHA" tests/fixtures/kernel/v0.3.2 || exit 2; fi && exec node scripts/run-bdd-container.mjs "$@"' node "$@"; then
   echo "[docker-bdd] BDD failed; preserving canonical evidence." >&2
   exit 1
 fi
@@ -78,7 +155,7 @@ fi
 
 if ! MSYS_NO_PATHCONV=1 docker run --rm \
   --mount "type=bind,src=$DOCKER_MOUNT_SOURCE,dst=$CONTAINER_RESULTS_DIR,readonly" \
-  "$IMAGE" \
+  "$image_id" \
   node --input-type=module -e '
   import { readFileSync } from "node:fs";
 
@@ -136,4 +213,7 @@ if ! MSYS_NO_PATHCONV=1 docker run --rm \
 fi
 
 mv -f "$HOST_RUN_FILE" "$CANONICAL_RESULT"
+# The exchange file was widened to 0666 for the container node user; the
+# published canonical evidence keeps a restrictive mode (mv preserves it).
+chmod 644 "$CANONICAL_RESULT" || true
 echo "[docker-bdd] Published canonical Cucumber Messages: $CANONICAL_RESULT" >&2

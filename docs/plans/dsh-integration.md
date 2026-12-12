@@ -1,10 +1,8 @@
 # План: поддержка DeepSeek Harness в omp-spec-kit
 
-> **4.0.2 update:** the binding store described below is superseded. All hosts, including DSH, now read the single user-level `omp-spec-kit/config.json` keyed by Git origin; `~/.agents/omp-spec-kit/projects.json` and repo-local `.omp-spec-kit/project.json` are migration inputs only and are deleted after a successful copy. See CHANGELOG 4.0.2.
-
 Статус: **реализовано и установлено в Desktop-профиль; live-проверка P6 закрыта частично**. DSH-слой добавлен в основной пакет `omp-spec-kit`; OMP/Claude-контракт расширен только каталогом `dsh/` и manifest-полями. Остались UI-клик путь Plugins → Add plugin и macOS/Linux.
 Хост: DeepSeek Harness `0.2.2-rc.5` (Cordis `4.1.0`, Node 24, ESM).
-Upstream-пакет: `omp-spec-kit@4.0.1` (OMP-расширение + Claude Code плагин).
+Upstream-пакет: `omp-spec-kit@3.9.0` (OMP-расширение + Claude Code плагин).
 Каноническая спека: `dsh-support` в registry проекта `stgmt/omp-spec-kit`, ветка `spec-dsh-support`.
 Источники: handoff от 2026-12-06, спека порта `2026-12-06-spec-kit-dsh-support.md`, исследование платформы DSH (§16 MCP, §17 skill roots), код DSH `0.2.2-rc.5`.
 
@@ -276,8 +274,8 @@ DSH-профиль после установки tarball:
 Проверено запуском на DSH `0.2.2-rc.5` (Node 24, Electron runtime) и в репозитории:
 
 - `npm run check:dsh` — пакет, patch, exporters, hashes и отсутствие внешних импортов;
-- `node --test 'tests/dsh/*.test.mjs'` — 60 тестов: 59 зелёных, e2e-обёртка пропущена без `DSH_E2E=1`;
-- Desktop-профиль: основной tarball `omp-spec-kit` установлен как `file:`-dependency, `omp-spec-kit` добавлен в `dsh.profile.bundles`; отчёт: [docs/validation/dsh-main-package-4.0.1.md](../validation/dsh-main-package-3.8.2.md); в живой сессии появились девять `mcp__omp-spec-kit__*`, gate отклонил `.specs`, `PROJECT_REQUIRED` и runtime-скиллы проверены;
+- `node --test 'tests/dsh/*.test.mjs'` — 50 тестов: 49 зелёных, e2e-обёртка пропущена без `DSH_E2E=1`;
+- Desktop-профиль: основной tarball `omp-spec-kit` установлен как `file:`-dependency, `omp-spec-kit` добавлен в `dsh.profile.bundles`; отчёт: [docs/validation/dsh-main-package-3.9.0.md](../validation/dsh-main-package-3.8.2.md); в живой сессии появились девять `mcp__omp-spec-kit__*`, gate отклонил `.specs`, `PROJECT_REQUIRED` и runtime-скиллы проверены;
 - `scripts/dsh-e2e.mjs` — `npm pack` основного пакета (131 файл), установка tarball в реальный headless-профиль, stub Streamable HTTP registry: 9 инструментов, 3 runtime-скилла, bearer-токен дошёл до stub, прямой read `.specs` отклонён, spec-вызов без project отклонён `PROJECT_REQUIRED` с legacy-binding, вызов с project дошёл; после прогона файлы workspace и `git status` не изменились.
 
 Команда e2e:

@@ -2,8 +2,11 @@ import { KERNEL_SCHEMA_VERSION } from "../../src/kernel/index.js";
 import assert from "node:assert/strict";
 import { readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { snapshotTree } from "../support/world.mjs";
 import { prepareQueryFixtures } from "./query-e2e.mjs";
+import { approveFixtureAsLocalOwner } from "./semantic-owner-fixture.mjs";
+import { prepareGuidedPatch } from "../../src/mcp/guided-client.js";
 import {
   annotationsFor,
   KERNEL_ENVELOPE_OUTPUT_SCHEMA,
@@ -12,6 +15,7 @@ import {
 } from "../../src/adapters/tool-contracts.js";
 
 export const ALL_TOOL_NAMES = Object.freeze(TOOL_CONTRACTS.map((contract) => contract.tool));
+const ownerRestorations = new Map();
 
 function assertEnvelopeSchema(value) {
   assert.deepEqual(Object.keys(value).sort(), [...KERNEL_ENVELOPE_OUTPUT_SCHEMA.required].sort());
@@ -32,7 +36,7 @@ export async function prepareToolE2EFixtures(projectRoot) {
   await mkdir(testSpecDir, { recursive: true });
   await writeFile(
     path.join(testSpecDir, "README.md"),
-    "# E2E Spec\n\n## Public states\n- Status: DRAFT\n\n## Section One\nContent 1\n\n## Section Two\nContent 2\n",
+    "# E2E Spec\n\nStatus: DRAFT\n\n## Public states\nThe fixture starts as draft.\n\n## Section One\nContent 1\n\n## Section Two\nContent 2\n",
     "utf8",
   );
   await writeFile(
@@ -50,17 +54,20 @@ export async function prepareToolE2EFixtures(projectRoot) {
     await writeFile(path.join(testSpecDir, `e2e-spec-${kind}.feature`), "Feature: E2E\n", "utf8");
   }
   await writeFile(path.join(testSpecDir, "e2e-spec_SCHEMA.md"), "# Schema\n", "utf8");
+  // The synthetic owner reviews the saved draft before this isolated fixture's
+  // server starts; local stdio verifies the same immutable Git SHA as usual.
+  ownerRestorations.set(path.resolve(projectRoot), await approveFixtureAsLocalOwner(projectRoot, "e2e-spec"));
 }
 
 function structured(response) {
-  assert.ok(response?.result, JSON.stringify(response));
-  assert.equal(response.result.content?.length, 1, JSON.stringify(response));
+  assert.ok(response?.result, "MCP response has no result");
+  assert.equal(response.result.content?.length, 1, "MCP response must have one text block");
   const value = response.result.structuredContent;
-  assert.ok(value && typeof value === "object", JSON.stringify(response));
+  assert.ok(value && typeof value === "object", "MCP response has no structured envelope");
   assertEnvelopeSchema(value);
   const text = response.result.content[0].text;
   assert.equal(typeof text, "string");
-  assert.deepEqual(JSON.parse(text), value);
+  assert.equal(isDeepStrictEqual(JSON.parse(text), value), true, "MCP text and structured envelopes differ");
   return value;
 }
 
@@ -84,12 +91,51 @@ function assertRelativePaths(value) {
 export async function runToolE2E({
   initialize = null,
   listTools,
-  callTool,
+  callTool: rawCallTool,
   projectRoot,
   repositoryRoot,
   phase = "all",
   restart = null,
 }) {
+  // Success cases use the same authenticated MCP client for the full guide,
+  // verified preview and apply. Refusal cases below still call the raw seam.
+  const previewIds = new Set([
+    "v08-prop-patch", "v11-prop-no-fingerprint", "v08-prop-multi", "v08-prop-amend",
+    "v08-prop-add-ac", "v08-prop-add-phase", "v08-prop-set-entity", "v08-prop-set-spec-status",
+    "v08-prop-set-req-meta", "v08-prop-del-doc", "v08-prop-rename-doc", "v08-prop-create-spec",
+    "v08-prop-archive-spec",
+  ]);
+  const applyIds = new Set(["v08-apply-valid", "v11-apply-no-fingerprint"]);
+  const preparedApplies = new Map();
+  async function prepare(input) {
+    let frame;
+    const prepared = await prepareGuidedPatch(async (name, args) => {
+      frame = await rawCallTool(name, args);
+      return structured(frame);
+    }, input, "tool-e2e-client");
+    return { prepared, frame };
+  }
+  async function callTool(name, args) {
+    if (name !== "spec_patch") return rawCallTool(name, args);
+    if (previewIds.has(args.requestId)) {
+      const { prepared, frame } = await prepare(args);
+      if (Object.hasOwn(args, "dryRun")) return frame;
+      // Keep the original default-dryRun assertion: omit it after obtaining
+      // the guides, then exercise the actual public MCP call once more.
+      const defaultRequest = { ...prepared.request };
+      delete defaultRequest.dryRun;
+      return rawCallTool(name, defaultRequest);
+    }
+    if (applyIds.has(args.requestId)) {
+      if (!preparedApplies.has(args.requestId)) preparedApplies.set(args.requestId, (await prepare(args)).prepared);
+      const prepared = preparedApplies.get(args.requestId);
+      return rawCallTool(name, { ...args, clientContext: prepared.request.clientContext,
+        ...(prepared.request.instructionReceipts ? { instructionReceipts: prepared.request.instructionReceipts } : {}),
+        ...(prepared.preview.instructionPreview ? { instructionPreview: prepared.preview.instructionPreview } : {}) });
+    }
+    return rawCallTool(name, args);
+  }
+  try {
   // Phase 1: Inventory
   if (phase === "all" || phase === "inventory") {
     if (initialize) {
@@ -300,7 +346,7 @@ export async function runToolE2E({
       repositoryRootFingerprint: fingerprint,
       spec: "e2e-spec",
       reason: "v08 e2e patch test",
-      operations: [{ kind: "insert_at_eof", document: "README.md", text: "\n<!-- v08 e2e test -->\n" }],
+      operations: [{ kind: "insert_at_eof", document: "README.md", text: "\n## E2E preview\n\n<!-- v08 e2e test -->\n" }],
     });
     const patchVal = structured(patchRes);
     assert.equal(patchVal.ok, true);
@@ -315,7 +361,7 @@ export async function runToolE2E({
       dryRun: true,
       spec: "e2e-spec",
       reason: "v1.1.0 optional fingerprint preview",
-      operations: [{ kind: "insert_at_eof", document: "README.md", text: "\n<!-- optional fingerprint -->\n" }],
+      operations: [{ kind: "insert_at_eof", document: "README.md", text: "\n## E2E optional preview\n\n<!-- optional fingerprint -->\n" }],
     });
     const optionalFingerprintVal = structured(optionalFingerprintRes);
     assert.equal(optionalFingerprintVal.ok, true);
@@ -545,7 +591,7 @@ export async function runToolE2E({
       repositoryRootFingerprint: fingerprint,
       spec: "e2e-spec",
       reason: "apply proof",
-      operations: [{ kind: "insert_at_eof", document: "README.md", text: "\n<!-- applied v08 marker -->\n" }],
+      operations: [{ kind: "insert_at_eof", document: "README.md", text: "\n## E2E applied\n\n<!-- applied v08 marker -->\n" }],
     });
     const applyVal = structured(applyRes);
     assert.equal(applyVal.ok, true);
@@ -561,7 +607,7 @@ export async function runToolE2E({
       repositoryRootFingerprint: fingerprint,
       spec: "e2e-spec",
       reason: "apply proof",
-      operations: [{ kind: "insert_at_eof", document: "README.md", text: "\n<!-- applied v08 marker -->\n" }],
+      operations: [{ kind: "insert_at_eof", document: "README.md", text: "\n## E2E applied\n\n<!-- applied v08 marker -->\n" }],
     });
     const replayVal = structured(replayRes);
     assert.deepEqual(replayVal.data, applyVal.data, "exact replay must return identical receipt");
@@ -575,7 +621,7 @@ export async function runToolE2E({
       repositoryRootFingerprint: fingerprint,
       spec: "e2e-spec",
       reason: "different reason",
-      operations: [{ kind: "insert_at_eof", document: "README.md", text: "\n<!-- applied v08 marker -->\n" }],
+      operations: [{ kind: "insert_at_eof", document: "README.md", text: "\n## E2E applied\n\n<!-- applied v08 marker -->\n" }],
     });
     const conflictVal = structured(conflictRes);
     assert.equal(conflictVal.data?.outcome, "REFUSED");
@@ -588,7 +634,7 @@ export async function runToolE2E({
       dryRun: false,
       spec: "e2e-spec",
       reason: "v1.1.0 optional fingerprint apply",
-      operations: [{ kind: "insert_at_eof", document: "README.md", text: "\n<!-- optional fingerprint apply -->\n" }],
+      operations: [{ kind: "insert_at_eof", document: "README.md", text: "\n## E2E optional apply\n\n<!-- optional fingerprint apply -->\n" }],
     });
     const optionalApplyVal = structured(optionalApplyRes);
     assert.equal(optionalApplyVal.ok, true);
@@ -617,4 +663,9 @@ export async function runToolE2E({
   }
 
   return { ok: true, toolsCount: 10 };
+  } finally {
+    const root = path.resolve(projectRoot);
+    ownerRestorations.get(root)?.();
+    ownerRestorations.delete(root);
+  }
 }

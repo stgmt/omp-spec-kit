@@ -136,9 +136,13 @@ export class YouTrackClient {
         "/api/issues?query=project:%20" + encodeURIComponent(projectShortName) +
         "&fields=id,idReadable,summary,customFields(name,value(name,presentation,text)),description&$top=" + pageSize + "&$skip=" + skip,
       );
-      const rows = Array.isArray(page) ? page : [];
-      issues.push(...rows);
-      if (rows.length < pageSize) return issues;
+      if (!Array.isArray(page)) {
+        throw Object.assign(new Error(`YouTrack issues page at offset ${skip} is not an array`), {
+          code: "YOUTRACK_INVALID_ISSUE_PAGE",
+        });
+      }
+      issues.push(...page);
+      if (page.length < pageSize) return issues;
     }
   }
 }

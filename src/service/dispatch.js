@@ -13,6 +13,7 @@ import {
 import { withServedProject } from "../adapters/query-service.js";
 import { canonicalGitRepository } from "../kernel/repository-identity.js";
 import { requireScope } from "./scope.js";
+import { instructionPrincipal } from "./instruction-context.js";
 
 const SUPPORTED_SCHEMA_VERSIONS = new Set([undefined, "spec-kernel@1", KERNEL_SCHEMA_VERSION]);
 
@@ -138,7 +139,7 @@ function injectRequestId(contract, args, requestId) {
  * (`project`, `identity`, `force`) are stripped before the closed op args
  * reach the kernel.
  */
-export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [], wrappers = {}, allowDeclaredWorktree = false }) {
+export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [], wrappers = {}, allowDeclaredWorktree = false, guideSecret = null }) {
   const contractsByName = new Map([...TOOL_CONTRACTS, ...serviceContracts].map((contract) => [contract.tool, contract]));
 
   // One selection contract per call: an explicit project argument wins, then a
@@ -361,6 +362,8 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
       schemaVersion: raw.schemaVersion,
       project: resolved.project,
       projectSource: resolved.source ?? null,
+      guidePrincipal: instructionPrincipal(ctx),
+      guideSecret,
     });
     return stampResult({ envelope }, resolved.project, resolved.source);
   }

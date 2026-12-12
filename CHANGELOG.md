@@ -50,6 +50,10 @@ All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 ## 3.8.3 — 2026-12-02
 ### Fixed
 - **The setup warning now names the project the origin remote implies before prescribing a registry bind.** A workspace without `.omp-spec-kit/project.json` was told to run `spec_repo {"action":"bind"}` with a fine-grained PAT even when the project was already registered and bound. The advice now derives `owner/project` from `git remote get-url origin` (https/ssh/scp only) and sends the caller to `spec_repo {"action":"bindings"}` first; a bind call is prescribed only when the project is absent there. The `PROJECT_REQUIRED` refusal carries the same advice.
+## 3.9.0 — 2026-12-06
+
+### Added
+- **DeepSeek Harness support now ships inside `omp-spec-kit`.** The main package carries a generated `dsh/` layer and declares `dsh.bundle.patch` with `engines.dsh`, so installing or updating `omp-spec-kit` as a DSH profile bundle delivers the nine MCP tools, the `.specs` gate, user-level project binding, runtime skills, and `/spec-kit-doctor` together. The layer inserts the `@deepseek-ai/dsh-mcp-client` Streamable HTTP row (`serverName: omp-spec-kit`, credential-templated URL and bearer token), reuses the upstream classifier on `tools/pre-execute`, and requires an explicit `project`/`gitRepository` because DSH cannot rewrite logged arguments. Bindings live in `~/.agents/omp-spec-kit/projects.json`, with read-only fallback to the upstream machine-wide config and the legacy repository record. Runtime skills are registered in the package and in each agent scope, so user-level copies no longer shadow them. `scripts/verify-package.mjs` now verifies the exact `dsh/` tree, manifest hashes, `exports`, `dsh`, and `engines.dsh`; `hosts/dsh/omp-spec-kit-dsh` remains a deprecated compatibility wrapper. Tests: `tests/dsh/*.test.mjs`; build/verify: `npm run build:dsh`, `npm run check:dsh`. Plan: `docs/plans/dsh-integration.md`.
 
 ## 3.8.2 — 2026-11-27
 ### Fixed
@@ -363,3 +367,7 @@ Breaking for existing setups; no compatibility path is kept.
 ## 2.6.0 — 2026-09-21
 
 ### Added
+
+- **Spec Board transitive hover lineage** (`tools/spec-graph-app/widgets/spec-board/index.html`): hovering a node highlights the full upstream/downstream chain (e.g. ROADMAP → milestone TASK → FR) instead of one-hop neighbors — BFS over committed edges with a visited cap and a precomputed reverse adjacency map. Live regression coverage in `tests/e2e/spec-board-lineage.mjs` (`npm run test:e2e:board-lineage`).
+- **Spec Board lands fullscreen**: `defaultDimensions` `12fr × 8fr` in `manifest.json` makes the dashboard widget render at full grid width when added — verified live at 1336×1462 px in a 1600 px viewport, no manual resize.
+- **New skill `skills/spec-stack-setup/`**: cross-platform one-command demo contour — `docker compose up -d` (three services, `name:` in compose), YouTrack wizard + tenant groups + service token + `projects.json`, registryd restart, app ZIP import via `POST /api/admin/apps/import`, settings + project attach, template specs loaded through real MCP calls, SPEC projection sync, ready Spec Board dashboard link. Idempotent on re-run.

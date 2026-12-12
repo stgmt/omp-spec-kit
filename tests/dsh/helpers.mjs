@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -19,13 +18,6 @@ export function cleanupTempDirs() {
       // A leaked temp directory must not fail an otherwise green test.
     }
   }
-}
-
-export function gitWorkspace(repository = "github.com/owner/project", prefix = "dsh-spec-git-") {
-  const root = workspace(prefix);
-  execFileSync("git", ["init", "-q"], { cwd: root });
-  execFileSync("git", ["remote", "add", "origin", `https://${repository}.git`], { cwd: root });
-  return root;
 }
 
 export function workspace(prefix = "dsh-spec-ws-") {

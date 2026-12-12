@@ -1,8 +1,12 @@
 {
   "schema": "omp-spec-kit-public-safety@1",
-  "status": "passed",
+  "status": "failed",
   "candidateDigest": "fefc07a85e2b0d76f2f36f5b196054d21a80bc4199f3c6ce1fb1fe1ae60a165b",
   "packageTreeDigest": "972edafb44327628433935862824911ab083a2361628b3e91a939b3ad66ea283",
-  "findings": [],
-  "digest": "debbe615e40a0b402480a129d3de8dc88693cc0a2f626b3ff9b65765eb24551f"
+  "findings": [
+    "package-file-list-mismatch",
+    "package-tree-digest-mismatch",
+    "secret-like-content:generic-secret:dsh/cordis.patch.yml"
+  ],
+  "digest": "5f7ba06a72a885d7115da04b82bb35a32361d23b89ac36e17b8903462fbe5bfa"
 }

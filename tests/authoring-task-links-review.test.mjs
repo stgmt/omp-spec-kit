@@ -3,8 +3,9 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { SpecPatchService } from "../src/authoring/service.js";
+import { SpecPatchService } from "./helpers/instruction-client.mjs";
 import { writeCoveredSpec } from "./helpers/approved-coverage-fixture.mjs";
+import { approveFixtureAsLocalOwner } from "./helpers/semantic-owner-fixture.mjs";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
 import { buildKernelGraph } from "../src/kernel/graph/build.js";
 import { executeExtendedQuery } from "../src/kernel/query/extended.js";
@@ -33,11 +34,12 @@ describe("task links and review state", () => {
   });
 
   afterEach(async () => {
-    await rm(tempRoot, { recursive: true, force: true });
+    await rm(tempRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
-  it("writes a requirement reference the corpus can resolve", async () => {
+  it("writes a requirement reference the corpus can resolve", async (t) => {
     const { spec } = await writeCoveredSpec(tempRoot, "task-links-integrity");
+    t.after(await approveFixtureAsLocalOwner(tempRoot, spec));
     const result = await serviceAt(tempRoot).execute({
       requestId: "links-1",
       intent: "confirmTaskCreation",
@@ -47,7 +49,7 @@ describe("task links and review state", () => {
       entity: "TASK-95",
       subject: "Задача со ссылкой",
       requirements: ["FR-1"],
-    }, { hostedCoverage: true });
+    });
     assert.equal(result.ok, true, JSON.stringify(result.error ?? {}).slice(0, 300));
   });
 
@@ -158,7 +160,7 @@ describe("design-level reference integrity", () => {
   });
 
   afterEach(async () => {
-    await rm(tempRoot, { recursive: true, force: true });
+    await rm(tempRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   function appendOperation(text) {
