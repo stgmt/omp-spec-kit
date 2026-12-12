@@ -18,6 +18,7 @@ import { repositoryBindingId } from "../../src/service/migration-snapshot.js";
 import { instructionPrincipal } from "../../src/service/instruction-context.js";
 import { canonicalJson, sha256 } from "../../src/authoring/transactions.js";
 import { scratchWriteKey } from "../../src/service/write-intent.js";
+import { authorityScope } from "../../src/service/authority-scope.js";
 
 const execFileAsync = promisify(execFile);
 const IDENTITY = { name: "spec-bot", email: "bot@example.invalid" };
@@ -32,7 +33,11 @@ after(async () => {
   }
   await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
   for (const { dir, parent, prefix } of tempDirs) {
-    const stat = await lstat(dir);
+    const stat = await lstat(dir).catch((error) => {
+      if (error?.code === "ENOENT") return null;
+      throw error;
+    });
+    if (!stat) continue;
     assert.ok(stat.isDirectory() && !stat.isSymbolicLink());
     const target = await realpath(dir);
     assert.equal(path.dirname(target), parent);
@@ -67,6 +72,7 @@ async function setup() {
   return {
     fixture,
     bare,
+    service,
     worktree,
     cloneDir: worktree.cwd,
     projectRoot: await service.mounts.projectRoot("stgmt/alpha"),
@@ -486,6 +492,129 @@ describe("write path over POST /mcp (live-verified identity)", () => {
     assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
     assert.equal(result.structuredContent.error.retryable, true);
     assert.match(await git(cloneDir, ["log", "--format=%s", "-1"]), /spec\(stgmt\/alpha\): apply/u);
+  });
+
+  it("preserves uncommitted clone edits when the mirror fallback cannot land the bot commit", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    await git(cloneDir, ["config", "user.email", "bot@example.invalid"]);
+    await git(cloneDir, ["config", "user.name", "spec-bot"]);
+    // Local commit rewriting TASKS.md the bot patch also touches, so the
+    // mirror cherry-pick of the scratch bot commit conflicts mid-merge.
+    await writeFile(
+      path.join(cloneDir, ".specs", "spec-kernel", "TASKS.md"),
+      "# Tasks\n\nStatus: DRAFT\n\n## TASK-77 — local only\n- **Status:** todo\n",
+    );
+    await git(cloneDir, ["add", "."]);
+    await git(cloneDir, ["commit", "-m", "local-only: conflicting write"]);
+    const headBefore = await git(cloneDir, ["rev-parse", "HEAD"]);
+    // Uncommitted operator edit to the very file the bot patch touches: the
+    // mirror cherry-pick is blocked by the dirty file and the guarded reset
+    // must never discard the edit.
+    const editedReadme = path.join(cloneDir, ".specs", "spec-kernel", "TASKS.md");
+    const editedTasks = "# Tasks\n\nStatus: DRAFT\n\n## TASK-77 — local only\n- **Status:** todo\n\nUncommitted operator tail\n";
+    await writeFile(editedReadme, editedTasks);
+    // Push target disappears, as in the push-failure test above.
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+
+    const result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-mirror-guard" }));
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
+    // The mirror must not land at all here: the scratch bot commit descends
+    // from a replayed copy of the local commit (different SHA), so the
+    // fast-forward guard refuses the soft reset and the clone stays put.
+    assert.equal(await git(cloneDir, ["rev-parse", "HEAD"]), headBefore, "clone HEAD must not move when the mirror cannot land");
+    assert.equal(await readFile(editedReadme, "utf8"), editedTasks, "uncommitted edit must survive byte-for-byte");
+    const cherryPickHead = await execFileAsync("git", ["rev-parse", "--verify", "-q", "CHERRY_PICK_HEAD"], { cwd: cloneDir })
+      .then(() => true).catch(() => false);
+    assert.equal(cherryPickHead, false, "no cherry-pick may be left in progress");
+  });
+
+  it("replays a clone commit whose content already landed on the remote under another SHA", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    await git(cloneDir, ["config", "user.email", "bot@example.invalid"]);
+    await git(cloneDir, ["config", "user.name", "spec-bot"]);
+    await writeFile(path.join(cloneDir, "ALREADY.md"), "# already landed\n");
+    await git(cloneDir, ["add", "."]);
+    await git(cloneDir, ["commit", "-m", "local-only: already landed content"]);
+
+    const operator = await tempDir("spec-write-already-");
+    await execFileAsync("git", ["clone", bare, operator]);
+    await git(operator, ["checkout", "-B", SPEC_BRANCH, `origin/${SPEC_BRANCH}`]);
+    await git(operator, ["config", "user.email", "operator@example.invalid"]);
+    await git(operator, ["config", "user.name", "operator"]);
+    await writeFile(path.join(operator, "ALREADY.md"), "# already landed\n");
+    await execFileAsync("git", ["-C", operator, "add", "."]);
+    await git(operator, ["commit", "-m", "chore: same content landed out of band"]);
+    await execFileAsync("git", ["-C", operator, "push", "-q", "origin", `HEAD:refs/heads/${SPEC_BRANCH}`]);
+    await rm(operator, { recursive: true, force: true });
+
+    const result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-already-replay" }));
+    assert.equal(result.isError, false, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.data.outcome, "APPLIED");
+    const log = await git(bare, ["log", "--format=%s", "-4", SPEC_BRANCH]);
+    assert.match(log, /local-only: already landed content/u, "the became-empty replay must be preserved as an empty commit");
+    assert.match(log, /apply/u, "the bot commit must land on top");
+  });
+
+  it("refuses a replay that deletes a file the moved remote modified, preserving the clone", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    await git(cloneDir, ["config", "user.email", "bot@example.invalid"]);
+    await git(cloneDir, ["config", "user.name", "spec-bot"]);
+    await execFileAsync("git", ["rm", "-q", ".specs/spec-kernel/FR.md"], { cwd: cloneDir });
+    await git(cloneDir, ["commit", "-m", "local-only: delete FR"]);
+    const headBefore = await git(cloneDir, ["rev-parse", "HEAD"]);
+
+    const operator = await tempDir("spec-write-modify-");
+    await execFileAsync("git", ["clone", bare, operator]);
+    await git(operator, ["checkout", "-B", SPEC_BRANCH, `origin/${SPEC_BRANCH}`]);
+    await git(operator, ["config", "user.email", "operator@example.invalid"]);
+    await git(operator, ["config", "user.name", "operator"]);
+    const frPath = path.join(operator, ".specs", "spec-kernel", "FR.md");
+    await writeFile(frPath, `${await readFile(frPath, "utf8")}\noperator tail\n`);
+    await execFileAsync("git", ["-C", operator, "add", "."]);
+    await git(operator, ["commit", "-m", "chore: modify FR"]);
+    await execFileAsync("git", ["-C", operator, "push", "-q", "origin", `HEAD:refs/heads/${SPEC_BRANCH}`]);
+    await rm(operator, { recursive: true, force: true });
+
+    const result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-replay-conflict" }));
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
+    assert.equal(await git(cloneDir, ["rev-parse", "HEAD"]), headBefore, "clone HEAD must not move on a conflicting replay");
+    assert.match(await git(cloneDir, ["log", "--format=%s", "-1"]), /local-only: delete FR/u);
+  });
+
+  it("replays a landed reconciled write from the recovery pre-flight instead of refusing it", async () => {
+    const { bare, service, worktree, url, tokens } = await setup();
+    const args = patchArgs({
+      requestId: "w-reconciled-replay",
+      operations: [{ kind: "insert_at_eof", document: "TASKS.md", text: "\nreconciled replay marker\n" }],
+    });
+    const first = await callTool(url, tokens.alice, "spec_patch", args);
+    assert.equal(first.isError, false, JSON.stringify(first.structuredContent?.error ?? {}));
+    assert.equal(first.structuredContent.data.outcome, "APPLIED");
+    const commit = await git(bare, ["rev-parse", SPEC_BRANCH]);
+    const parent = await git(bare, ["rev-parse", `${SPEC_BRANCH}^`]);
+    const parentTree = await git(bare, ["rev-parse", `${parent}^{tree}`]);
+    // Rewrite the journal record into the shape a reconcile-retry landing
+    // leaves behind: rebased commit, pre-rebase staged tree retained,
+    // reconciled binding fields recorded.
+    const scope = authorityScope({ project: "stgmt/alpha", spec: "spec-kernel", topic: null, worktree });
+    const key = scratchWriteKey("w-reconciled-replay", scope);
+    const saved = await service.store.getScopedAuthority("write-intent", scope, key);
+    assert.equal(saved.status, "present", "write intent must be journaled");
+    const reconciledValue = { ...saved.value, state: "confirmed", reconciled: true,
+      allowedPaths: [".specs/spec-kernel/"], baseCommit: parent, tree: parentTree };
+    const rewritten = await service.store.compareAndSetScopedAuthority("write-intent", scope, key, saved.digest, reconciledValue);
+    assert.equal(rewritten.ok, true);
+    const before = await git(bare, ["rev-parse", SPEC_BRANCH]);
+    const replay = await callTool(url, tokens.alice, "spec_patch", args);
+    assert.equal(replay.isError, false, JSON.stringify(replay.structuredContent ?? {}).slice(0, 800));
+    assert.equal(replay.structuredContent.data.outcome, "APPLIED");
+    assert.equal(await git(bare, ["rev-parse", SPEC_BRANCH]), before, "a reconciled replay must not create another commit");
+    assert.equal(commit, before);
   });
 });
 

@@ -11,7 +11,7 @@ import { scratchMaterializesPath } from "./scratch-scope.js";
 
 // Stream every index path through one update-index process. Paths are passed
 // as raw NUL-delimited bytes so unrelated non-UTF8 names are preserved.
-async function markIndexOnlyPaths(git, cwd, spec, includeAssets) {
+export async function markIndexOnlyPaths(git, cwd, spec, includeAssets) {
   const env = git.childEnv();
   const list = spawn("git", ["ls-files", "-z"], { cwd, env, windowsHide: true });
   const update = spawn("git", ["update-index", "--skip-worktree", "-z", "--stdin"], { cwd, env, windowsHide: true });

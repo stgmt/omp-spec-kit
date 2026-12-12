@@ -341,6 +341,45 @@ export class SpecPatchService {
       throw caught;
     }
     if (!compileRes.ok) {
+      // Instruction delivery comes first: a caller that has not read the
+      // required guides yet gets INSTRUCTION_REQUIRED (with the selectors
+      // and snapshot needed to fetch them) even when its semantic-review
+      // brief is also missing. The brief problem is reported once receipts
+      // are satisfied, by the fallthrough to the compile error below.
+      if (compileRes.error?.code === "REVIEW_BRIEF_REQUIRED") {
+        const nodes = Array.isArray(graph?.nodes) ? graph.nodes : [];
+        const targetResult = instructionTargets(input, { kind: input.intent, spec: input.spec, instructionGraph: { before: nodes, after: nodes } });
+        if (targetResult.ok && targetResult.selectors.length) {
+          const snapshot = instructionSnapshot(graph.fingerprint, null, null);
+          const scope = instructionScope({ project: context.project ?? this.root, spec: input.spec,
+            topic: context.guideTopic ?? input.topic ?? null, snapshot,
+            clientContext: input.clientContext, principal: context.guidePrincipal ?? null });
+          const supplied = Array.isArray(input.instructionReceipts) ? input.instructionReceipts
+            : typeof input.instructionReceipt === "string" ? [input.instructionReceipt] : input.instructionReceipts;
+          const checked = scope ? checkInstructionReceipts(scope, targetResult.selectors, supplied, context.guideSecret)
+            : { ok: false, code: "INSTRUCTION_REQUIRED", message: "Supply clientContext and read every required guide for this snapshot", missing: targetResult.selectors };
+          if (!checked.ok) {
+            return error(!dryRun && input.instructionPreview ? "CONFLICT" : checked.code,
+              `${checked.message}. Send instructionReceipts as an array of receipt strings, or one receipt through instructionReceipt.`,
+              {
+                causeCode: checked.code,
+                baseGenerationSha256: graph.fingerprint,
+                instructionSnapshot: snapshot,
+                requiredSelectors: targetResult.selectors,
+                missingSelectors: checked.missing ?? [],
+                example: {
+                  clientContext: typeof input.clientContext === "string" ? input.clientContext : "<your clientContext>",
+                  instructionReceipt: "<receipt returned by spec_catalog view=instruction>",
+                },
+                fix: (checked.missing ?? []).map((selector) => ({ tool: "spec_catalog", arguments: {
+                  view: "instruction", ...selector, spec: input.spec, snapshot,
+                  ...(context.guideTopic ? { topic: context.guideTopic } : {}),
+                  ...(typeof input.clientContext === "string" ? { clientContext: input.clientContext } : {}),
+                } })),
+              });
+          }
+        }
+      }
       if (!dryRun && compileRefusalCode(compileRes.error?.code)) {
         // The envelope refusal logs once, with the blockers and level the
         // compiler reported.

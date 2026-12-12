@@ -1,4 +1,5 @@
 import { repositoryBindingId } from "./migration-snapshot.js";
+import { authorityScopeParts } from "./authority-scope.js";
 import { specBranchName, specWorkBranchName } from "./spec-binding.js";
 
 // Service-internal authority only: callers must first prove preservation by
@@ -22,7 +23,7 @@ export async function confirmPreservedMigration({ store, project, repository, sp
   }
   try {
     if (repositoryBindingId(worktree.repoUrl) !== repository) return { ok: false, code: "PRESERVATION_SCOPE_MISMATCH" };
-    const scope = { project, repository, spec, topic };
+    const scope = authorityScopeParts({ project, repository, spec, topic });
     const receipt = await store.getPreservedMigration(scope, requestHash);
     if (!receipt || !["pending", "confirmed"].includes(receipt.state)) {
       return { ok: false, code: "PRESERVATION_RECEIPT_MISSING" };
@@ -56,7 +57,7 @@ export async function confirmPreservedMigration({ store, project, repository, sp
 export async function trustedPreservedMigration({ store, project, repository, spec, topic = null, head, tree, requestHash = null, strict = false }) {
   if (typeof store?.getPreservedMigration !== "function" || typeof head !== "string" || typeof tree !== "string") return null;
   try {
-    const scope = { project, repository, spec, topic };
+    const scope = authorityScopeParts({ project, repository, spec, topic });
     const result = await store.getPreservedMigration(scope, requestHash);
     const records = requestHash === null ? result : result ? [result] : [];
     if (!Array.isArray(records)) return null;

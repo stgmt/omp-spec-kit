@@ -2,9 +2,11 @@ import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 import { commitMessage } from "./git.js";
 import { serviceErrorEnvelope as errorEnvelope } from "./dispatch.js";
+import { reconcileClone } from "./sync.js";
 import { validateSpecBinding } from "./spec-binding.js";
 import { canonicalJson, commitDocuments, sha256, specificationDirectoryDigest, withWriteLock } from "../authoring/transactions.js";
 import { decodeHostedSnapshot, materializeBranchRoot, materializeCreateRoot, repositoryBindingId } from "./migration-snapshot.js";
+import { authorityScope } from "./authority-scope.js";
 import { publishTagName, createOwnedPublicationTag, pushBranchAndPublicationTag, removeOwnedPublicationTag, protectPublicationTag, removePublicationProtection, publicationProtectionRef } from "./publish.js";
 import { instructionPrincipal } from "./instruction-context.js";
 import { canonicalDocumentKind, isLegacySpecificationDocument } from "../kernel/types.js";
@@ -21,15 +23,15 @@ import { withAuthorityRunnerLease } from "./authority-runner.js";
 import { protectedWorktreeDigest, noResetObstacles, safeAbsentWorktreePath } from "./worktree-safety.js";
 import { readBddCoverageAuthority, reserveBddReview, confirmBddReview } from "./bdd-authority.js";
 import { reservePreservedMigration, confirmPreservedMigration } from "./migration-preservation.js";
-import { cleanupIsolatedGitWorktree, createIsolatedGitWorktree } from "./isolated-git.js";
-import { scratchWriteKey, openScratchWrite, readScratchCommit, recordScratchTree, recordScratchCommit, confirmScratchWrite, releaseScratchProtection } from "./write-intent.js";
+import { cleanupIsolatedGitWorktree, createIsolatedGitWorktree, markIndexOnlyPaths } from "./isolated-git.js";
+import { scratchWriteKey, openScratchWrite, readScratchCommit, recordScratchTree, recordScratchCommit, recordReconciledScratchCommit, recordReconciledBase, reconciledBindingOk, confirmScratchWrite, releaseScratchProtection } from "./write-intent.js";
 
 function shortHash(hash) {
   return typeof hash === "string" && hash.length > 0 ? hash.slice(0, 12) : "patch";
 }
 
 async function confirmRecoveredScratchWrite({ store, project, spec, topic, requestId, args, ctx, worktree, commit }) {
-  const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic };
+  const scope = authorityScope({ project, spec, topic, worktree });
   const key = scratchWriteKey(requestId, scope);
   const saved = await store?.getScopedAuthority?.("write-intent", scope, key);
   // Pre-upgrade reservations did not have a scratch intent. Their own
@@ -276,6 +278,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
       let preWriteSpecState = null;
       let preWriteBinding = null;
       let scratchWorktree = null;
+      let mainWorktreeCwd = null;
       let scratchIntent = null;
       let scratchScope = null;
       let scratchCleanup = false;
@@ -327,7 +330,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
       }
       if (args.dryRun === false && worktree && !migration && !semanticTransition && !bddTransition) {
         try {
-          const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic };
+          const scope = authorityScope({ project, spec, topic, worktree });
           const key = scratchWriteKey(requestId, scope);
           const saved = await store?.getScopedAuthority?.("write-intent", scope, key);
           if (!saved || saved.status === "unavailable") throw Object.assign(new Error("The write recovery journal is unavailable"), { code: "WRITE_INTENT_UNAVAILABLE" });
@@ -337,8 +340,11 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
             const intent = await openScratchWrite({ store, scope, requestId, requestHash, principal, baseCommit: saved.value.baseCommit });
             const ref = `refs/heads/${worktree.branch}`;
             const remote = async () => (await worktree.git.lsRemote(ref, { cwd: worktree.cwd })).get(ref);
+            const bindingOk = intent.value.reconciled === true
+              ? await reconciledBindingOk(worktree.git, intent, worktree.cwd)
+              : await worktree.git.revParse(`${intent.value.commit}^{tree}`, { cwd: worktree.cwd }) === intent.value.tree;
             if (await remote() !== intent.value.commit ||
-                await worktree.git.revParse(`${intent.value.commit}^{tree}`, { cwd: worktree.cwd }) !== intent.value.tree ||
+                !bindingOk ||
                 await remote() !== intent.value.commit) throw Object.assign(new Error("The remote no longer matches the prepared write"), { code: "WRITE_INTENT_CONFLICT" });
             if (intent.value.state !== "confirmed") {
               const runner = await store.getScopedAuthority("authority-runner", scope, key);
@@ -378,7 +384,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
           if (migration) {
             pendingSemanticRecovery = pending;
           } else if (worktree.head === pending.value.targetCommit) {
-            const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic };
+            const scope = authorityScope({ project, spec, topic, worktree });
             let confirmed;
             try {
               confirmed = await withAuthorityRunnerLease({ store, scope, requestHash: semanticRequestHash,
@@ -401,7 +407,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
                 "The reserved local review commit is unavailable or changed; reconcile without replacing user work",
                 { causeCode: "SEMANTIC_REVIEW_RECOVERY_REQUIRED", retryable: true, specSlug: spec }) };
             }
-            const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic };
+            const scope = authorityScope({ project, spec, topic, worktree });
             let resumed;
             try {
               resumed = await withAuthorityRunnerLease({ store, scope, requestHash: semanticRequestHash,
@@ -430,7 +436,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
         }
       }
       if (bddTransition && worktree) {
-        const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic };
+        const scope = authorityScope({ project, spec, topic, worktree });
         let pending;
         try { pending = await store.getScopedAuthority("bdd-review", scope, bddRequestHash); }
         catch { pending = { status: "unavailable" }; }
@@ -507,7 +513,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
               principal: instructionPrincipal(ctx), proposalHash: args.expectedProposalHash }, guideSecret)) {
               return { envelope: errorEnvelope("specPatch", requestId, "CONFLICT", "The committed migration belongs to another instruction context", { causeCode: "INSTRUCTION_PREVIEW_MISMATCH", specSlug: spec }) };
             }
-            const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic };
+            const scope = authorityScope({ project, spec, topic, worktree });
             if (args.semanticReviewReceipt !== undefined) {
               const proof = readProposedMigrationReview(args.semanticReviewReceipt, guideSecret);
               if (ctx.role !== "owner" || !proof || proof.principal !== instructionPrincipal(ctx) ||
@@ -663,7 +669,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
           "Another review is pending or the semantic authority is unavailable", { causeCode: "SEMANTIC_REVIEW_BUSY", retryable: true, specSlug: spec }) };
       }
       const trustedSemanticMap = semanticAuthority.status === "trusted" ? semanticAuthority.map : null;
-      const reviewScope = migration && worktree ? { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic } : null;
+      const reviewScope = migration && worktree ? authorityScope({ project, spec, topic, worktree }) : null;
       const proposedReviewAuthority = reviewScope ? {
         read: async (proof) => {
           try { return await store?.getScopedAuthority?.("migration-review", reviewScope, proposedMigrationReviewKey(proof)) ?? { status: "unavailable" }; }
@@ -763,10 +769,17 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
         },
       });
       try {
-        scratchScope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic };
+        scratchScope = authorityScope({ project, spec, topic, worktree });
         const payloadHash = sha256(canonicalJson({ project, spec, topic, args: { ...args, dryRun: false }, principal: instructionPrincipal(ctx) }));
+        // A replay-advanced intent (recordReconciledBase) is bound to the
+        // replay tip, not the current remote tip; resume it from its own
+        // recorded base instead of failing the baseCommit equality check.
+        const priorIntent = await store?.getScopedAuthority?.("write-intent", scratchScope,
+          scratchWriteKey(requestId, scratchScope)).catch(() => null);
+        const intentBase = priorIntent?.status === "present" && ["preparing", "tree", "commit", "confirmed"].includes(priorIntent.value?.state)
+          ? priorIntent.value.baseCommit : worktree.head;
         scratchIntent = await openScratchWrite({ store, scope: scratchScope, requestId, requestHash: payloadHash,
-          principal: instructionPrincipal(ctx), baseCommit: worktree.head });
+          principal: instructionPrincipal(ctx), baseCommit: intentBase });
         if (scratchIntent.value.state === "confirmed") {
           throw Object.assign(new Error("The previously confirmed write is no longer the exact remote tip; obtain a fresh proposal"), { code: "WRITE_INTENT_CONFLICT" });
         }
@@ -782,11 +795,78 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
           throw Object.assign(new Error("The protected write and publication reservations disagree"), { code: "WRITE_INTENT_CONFLICT" });
         }
         if (protectedCommit) resumedCommit = protectedCommit;
-        const baseHead = worktree.head;
+        let baseHead = worktree.head;
         const mount = { ...worktree, cwd: path.dirname(worktree.mirrorDir) };
         resumedPrivateTree = receipt.archive !== undefined && Boolean(resumedCommit);
         scratchWorktree = await createIsolatedGitWorktree({ mount, project, spec, topic, branch: worktree.branch, ref: worktree.ref,
           head: resumedPrivateTree ? baseHead : resumedCommit ?? baseHead, includeAssets: receipt.archive !== undefined });
+        if (!resumedCommit && !resumedPrivateTree) {
+          mainWorktreeCwd = worktree.cwd;
+          // Replay commits already on the main worktree branch (e.g. an
+          // earlier rejected push) onto the scratch base so they are never
+          // silently dropped: foreign authors then surface in the scratch
+          // range check, and a conflicting replay surfaces as a retryable
+          // GIT_PUSH_FAILED with the main worktree untouched.
+          const mainHead = await scratchWorktree.git.revParse("HEAD", { cwd: worktree.cwd }).catch(() => null);
+          if (mainHead && mainHead !== baseHead) {
+            const localCommits = (await scratchWorktree.git.run(["rev-list", "--reverse", `${baseHead}..${mainHead}`], { cwd: worktree.cwd }))
+              .stdout.split(/\r?\n/u).filter(Boolean);
+            for (const localCommit of localCommits) {
+              const localTree = await scratchWorktree.git.revParse(`${localCommit}^{tree}`, { cwd: worktree.cwd });
+              const localParent = (await scratchWorktree.git.run(["show", "-s", "--format=%P", localCommit], { cwd: worktree.cwd })).stdout.trim().split(/\s+/u)[0];
+              const parentTree = localParent ? await scratchWorktree.git.revParse(`${localParent}^{tree}`, { cwd: worktree.cwd }).catch(() => null) : null;
+              if (localTree === parentTree) {
+                const meta = (await scratchWorktree.git.run(["show", "-s", "--format=%an%x00%ae%x00%B", localCommit], { cwd: worktree.cwd })).stdout.split("\0");
+                await scratchWorktree.git.run(["-c", `user.name=${identity.name}`, "-c", `user.email=${identity.email}`,
+                  "commit", "--quiet", "--allow-empty", `--author=${meta[0].trim()} <${meta[1].trim()}>`, "-m", meta.slice(2).join("\0").trim()], { cwd: scratchWorktree.cwd });
+              } else {
+                const pick = (extra) => scratchWorktree.git.run(["-c", `user.name=${identity.name}`, "-c", `user.email=${identity.email}`,
+                  "cherry-pick", ...extra, localCommit], { cwd: scratchWorktree.cwd });
+                try {
+                  await pick(["--empty=keep"]);
+                } catch {
+                  await scratchWorktree.git.run(["cherry-pick", "--abort"], { cwd: scratchWorktree.cwd }).catch(() => {});
+                  // Older Git lacks cherry-pick --empty: a pick that became
+                  // empty against the new base (same content already landed
+                  // there under another SHA) must replay as an empty commit,
+                  // not wedge every later write as a false conflict.
+                  // merge-tree exits non-zero on conflicts while still
+                  // printing a tree (a modify/delete conflict can resolve
+                  // to exactly HEAD's tree): only a CLEAN merge whose tree
+                  // equals HEAD is a became-empty replay.
+                  let mergedTree = null;
+                  try {
+                    const merged = await scratchWorktree.git.run(["merge-tree", "--write-tree", "HEAD", localCommit],
+                      { cwd: scratchWorktree.cwd });
+                    mergedTree = merged.stdout.split(/\r?\n/u)[0]?.trim() || null;
+                  } catch { mergedTree = null; }
+                  const headTree = await scratchWorktree.git.revParse("HEAD^{tree}", { cwd: scratchWorktree.cwd }).catch(() => null);
+                  if (mergedTree && mergedTree === headTree) {
+                    const meta = (await scratchWorktree.git.run(["show", "-s", "--format=%an%x00%ae%x00%B", localCommit], { cwd: worktree.cwd })).stdout.split("\0");
+                    await scratchWorktree.git.run(["-c", `user.name=${identity.name}`, "-c", `user.email=${identity.email}`,
+                      "commit", "--quiet", "--allow-empty", `--author=${meta[0].trim()} <${meta[1].trim()}>`, "-m", meta.slice(2).join("\0").trim()], { cwd: scratchWorktree.cwd });
+                  } else {
+                    try {
+                      await pick([]);
+                    } catch {
+                      await scratchWorktree.git.run(["cherry-pick", "--abort"], { cwd: scratchWorktree.cwd }).catch(() => {});
+                      throw Object.assign(new Error("local commit conflicts with the moved remote; preserved on the clone for reconciliation"), { code: "GIT_PUSH_FAILED" });
+                    }
+                  }
+                }
+              }
+            }
+            if (localCommits.length) {
+              const replayTip = await scratchWorktree.git.revParse("HEAD", { cwd: scratchWorktree.cwd });
+              if (replayTip !== baseHead) {
+                scratchIntent = await recordReconciledBase({ store, scope: scratchScope, intent: scratchIntent, worktree: scratchWorktree, commit: replayTip });
+                baseHead = replayTip;
+                scratchWorktree.head = replayTip;
+              }
+              await markIndexOnlyPaths(scratchWorktree.git, scratchWorktree.cwd, spec, receipt.archive !== undefined);
+            }
+          }
+        }
         if (!resumedCommit && receipt.archive !== undefined && scratchIntent.value.state === "tree") {
           scratchIntent = await recordScratchTree({ store, scope: scratchScope, intent: scratchIntent, worktree: scratchWorktree,
             tree: scratchIntent.value.tree, response: scratchIntent.value.response });
@@ -988,7 +1068,8 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
             throw Object.assign(new Error("checkout bytes changed while the proposal was prepared"), { causeCode: "SPEC_WORKTREE_DIRTY" });
           }
           if (resumedCommit) {
-            if (resumedCommit !== worktree.head && await git.revParse(`${resumedCommit}^`, { cwd }).catch(() => null) !== worktree.head) throw new Error("reserved commit no longer has the reviewed parent");
+            const expectedBase = scratchIntent?.value?.baseCommit ?? worktree.head;
+            if (resumedCommit !== expectedBase && await git.revParse(`${resumedCommit}^`, { cwd }).catch(() => null) !== expectedBase) throw new Error("reserved commit no longer has the reviewed parent");
             if (await git.revParse("HEAD", { cwd }) !== resumedCommit) throw new Error("reserved commit is unavailable in this worktree");
             const desired = migration ? await specificationDirectoryDigest(root, spec) : null;
             if (migration && !await matchesReservedSpec({ git, cwd, revision: resumedCommit, spec, desired })) {
@@ -1111,7 +1192,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
           const proof = receipt.migration?.proposedReview;
           if (!proof || proof.principal !== instructionPrincipal(ctx)) return { envelope: errorEnvelope("specPatch", requestId,
             "SEMANTIC_REVIEW_UNAVAILABLE", "The verified proposed migration review is missing", { causeCode: "PROPOSED_REVIEW_MISMATCH" }) };
-          const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic };
+          const scope = authorityScope({ project, spec, topic, worktree });
           const requestHash = sha256(canonicalJson({ project, topic, args: { ...args, dryRun: false } }));
           const reservedReview = await reserveProposedMigrationReview({ store, scope, proof, requestHash, semanticRequestHash,
             sourceSnapshot: receipt.migration.snapshot, mappingHash: receipt.migration.sourceHash,
@@ -1240,8 +1321,121 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
             retryable: causeCode !== "VERSION_EXISTS", causeCode, specSlug: spec,
           }) };
         }
-        // A different tip needs a fresh proposal; rebasing a reviewed write
-        // would create a tree the owner never saw.
+        // A rejected push means the remote moved (break-glass, another
+        // writer): replay the local commits on top of it and retry once, so
+        // the write is never silently dropped. Reviewed migration/topic and
+        // semantic/BDD transitions above never reach this path.
+        let reconciledBase = null;
+        const recovered = await reconcileClone({ git, cwd, branch, identity, logger })
+          .then(async () => {
+            // The lease precheck compares the remote tip with the captured
+            // worktree.head; after a rebase that capture is stale by
+            // definition, so refresh it to the reconciled remote tip
+            // before the retry push re-checks it.
+            reconciledBase = await git.revParse(`origin/${branch}`, { cwd }).catch(() => null);
+            worktree.head = reconciledBase ?? worktree.head;
+            // An uncertain (timed-out) first push keeps the durable
+            // "pushing" barrier: never reset/retry over a possibly
+            // in-flight child. Settled rejections (exitCode present and
+            // not TIMEOUT, or snapshot refusals before spawn) are proven.
+            const uncertainOutcome = error?.exitCode === "TIMEOUT";
+            if (lease && !uncertainOutcome && typeof lease.resetPushForReconcile === "function" && reconciledBase) {
+              const rebasedNow = await git.revParse("HEAD", { cwd });
+              const treePath = receipt.archive === undefined ? `.specs/${spec}` : `.specs/archive/${spec}`;
+              const tree = await git.objectId(rebasedNow, treePath, { cwd }).catch(() => null);
+              await lease.resetPushForReconcile({ rebasedOnto: reconciledBase, targetCommit: rebasedNow, targetTree: tree });
+            }
+            return pushBotCommits(lease);
+          })
+          .then(() => true)
+          .catch((retryError) => {
+            logger(`push retry after reconcile failed: ${retryError.message}`);
+            return retryError;
+          });
+        if (recovered === true) {
+          logger(`pushed ${project} ${short(receipt.proposalHash)} after reconcile`);
+          const rebasedHead = await git.revParse("HEAD", { cwd });
+          if (scratchIntent && rebasedHead !== committedHead) {
+            // Prove HEAD is this request's bot commit (or its rebase) by
+            // patch-id: a fast-forwarded foreign tip that merely contains
+            // committedHead as an ancestor must never be recorded as the
+            // reviewed write.
+            const patchIdOf = async (sha) => {
+              const show = await git.run(["show", sha], { cwd }).catch(() => null);
+              if (!show) return null;
+              const identified = await git.runBounded(["patch-id", "--stable"], { cwd, input: show.stdout, timeoutMs: 10_000 }).catch(() => null);
+              return identified?.stdout.trim().split(/\s+/u)[0] ?? null;
+            };
+            const botPatchId = await patchIdOf(committedHead);
+            let isOwnCommit = rebasedHead === committedHead;
+            if (!isOwnCommit && botPatchId) {
+              const chain = (await git.run(["rev-list", `${reconciledBase}..${rebasedHead}`], { cwd }).catch(() => ({ stdout: "" })))
+                .stdout.split(/\r?\n/u).filter(Boolean);
+              for (const candidate of chain) {
+                if (await patchIdOf(candidate) === botPatchId) { isOwnCommit = true; break; }
+              }
+              if (!isOwnCommit) {
+                // Became-empty replay: the bot patch already landed upstream
+                // under another SHA, so the rebased bot commit is empty and
+                // has no patch-id to match. Prove containment instead: a
+                // CLEAN merge-tree of the bot commit onto the reconciled
+                // base that changes nothing means the patch is upstream.
+                const merged = await git.run(["merge-tree", "--write-tree", reconciledBase, committedHead], { cwd }).catch(() => null);
+                const mergedTree = merged?.stdout.split(/\r?\n/u)[0]?.trim();
+                const baseTree = await git.revParse(`${reconciledBase}^{tree}`, { cwd }).catch(() => null);
+                if (merged && mergedTree && mergedTree === baseTree) {
+                  for (const candidate of chain) {
+                    const candidateTree = await git.revParse(`${candidate}^{tree}`, { cwd }).catch(() => null);
+                    const parentTree = await git.revParse(`${candidate}~1^{tree}`, { cwd }).catch(() => null);
+                    if (candidateTree && candidateTree === parentTree) { isOwnCommit = true; break; }
+                  }
+                }
+              }
+            }
+            if (!isOwnCommit) {
+              return { envelope: errorEnvelope("specPatch", requestId, "CONFLICT",
+                "write reached Git but the reconciled tip is not this request's commit; reconcile the journal before retrying",
+                { causeCode: "WRITE_INTENT_CONFLICT", retryable: true, specSlug: spec }) };
+            }
+            try {
+              scratchIntent = await recordReconciledScratchCommit({ store, scope: scratchScope, intent: scratchIntent, worktree, commit: rebasedHead,
+                rebasedOnto: reconciledBase,
+                allowedPaths: [...(receipt.changedDocuments ?? []).map((entry) => entry.path),
+                  ...(archiveDestination ? [`${archiveDestination}/`, ".spec-kit.json"] : [])] });
+            } catch (recordError) {
+              return { envelope: errorEnvelope("specPatch", requestId, "CONFLICT",
+                `write reached Git but its reconciled commit could not be recorded: ${recordError.message}`,
+                { causeCode: recordError.code ?? "WRITE_INTENT_CONFLICT", retryable: true, specSlug: spec }) };
+            }
+            committedHead = rebasedHead;
+          }
+          const failed = await confirmAfterPush();
+          if (failed) return failed;
+          return { envelope };
+        }
+        const afterReconcile = foreignRefusal(recovered);
+        if (afterReconcile) return afterReconcile;
+        // Keep the bot commit reachable from the clone branch on failure:
+        // mirror the scratch commit into the main worktree (best-effort,
+        // conflicts leave the clone untouched for manual reconciliation).
+        if (mainWorktreeCwd && committedHead) {
+          await git.run(["-c", `user.name=${identity.name}`, "-c", `user.email=${identity.email}`,
+            "cherry-pick", committedHead], { cwd: mainWorktreeCwd }).catch(async () => {
+            await git.run(["cherry-pick", "--abort"], { cwd: mainWorktreeCwd }).catch(() => {});
+            // The clone worktree may carry sync-written spec files (and any
+            // operator edits) that block cherry-pick. Landing the branch on
+            // the bot commit with a SOFT reset never touches worktree or
+            // index bytes, so uncommitted edits survive byte-for-byte; it
+            // is only taken when the bot commit descends from the current
+            // clone HEAD (fast-forward, nothing is dropped) and the
+            // repository's own reset guards pass.
+            const isAncestor = await git.run(["merge-base", "--is-ancestor", "HEAD", committedHead], { cwd: mainWorktreeCwd })
+              .then(() => true).catch(() => false);
+            if (isAncestor && await noResetObstacles({ git, cwd: mainWorktreeCwd, target: committedHead }).catch(() => false)) {
+              await git.run(["reset", "--soft", committedHead], { cwd: mainWorktreeCwd }).catch(() => {});
+            }
+          });
+        }
         return {
           envelope: errorEnvelope("specPatch", requestId, "INTERNAL_ERROR", `write applied locally but the push to the specs repo failed: ${error.message}`, {
             retryable: true,
@@ -1262,7 +1456,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
       return { envelope };
       };
       if (scratchIntent) {
-        const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic };
+        const scope = authorityScope({ project, spec, topic, worktree });
         const targetCommit = committedHead ?? await git.revParse("HEAD", { cwd });
         const targetKind = receipt.archive === undefined ? "spec" : "archive";
         scratchTargetTree = await git.objectId(targetCommit, targetKind === "archive" ? `.specs/archive/${spec}` : `.specs/${spec}`, { cwd }).catch(() => null);

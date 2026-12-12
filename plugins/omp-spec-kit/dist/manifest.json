@@ -18,7 +18,7 @@
       "sha256": "a3f79b9ee815b04f45a1055703d5b9555399d48ba85765a941536d1da7ac83fc"
     },
     "adapters/tool-contracts.js": {
-      "sha256": "5a29b98ea3432357839d0a93dbd89ed3fff194957a72094ec8074023558f5b7f"
+      "sha256": "0638bf9f50247c5106b5067b7e075b4741759458310089808e2c2b56b5cab418"
     },
     "adapters/youtrack-links.js": {
       "sha256": "7974835d81b80da3ee129df08b17d91d3d527619ef3fbaeba5353a7112a7ee16"
@@ -84,7 +84,7 @@
       "sha256": "c6672ebfc6592e0e2f94c4dd6d3f597c23c5a67e98aa7743fd91681826643390"
     },
     "authoring/service.js": {
-      "sha256": "282d2db5baf8d5f191d37ad2665a2e5abd652c4240a052d5c7822ac0d42db942"
+      "sha256": "8d00d7aa5dad23055df5ac4c897a9df47e38cc8ece79c83d2e67ab9f69452592"
     },
     "authoring/task-reference-links.js": {
       "sha256": "c46caf15cff21621a38f07b5b273c66efc2e64d7fb501428831bd3624f90921e"

@@ -324,7 +324,7 @@ export class GitClient {
     if (identity?.name && identity?.email) {
       args.push("-c", `user.name=${identity.name}`, "-c", `user.email=${identity.email}`);
     }
-    args.push("rebase", ref);
+    args.push("rebase", "--empty=keep", "--reapply-cherry-picks", ref);
     await this.run(args, { cwd });
   }
 

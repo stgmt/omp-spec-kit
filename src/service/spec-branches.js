@@ -20,6 +20,7 @@ import { gherkinPairFindings, parseGherkinDocument } from "../kernel/parsers/ghe
 import { semanticReviewRegion, replaceSemanticReviewRegion, semanticReviewTargets, missingSemanticReviews, transferSemanticReviews } from "../authoring/semantic-review.js";
 import { trustedSemanticReview, readSemanticReviewAuthority, readSemanticReviewReservation, readReservedSemanticState, reserveSemanticReview, confirmSemanticReview, cancelSemanticReview } from "./semantic-authority.js";
 import { materializeBranchRoot, repositoryBindingId } from "./migration-snapshot.js";
+import { authorityScope } from "./authority-scope.js";
 import { trustedPreservedMigration } from "./migration-preservation.js";
 import { readBddCoverageAuthority, readReservedBddSource, reserveBddTransfer, confirmBddTransfer, cancelBddTransfer } from "./bdd-authority.js";
 import { withAuthorityRunnerLease } from "./authority-runner.js";
@@ -691,7 +692,7 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
 
   async function readPreparedTransfer({ project, spec, topic, requestId, reviewer, transferReviews, transferCoverage, withdrawals,
     worktree, baseCommit, topicHead, stagedTree }) {
-    const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic: null };
+    const scope = authorityScope({ project, spec, topic: null, worktree });
     const requestHash = semanticTransferRequestHash({ project, spec, topic, requestId, reviewer, transferReviews, transferCoverage, withdrawals });
     const saved = await store.getScopedAuthority("branch-transfer", scope, requestHash);
     if (saved.status !== "present") return { ok: false, code: "BRANCH_TRANSFER_INTENT_MISSING" };
@@ -735,7 +736,7 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
   // exact service-owned runner entry; a Git trailer is never the authority.
   async function resumeTransferReservations({ project, spec, topic, reviewer, transferReviews, transferCoverage,
     requestHash, lease, worktree, topicHead, baseCommit, targetCommit }) {
-    const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic: null };
+    const scope = authorityScope({ project, spec, topic: null, worktree });
     const targetTree = await worktree.git.objectId(targetCommit, `.specs/${spec}`, { cwd: worktree.cwd });
     if (transferCoverage) {
       const saved = await store.getScopedAuthority("bdd-transfer", scope, requestHash);
@@ -808,13 +809,13 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
           semanticHash !== semanticTransferRequestHash({ project, spec, topic, requestId, reviewer, transferReviews, transferCoverage, withdrawals })) {
         return { result: failure(requestId, "CONFLICT", "The pending review transfer requires the same owner and requestId", { retryable: false }) };
       }
-      const intentScope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic: null };
+      const intentScope = authorityScope({ project, spec, topic: null, worktree });
       const intentState = await store.getScopedAuthority("branch-transfer", intentScope, semanticHash);
       if (intentState.status !== "present" || intentState.value?.state !== "prepared") {
         return { result: failure(requestId, "BRANCH_TRANSFER_CANCELLED", "The transfer is being cancelled or its owner intent is unavailable", { retryable: false }) };
       }
       if (!lease) {
-        const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic: null };
+        const scope = authorityScope({ project, spec, topic: null, worktree });
         try {
           const prior = await store.getScopedAuthority("authority-runner", scope, semanticHash);
           let tag;
@@ -928,7 +929,7 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
         return { result: failure(requestId, "SEMANTIC_REVIEW_UNAVAILABLE", "Merge reached Git but its review authority was not confirmed; retry the same owner transfer", { retryable: true, commit: localHead }) };
       }
     }
-    if (semanticReviewer && !await releaseTransfer({ project, repository: repositoryBindingId(worktree.repoUrl), spec, topic: null }, semanticHash)) {
+    if (semanticReviewer && !await releaseTransfer(authorityScope({ project, spec, topic: null, worktree }), semanticHash)) {
       return { result: failure(requestId, "BRANCH_TRANSFER_UNAVAILABLE", "Merge reached Git but its pending transfer slot could not be released", { retryable: true, commit: localHead }) };
     }
     await git.run(["push", `--force-with-lease=refs/heads/${branch}:${topicHead}`, "origin", `:refs/heads/${branch}`], { cwd }).catch((error) => logger(`recovered merge but could not delete ${branch}: ${error.message}`));
@@ -956,7 +957,7 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
     const firstParent = await mount.git.revParse(`${tip}^1`, options).catch(() => null);
     if (!firstParent) return failure(requestId, "SEMANTIC_REVIEW_UNAVAILABLE", "The reviewed merge parent is unavailable", { retryable: true });
     const worktree = { ...mount, cwd: mount.mirrorDir, head: tip };
-    const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic: null };
+    const scope = authorityScope({ project, spec, topic: null, worktree });
     const intentState = await store.getScopedAuthority("branch-transfer", scope, savedHash);
     if (intentState.status !== "present" || intentState.value?.state !== "prepared") return failure(requestId, "BRANCH_TRANSFER_CANCELLED", "The transfer is being cancelled or its owner intent is unavailable", { retryable: false });
     const version = /^Spec-Migration-Merge-Version: ([^\r\n]+)$/mu.exec(message)?.[1];
@@ -1042,7 +1043,7 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
     const recoveryIssue = specMetadataIssue(recoveryMetadata);
     if (recoveryIssue) return failure(requestId, "VALIDATION_FAILED", recoveryIssue.message, { causeCode: recoveryIssue.code, specSlug: spec });
     if (recoveryMetadata.status.value === "ACTIVE") return null;
-    const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic: null };
+    const scope = authorityScope({ project, spec, topic: null, worktree });
     const intentState = await store.getScopedAuthority("branch-transfer", scope, savedHash);
     if (intentState.status !== "present" || intentState.value?.state !== "prepared") return failure(requestId, "BRANCH_TRANSFER_CANCELLED", "The transfer is being cancelled or its owner intent is unavailable", { retryable: false });
     if (!lease) {
@@ -1099,7 +1100,7 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
   // the managed checkout can contain unrelated work and is never reset.
   async function recoverIsolatedTransfer({ mount, project, spec, topic, requestId, login, role, reviewer, transferReviews, transferCoverage, withdrawals, canonicalRef, topicRef, canonical, branch, baseCommit, topicHead }) {
     if (!transferReviews && !transferCoverage) return null;
-    const scope = { project, repository: repositoryBindingId(mount.repoUrl), spec, topic: null };
+    const scope = authorityScope({ project, spec, topic: null, worktree: mount });
     const requestHash = semanticTransferRequestHash({ project, spec, topic, requestId, reviewer, transferReviews, transferCoverage, withdrawals });
     let state;
     try { state = await store?.getScopedAuthority?.("branch-transfer", scope, requestHash); }
@@ -1213,7 +1214,7 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
       return failure(requestId, "SPEC_BINDING_INVALID", `branch ${branch} carries invalid metadata: ${valid.errors.join("; ") || "metadata disagrees"}`);
     }
     const sourceHead = await mount.git.revParse(topicRef, { cwd: mount.mirrorDir });
-    const transferScope = { project, repository: repositoryBindingId(mount.repoUrl), spec, topic: null };
+    const transferScope = authorityScope({ project, spec, topic: null, worktree: mount });
     const slot = await activeTransfer(transferScope);
     const requestedTransfer = transferReviews || transferCoverage
       ? semanticTransferRequestHash({ project, spec, topic, requestId, reviewer, transferReviews, transferCoverage, withdrawals }) : null;
@@ -1618,7 +1619,7 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
           "Spec-Semantic-Transfer-Request-Hash": reviewTransferHash } : {}),
         ...(publication?.active ? { "Spec-Migration-Merge-Version": publication.version, "Spec-Migration-Merge-Request-Id": String(requestId ?? "") } : {}) } });
       if (hasTransfer) {
-        const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic: null };
+        const scope = authorityScope({ project, spec, topic: null, worktree });
         const stagedTree = (await worktree.git.run(["write-tree"], workOptions)).stdout.trim();
         if (!await claimTransfer(scope, reviewTransferHash)) return failure(requestId, "AUTHORITY_RUNNER_UNAVAILABLE", "Another exact transfer is pending for this specification", { retryable: false });
         await protectTransferObject({ worktree, requestHash: reviewTransferHash, kind: "tree", object: stagedTree });
@@ -1647,7 +1648,7 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
       mergeWorktreeDigest = await protectedWorktreeDigest({ git: worktree.git, cwd: worktree.cwd, spec });
       if (!mergeWorktreeDigest) return failure(requestId, "SPEC_WORKTREE_DIRTY", "The merged checkout cannot be verified; preserve it before retrying", { specSlug: spec, commit });
       if (hasTransfer) {
-        const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic: null };
+        const scope = authorityScope({ project, spec, topic: null, worktree });
         const prepared = await store.getScopedAuthority("branch-transfer", scope, reviewTransferHash);
         if (prepared.status !== "present" || prepared.value?.state !== "prepared" || prepared.value?.baseCommit !== reviewedHead) {
           return failure(requestId, "AUTHORITY_RUNNER_UNAVAILABLE", "The transfer intent changed before the checkout snapshot was saved", { retryable: false, commit });
@@ -1668,14 +1669,14 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
         if (!publicationReservation.ok) throw Object.assign(new Error(publicationReservation.message), { causeCode: publicationReservation.code });
         preserveProtection = true;
       }
-      const authorityScope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic: null };
+      const scope = authorityScope({ project, spec, topic: null, worktree });
       const targetTree = hasTransfer ? await worktree.git.objectId(commit, `.specs/${spec}`, workOptions) : null;
       const authorityTag = hasTransfer && publication?.active ? { ref: ownedPublicationTag.ref, object: ownedPublicationTag.object } : null;
       const runPipeline = async (lease = null) => {
         let coverageReservation = null;
         if (transferredCoverage) {
           const sourceTree = await worktree.git.objectId(topicHead, `.specs/${spec}`, workOptions);
-          coverageReservation = { store, worktree, lease, ...authorityScope, requestHash: reviewTransferHash, reviewer,
+          coverageReservation = { store, worktree, lease, ...scope, requestHash: reviewTransferHash, reviewer,
             sourceTopic: topic, sourceCommit: topicHead, sourceTree, sourceAuthorityDigest: bddSourceAuthority.authorityDigest,
             baseCommit: reviewedHead, targetCommit: commit, targetTree, expectedDigest: bddExpectedDigest };
           const reserved = await reserveBddTransfer(coverageReservation);
@@ -1709,7 +1710,7 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
           await lease.runBoundedPush({ git: worktree.git, cwd: worktree.cwd });
         } else await push();
         if (transferredCoverage) {
-          const confirmed = await confirmBddTransfer({ store, ...authorityScope, requestHash: reviewTransferHash, reviewer, worktree, lease });
+          const confirmed = await confirmBddTransfer({ store, ...scope, requestHash: reviewTransferHash, reviewer, worktree, lease });
           if (!confirmed.ok) return failure(requestId, "BDD_COVERAGE_UNAVAILABLE", "Merge reached Git but its BDD authority was not confirmed; retry the same owner transfer", { causeCode: confirmed.code, retryable: true, commit });
         }
         if (transferredReview) {
@@ -1722,13 +1723,13 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
           if (!confirmed.ok) return failure(requestId, "PUBLISHED_LEDGER_UNCONFIRMED", "Merge reached Git, but the publication ledger is not yet confirmed; retry after recovery", { retryable: true, specSlug: spec });
           protectedTag = null; preserveProtection = false;
         }
-        if (hasTransfer && !await releaseTransfer(authorityScope, reviewTransferHash)) {
+        if (hasTransfer && !await releaseTransfer(scope, reviewTransferHash)) {
           return failure(requestId, "BRANCH_TRANSFER_UNAVAILABLE", "Merge reached Git but its pending transfer slot could not be released", { retryable: true, commit });
         }
         return null;
       };
       const interrupted = hasTransfer
-        ? await withAuthorityRunnerLease({ store, scope: authorityScope, requestHash: reviewTransferHash,
+        ? await withAuthorityRunnerLease({ store, scope, requestHash: reviewTransferHash,
           ref: `refs/heads/${canonical}`, baseCommit: reviewedHead, targetCommit: commit, targetTree, worktree, tag: authorityTag }, runPipeline)
         : await runPipeline();
       if (interrupted) return interrupted;
@@ -1819,7 +1820,7 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
       return failure(requestId, "INVALID_REQUEST", "Provide the original topic, requestId and transfer options");
     }
     const mount = await mounts.ensureRepo(project, { fetch: true, strict: true });
-    const scope = { project, repository: repositoryBindingId(mount.repoUrl), spec, topic: null };
+    const scope = authorityScope({ project, spec, topic: null, worktree: mount });
     const requestHash = semanticTransferRequestHash({ project, spec, topic, requestId, reviewer, transferReviews, transferCoverage, withdrawals });
     let intent;
     try {

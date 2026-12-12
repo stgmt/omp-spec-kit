@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "24fd19f4e6236b3d7b3e9f206ea32bc7e16065b38b40a6b675734a2e61cda865",
+  "aggregateSha256": "8422437d5867ba9c8da03fe9d05dac886db8e0023d242c5e9cc39bd5bde457b5",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -141,7 +141,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/manifest.json",
       "bytes": 6027,
-      "sha256": "d55cc59b06a8e9ee4f56bd9d479331595b94015c1b4b5f75f7b82cae39578bda"
+      "sha256": "612c3fb2b028c3f9854ff93e57f8ee47e392f832222f98414f4513ac70c51247"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/skills/engineering-anti-bike/SKILL.md",
@@ -160,8 +160,8 @@
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/adapters/tool-contracts.js",
-      "bytes": 80003,
-      "sha256": "5a29b98ea3432357839d0a93dbd89ed3fff194957a72094ec8074023558f5b7f"
+      "bytes": 80166,
+      "sha256": "0638bf9f50247c5106b5067b7e075b4741759458310089808e2c2b56b5cab418"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/authoring/elicitation-guard.js",
@@ -311,7 +311,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/manifest.json",
       "bytes": 3883,
-      "sha256": "4a6aa4900d9aa79ff17d8ffb55b25ce1f1c1b55f12aaa5e4719a1aaa127cee97"
+      "sha256": "dd9664ded9e562cee00397897efe40035180bb31c2309a2e97cabb86b641bca1"
     },
     {
       "path": "plugins/omp-spec-kit/hooks/hooks.json",
@@ -825,8 +825,8 @@
     },
     {
       "path": "src/adapters/tool-contracts.js",
-      "bytes": 80003,
-      "sha256": "5a29b98ea3432357839d0a93dbd89ed3fff194957a72094ec8074023558f5b7f"
+      "bytes": 80166,
+      "sha256": "0638bf9f50247c5106b5067b7e075b4741759458310089808e2c2b56b5cab418"
     },
     {
       "path": "src/adapters/youtrack-links.js",
@@ -1215,13 +1215,18 @@
     },
     {
       "path": "src/service/authority-runner.js",
-      "bytes": 19489,
-      "sha256": "a8f5eb478bcfb647fe54d36eea001cad6f1b64423fa29a2f72332c66c8061e5c"
+      "bytes": 21958,
+      "sha256": "53681bd0eeb4fc2afae31519ea42d9cd0c56adec932eba51be2189ad037f8f69"
+    },
+    {
+      "path": "src/service/authority-scope.js",
+      "bytes": 867,
+      "sha256": "5fc6703ed21b3874bf1dd01dea34c480084ca62356bf08388d227558f926092b"
     },
     {
       "path": "src/service/bdd-authority.js",
-      "bytes": 55000,
-      "sha256": "dcab140fd71b08407f24c373187b08b024abf233b170bd919c127afc442da6dd"
+      "bytes": 55030,
+      "sha256": "40c26c4d4f96ab058f269df7ff8c930d478bbbf0b32223aa25e83b7c19ba4ef4"
     },
     {
       "path": "src/service/branch-policy.js",
@@ -1265,8 +1270,8 @@
     },
     {
       "path": "src/service/git.js",
-      "bytes": 19746,
-      "sha256": "4b8d565e9ae4e72dfe8e10fe9423e6a2105383986935a422eaca74e50adccde1"
+      "bytes": 19788,
+      "sha256": "5ccc97bdce0a9438fb49534f736855953e39b943e5c56cfe323c81f15e08526b"
     },
     {
       "path": "src/service/glossary-store.js",
@@ -1295,18 +1300,18 @@
     },
     {
       "path": "src/service/isolated-git.js",
-      "bytes": 22093,
-      "sha256": "4237a9879196ec28b854e3fb9793b6c1ba37a4b93810fa1a35b9c5d404f0879c"
+      "bytes": 22100,
+      "sha256": "87d375947a54520983f28f43ae06d8fc7ca69eb40b478fef7be045d1d2801814"
     },
     {
       "path": "src/service/ledger.js",
-      "bytes": 61215,
-      "sha256": "b771f1010a57f69360b835c13eb655b994da5bcc62dccca2c55a9053a1d3d8f3"
+      "bytes": 61207,
+      "sha256": "d044b7ded415ab43f73a2fd12ed37612a580ec87d6a9c88b9dcafa6de97788a8"
     },
     {
       "path": "src/service/migration-preservation.js",
-      "bytes": 4284,
-      "sha256": "33f85436c3394244eedb53b0baccf6dfd6e3df366be415d5da24851a0e784262"
+      "bytes": 4386,
+      "sha256": "41c4deb16a8c5216e39657d3c9e331c3f870348b48d2523d404258e895cf19f3"
     },
     {
       "path": "src/service/migration-snapshot.js",
@@ -1400,8 +1405,8 @@
     },
     {
       "path": "src/service/semantic-authority.js",
-      "bytes": 28274,
-      "sha256": "805b3c6f0887029389f5dfe5aa8dde8b02b30cdd05b1ae295ba481fc5280b393"
+      "bytes": 28241,
+      "sha256": "313627aa9cba66e12ca19864ee767d75c6c0d831ad144dc9cfec9f1d8ec22064"
     },
     {
       "path": "src/service/spec-binding.js",
@@ -1410,8 +1415,8 @@
     },
     {
       "path": "src/service/spec-branches.js",
-      "bytes": 163198,
-      "sha256": "f724b30406c5b0e860c0a0f3c1c765342de78fabae17b5881b3a8e1360346435"
+      "bytes": 162906,
+      "sha256": "5885606675754cb2744cc907420197bfe126cf162f37a2138b414a599c6e1b26"
     },
     {
       "path": "src/service/spec-checkouts.js",
@@ -1455,13 +1460,13 @@
     },
     {
       "path": "src/service/write-intent.js",
-      "bytes": 10380,
-      "sha256": "bc23b656871ab2b0198e43048f5b96ff7cbf5e7bddff088787ca2066eab2e067"
+      "bytes": 15552,
+      "sha256": "5618ffc6df73a0732992e303362806d230794fff5cd08daf96c18f170e3b2b55"
     },
     {
       "path": "src/service/writepath.js",
-      "bytes": 95378,
-      "sha256": "528c874b77604c61044587f4b8330a27699e34230b2e6dee01c17d6ec79c5535"
+      "bytes": 108665,
+      "sha256": "453b1f5d1927f161d118ccd8ea5dbdceb14464990db8b892a3206b41577fb7a3"
     },
     {
       "path": "src/tools/endpoint-alloc.js",
@@ -1620,8 +1625,8 @@
     },
     {
       "path": "tests/dist-migration.test.mjs",
-      "bytes": 13397,
-      "sha256": "311317a812bf68e33291aae59533debae5b73c8aef1b9f53296ed8efc2fe5ea9"
+      "bytes": 15368,
+      "sha256": "04c7694e2340b14629977f3b2139498de224d43dc837c535817681c895782acc"
     },
     {
       "path": "tests/distribution/Dockerfile",
@@ -2930,8 +2935,8 @@
     },
     {
       "path": "tests/repos.test.mjs",
-      "bytes": 21486,
-      "sha256": "fdc29a2ab373bcd370128bb1feec44f9a137b22989290b187f81dcf330bbf89d"
+      "bytes": 21950,
+      "sha256": "0ba83f714749966525a24a6e50db0ecf6dbe7bedd19fce29eaf5a6c01e50c9b3"
     },
     {
       "path": "tests/reviewer-coverage-behavior.test.mjs",
@@ -3225,8 +3230,8 @@
     },
     {
       "path": "tests/service/writepath.test.mjs",
-      "bytes": 36515,
-      "sha256": "7e30d9b18aa1c90de8463a58bedcb48f1075e42cdf2e4fd58d714eb011c8b237"
+      "bytes": 45094,
+      "sha256": "ec7edf083fb7bf451358cf5e5e4d70a283860f63ddf5419f053ee69a0f1823ab"
     },
     {
       "path": "tests/spec-graph-sync/cli.test.js",
@@ -3390,8 +3395,8 @@
     },
     {
       "path": "tests/unit/service/authority-runner.test.mjs",
-      "bytes": 23699,
-      "sha256": "c6fcb6f2be8a46ebb704b3e9af7ed31568a00de0a692cb78f234dbd24b0dbb21"
+      "bytes": 26246,
+      "sha256": "3e0965fa5c28954779b892f915deadc1ba716bab942c079c0b8340670ad2e953"
     },
     {
       "path": "tests/unit/service/bdd-authority.test.mjs",
@@ -3475,8 +3480,8 @@
     },
     {
       "path": "tests/unit/service/git-bounded.test.mjs",
-      "bytes": 3618,
-      "sha256": "3513806a25fe78f92d7f9e130dd8b90d78422484d22719cb13f5055dd812bb54"
+      "bytes": 5445,
+      "sha256": "b594ebff151593118b8b70a9393ea18da6661a1b8b7e37bc28727060ef21b447"
     },
     {
       "path": "tests/unit/service/git-scoped-commit.test.mjs",
@@ -3700,8 +3705,8 @@
     },
     {
       "path": "tests/unit/service/write-intent.test.mjs",
-      "bytes": 5059,
-      "sha256": "71f25031ebccf2629069f4b182c629a4875dc9c4af7d57c379d2c7d11b3d22e3"
+      "bytes": 18185,
+      "sha256": "0956c5012229e315b6c8183db608fa3328a9239079366626ec7d9632d3276c70"
     },
     {
       "path": "tests/unit/user-config.test.mjs",

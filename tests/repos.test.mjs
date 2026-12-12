@@ -250,6 +250,17 @@ describe("BYO specs repo (TASK-17): bindings, migration, routing", () => {
     assert.ok(catalog.structuredContent.data.specs.includes("spec-kernel"));
 
     const before = await gitDir(byoBare, ["rev-list", "--count", `refs/heads/${SPEC_BRANCH}`]);
+    // The bound spec-kernel is ACTIVE; canonical edits to active content go
+    // through the draft/backlog gate, so park it in backlog first (the
+    // routing assertion below is about which repo receives the write).
+    await guidedPatch(url, tokens.alice, {
+      intent: "setSpecStatus",
+      spec: "spec-kernel",
+      reason: "Park active spec before BYO routing write",
+      dryRun: false,
+      status: "backlog",
+      requestId: "byo-park",
+    });
     const write = await guidedPatch(url, tokens.alice, {
       intent: "patch",
       spec: "spec-kernel",

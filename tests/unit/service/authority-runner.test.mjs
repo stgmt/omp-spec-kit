@@ -97,6 +97,50 @@ test("a rejected push remains uncertain instead of being cancelled by timeout or
   await assert.rejects(() => withAuthorityRunnerLease(args, async () => {}), (error) => error.code === "AUTHORITY_RUNNER_RECONCILE_REQUIRED");
 });
 
+test("bounded push resets onto a moved remote and retries under the same lease", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "authority-runner-reconcile-"));
+  const store = await createStore({ file: path.join(root, "registry"), driver: "jsonl" });
+  t.after(async () => { await store.close(); await removeOwned(root); });
+  const repoUrl = path.join(root, "remote.git"), actualScope = { ...scope, repository: repositoryBindingId(repoUrl) };
+  const newBase = "e".repeat(40), newTarget = "f".repeat(40);
+  let remoteTip = baseCommit;
+  let pushes = 0;
+  const fake = {
+    // Parent of the reconciled target is a replayed intermediate commit,
+    // not the moved tip itself: reset must accept ancestry, not sole parentage.
+    run: async (args) => (args[0] === "show" ? { stdout: `${"1".repeat(40)}\n` } : { stdout: "" }),
+    objectId: async () => "9".repeat(40),
+    lsRemote: async () => new Map([[ref, remoteTip]]),
+    runBounded: async (args) => {
+      if (args[0] === "ls-remote") return { stdout: `${remoteTip}\t${ref}\n` };
+      if (args[0] === "push") {
+        pushes += 1;
+        if (pushes === 1) throw Object.assign(new Error("synthetic stale push"), { exitCode: 1, stdout: "" });
+        return { stdout: "" };
+      }
+      throw new Error(`unexpected bounded command ${args[0]}`);
+    },
+  };
+  const worktree = { repoUrl, cwd: root, git: fake };
+  const args = { store, scope: actualScope, requestHash, ref, baseCommit, targetCommit, targetTree: "9".repeat(40), worktree };
+  await withAuthorityRunnerLease(args, async (lease) => {
+    await assert.rejects(() => lease.runBoundedPush({ git: fake, cwd: root }), (error) => error.message === "synthetic stale push");
+    const pushing = await store.getScopedAuthority("authority-runner", actualScope, requestHash);
+    assert.equal(pushing.value.phase, "pushing");
+    remoteTip = newBase;
+    await lease.resetPushForReconcile({ rebasedOnto: newBase, targetCommit: newTarget, targetTree: "9".repeat(40) });
+    const reset = await store.getScopedAuthority("authority-runner", actualScope, requestHash);
+    assert.equal(reset.value.phase, "before-push");
+    assert.equal(reset.value.baseCommit, newBase);
+    assert.equal(reset.value.targetCommit, newTarget);
+    await lease.runBoundedPush({ git: fake, cwd: root });
+  });
+  assert.equal(pushes, 2);
+  const released = await store.getScopedAuthority("authority-runner", actualScope, requestHash);
+  assert.equal(released.value.state, "released");
+  assert.equal(released.value.phase, "after-push");
+});
+
 for (const condition of ["partial", "missing-done", "timeout", "output-limit", "remote-failure", "contradictory", "remote-moved"]) {
   test(`publication rejection remains locked for ${condition}`, async (t) => {
     const root = await mkdtemp(path.join(tmpdir(), "authority-publication-uncertain-"));

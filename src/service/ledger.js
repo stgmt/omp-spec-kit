@@ -2,6 +2,7 @@ import { lstat, mkdir, open, readFile, readdir, rename, stat, unlink, writeFile 
 import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
 import { canonicalJson } from "../authoring/transactions.js";
+import { authorityScopeParts } from "./authority-scope.js";
 
 /**
  * Service-owned store (DESIGN "Authority split"): fields git cannot express
@@ -217,7 +218,7 @@ function requireScopedAuthority(kind, scope, key, expectedDigest = null) {
   }
 }
 function scopedAuthorityScope(scope) {
-  return { project: scope.project, repository: scope.repository, spec: scope.spec, topic: scope.topic };
+  return authorityScopeParts(scope);
 }
 function requireAuthorityGuards(guards, target) {
   if (!Array.isArray(guards) || guards.length > 16) throw new TypeError("invalid authority guards");

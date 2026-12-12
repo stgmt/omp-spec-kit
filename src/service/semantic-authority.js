@@ -1,6 +1,6 @@
 import { canonicalJson, sha256 } from "../authoring/transactions.js";
 import { semanticReviewRegion } from "../authoring/semantic-review.js";
-import { repositoryBindingId } from "./migration-snapshot.js";
+import { authorityScope } from "./authority-scope.js";
 import { specBranchName, specWorkBranchName } from "./spec-binding.js";
 import { assertAuthorityRunnerLease } from "./authority-runner.js";
 
@@ -15,7 +15,7 @@ const barrierSchema = "omp-spec-kit/semantic-barrier@1";
 export function semanticAuthorityKey() { return CURRENT; }
 function scoped(project, spec, topic, worktree) {
   if (!worktree?.repoUrl || !worktree?.git || !worktree?.cwd) throw new Error("semantic review worktree unavailable");
-  return { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic };
+  return authorityScope({ project, spec, topic, worktree });
 }
 function validRecord(value, scope) {
   return value?.schema === schema && canonicalJson(value.scope) === canonicalJson(scope) &&

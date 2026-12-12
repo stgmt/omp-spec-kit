@@ -124,6 +124,35 @@ export async function withAuthorityRunnerLease({ store, scope, requestHash, ref,
   }
   if (!acquired) throw failure("AUTHORITY_RUNNER_BUSY", "Authority runner lease changed concurrently");
   const lease = Object.freeze({
+    // After a rejected push the clone was rebased onto the moved remote:
+    // rebind this lease to the new base/target so the retry push can run
+    // under the same durable lease instead of dying on the phase gate.
+    // The remote tip must still equal the recorded new base.
+    async resetPushForReconcile({ rebasedOnto, targetCommit: newTarget, targetTree: newTree } = {}) {
+      await assertAuthorityRunnerLease(lease, { store, scope, requestHash });
+      if (!["pushing", "before-push"].includes(acquired.value.phase) || !OID.test(rebasedOnto ?? "") ||
+          !OID.test(newTarget ?? "") || !OID.test(newTree ?? "") || !worktree?.git || !worktree?.cwd) {
+        throw failure("AUTHORITY_RUNNER_INVALID", "Push cannot be reset for reconcile");
+      }
+      const remote = await worktree.git.runBounded(["ls-remote", "origin", ref], { cwd: worktree.cwd, timeoutMs: 5_000 });
+      const remoteTip = remote.stdout.split(/\r?\n/u).filter(Boolean).map((line) => line.split("\t")).find(([, name]) => name === ref)?.[0];
+      if (remoteTip !== rebasedOnto) throw failure("AUTHORITY_RUNNER_CONFLICT", "The remote tip changed again during reconcile");
+      // The reconciled target may be a CHAIN (replayed clone-local commits
+      // plus the bot commit) rebased onto the moved tip: require ancestry,
+      // not sole parentage.
+      try { await worktree.git.run(["merge-base", "--is-ancestor", rebasedOnto, newTarget], { cwd: worktree.cwd }); }
+      catch { throw failure("AUTHORITY_RUNNER_CONFLICT", "The reconciled target does not descend from the recorded remote tip"); }
+      const treePath = targetKind === "archive" ? `.specs/archive/${scope.spec}` : `.specs/${scope.spec}`;
+      if (await worktree.git.objectId(newTarget, treePath, { cwd: worktree.cwd }).catch(() => null) !== newTree) {
+        throw failure("AUTHORITY_RUNNER_CONFLICT", "The reconciled target tree does not match");
+      }
+      const reset = { ...acquired.value, phase: "before-push", pushMode: "none", baseCommit: rebasedOnto, targetCommit: newTarget, targetTree: newTree };
+      const saved = await store.compareAndSetScopedAuthority("authority-runner", scope, requestHash, acquired.digest, reset);
+      if (!saved?.ok) throw failure("AUTHORITY_RUNNER_UNAVAILABLE", "Cannot persist reconcile reset");
+      acquired.value = reset; acquired.digest = saved.digest;
+      baseCommit = rebasedOnto; targetCommit = newTarget; targetTree = newTree;
+      return true;
+    },
     async runPush(push) {
       if (typeof push !== "function") throw failure("AUTHORITY_RUNNER_INVALID", "A push operation is required");
       await assertAuthorityRunnerLease(lease, { store, scope, requestHash });

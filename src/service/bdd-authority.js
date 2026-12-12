@@ -1,6 +1,7 @@
 import { coverageRegion, validateStoredCoverageMap } from "../authoring/bdd-coverage.js";
 import { canonicalJson, sha256 } from "../authoring/transactions.js";
 import { repositoryBindingId } from "./migration-snapshot.js";
+import { authorityScope } from "./authority-scope.js";
 import { specBranchName, specWorkBranchName } from "./spec-binding.js";
 import { assertAuthorityRunnerLease } from "./authority-runner.js";
 
@@ -19,7 +20,7 @@ function scoped({ project, spec, topic, worktree }) {
       !(topic === null || (typeof topic === "string" && topic)) ||
       !worktree?.git || typeof worktree.cwd !== "string" || !worktree.cwd ||
       typeof worktree.repoUrl !== "string" || !worktree.repoUrl) return null;
-  return { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic };
+  return authorityScope({ project, spec, topic, worktree });
 }
 function validDecision(decision) {
   const fields = ["commit", "requestHash", "reviewer", "sectionSha256", "state", ...(decision?.state === "pending" ? ["fingerprint"] : [])];

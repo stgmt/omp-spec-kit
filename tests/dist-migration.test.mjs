@@ -206,3 +206,32 @@ test("packaged MCP traces stories to tasks and cases in both directions through 
   assert.ok(fromTask.has(`${slug}:US-1`), "a task can reach the stories whose requirement it implements");
   assert.ok(fromTask.has(`${slug}:UC-1`), "a task can reach use cases covering the same requirement");
 });
+
+test("packaged dist defers a brief-less semantic decision to INSTRUCTION_REQUIRED precedence", async (t) => {
+  const root = await createTempRepo();
+  const server = spawnMcpServer({ serverPath: distServer, root, cwd: root });
+  t.after(async () => { await server.close(); await removeTempRepo(root); });
+  const dir = path.join(root, ".specs", spec);
+  await mkdir(dir, { recursive: true });
+  await Promise.all([
+    writeFile(path.join(dir, "README.md"), `# ${spec}\n\nStatus: DRAFT\n`),
+    writeFile(path.join(dir, storyDoc), story),
+    writeFile(path.join(dir, caseDoc), useCase),
+  ]);
+  await server.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "precedence-test", version: "1" } });
+  server.notify("notifications/initialized", {});
+  const callPatch = async (args) => (await server.request("tools/call", { name: "spec_patch", arguments: args })).result.structuredContent;
+  const listed = await callPatch({ intent: "reviewSemantic", spec, requestId: "dist-prec-list", reason: "list targets", dryRun: true });
+  assert.equal(listed.ok, true, JSON.stringify(listed.error));
+  const target = (listed.data?.targets ?? listed.data?.pending ?? []).find(Boolean);
+  assert.ok(target?.id, `expected a semantic target, got ${JSON.stringify(listed.data).slice(0, 400)}`);
+  const decided = await callPatch({
+    intent: "reviewSemantic", spec, requestId: "dist-prec-decide", reason: "decide without brief or receipts", dryRun: false,
+    decisions: [{ id: target.id, sha256: target.sha256, decision: "accept", reason: "dist precedence probe" }],
+  });
+  const serialized = JSON.stringify(decided);
+  assert.match(serialized, /INSTRUCTION_REQUIRED/u, serialized.slice(0, 600));
+  assert.doesNotMatch(serialized, /REVIEW_BRIEF_REQUIRED/u, serialized.slice(0, 600));
+  assert.match(serialized, /requiredSelectors/u, serialized.slice(0, 600));
+  assert.match(serialized, /instructionSnapshot/u, serialized.slice(0, 600));
+});
