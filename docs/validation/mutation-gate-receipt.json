@@ -1,6 +1,6 @@
 {
   "schema": "omp-spec-kit-mutation-gate@2",
-  "timestamp": "2026-12-11T19:56:15.242Z",
+  "timestamp": "2026-12-12T17:18:31.372Z",
   "runtime": {
     "node": "v24.17.0",
     "platform": "win32",
@@ -9,7 +9,7 @@
   "workers": 4,
   "independentWorkerCopies": 25,
   "selfTest": "PASS",
-  "snapshotHash": "49bc7b04edd9c578e2c2a89df0d51182c72a05d433a0d19e54f564b63163ae2c",
+  "snapshotHash": "64db3d2d76967e777915fbe40b8dc1ca75070f5991cb506c4812b59cf4369412",
   "legacyCases": 173,
   "legacyGroups": 19,
   "mapping": [
@@ -1758,6 +1758,13 @@
   "missingSelectors": [],
   "results": [
     {
+      "id": "contract-count",
+      "group": 1,
+      "status": "KILLED",
+      "leaf": "contract-count",
+      "assertion": "contract-count"
+    },
+    {
       "id": "duplicate-tool-name",
       "group": 2,
       "status": "KILLED",
@@ -1770,13 +1777,6 @@
       "status": "KILLED",
       "leaf": "duplicate-operation",
       "assertion": "duplicate-operation"
-    },
-    {
-      "id": "contract-count",
-      "group": 1,
-      "status": "KILLED",
-      "leaf": "contract-count",
-      "assertion": "contract-count"
     },
     {
       "id": "retired-names",
@@ -1828,13 +1828,6 @@
       "assertion": "cross-branch-fields\n+ actual - expected\n\n+ 'canonicalId'\n- 'specSlugs'\n"
     },
     {
-      "id": "unknown-fields",
-      "group": 10,
-      "status": "KILLED",
-      "leaf": "unknown-fields",
-      "assertion": "unknown-fields\n+ actual - expected\n\n+ undefined\n- 'UNKNOWN_FIELD'\n"
-    },
-    {
       "id": "operations-validation",
       "group": 11,
       "status": "KILLED",
@@ -1842,11 +1835,11 @@
       "assertion": "operations-schema\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n"
     },
     {
-      "id": "operations-advertised-schema",
-      "group": 11,
+      "id": "unknown-fields",
+      "group": 10,
       "status": "KILLED",
-      "leaf": "operations-advertised-schema",
-      "assertion": "operations-advertised-schema\n+ actual - expected\n\n+ undefined\n- 'array'\n"
+      "leaf": "unknown-fields",
+      "assertion": "unknown-fields\n+ actual - expected\n\n+ undefined\n- 'UNKNOWN_FIELD'\n"
     },
     {
       "id": "dryrun-type",
@@ -1854,6 +1847,13 @@
       "status": "KILLED",
       "leaf": "dryrun-type",
       "assertion": "dryrun-type\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n"
+    },
+    {
+      "id": "operations-advertised-schema",
+      "group": 11,
+      "status": "KILLED",
+      "leaf": "operations-advertised-schema",
+      "assertion": "operations-advertised-schema\n+ actual - expected\n\n+ undefined\n- 'array'\n"
     },
     {
       "id": "dryrun-advertised-schema",
