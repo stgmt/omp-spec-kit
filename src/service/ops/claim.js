@@ -1,10 +1,10 @@
 import { KERNEL_SCHEMA_VERSION } from "../../kernel/index.js";
 import { serviceErrorEnvelope, serviceSuccess } from "../dispatch.js";
-import { field, optionalField } from "../../adapters/tool-contracts.js";
+import { field, HOSTED_TOOL_NAMES, optionalField } from "../../adapters/tool-contracts.js";
 
 export const CLAIM_CONTRACTS = Object.freeze([
   {
-    tool: "spec_claim",
+    tool: HOSTED_TOOL_NAMES.claim,
     label: "Spec Claim",
     operation: "specClaim",
     mutating: true,
@@ -12,7 +12,7 @@ export const CLAIM_CONTRACTS = Object.freeze([
     fields: [field("spec", "string"), optionalField("ttlMinutes", "integer")],
   },
   {
-    tool: "spec_release",
+    tool: HOSTED_TOOL_NAMES.release,
     label: "Spec Release",
     operation: "specRelease",
     mutating: true,

@@ -111,11 +111,23 @@ describe("HttpMcpClient", () => {
 });
 
 describe("HttpTaskStatusWriteback", () => {
+  it("propagates a reviewer refusal without applying or inventing an approval", async () => {
+    const calls = [];
+    const client = { callEnvelope: async (name, args) => {
+      calls.push({ name, args });
+      return { ok: false, error: { code: "SEMANTIC_REVIEW_REQUIRED", message: "Owner review is required" } };
+    } };
+    const writer = new HttpTaskStatusWriteback({ client });
+    await assert.rejects(writer.setSpecTaskStatus({ specId: "demo/stack::demo:TASK-1", status: "done" }), /SEMANTIC_REVIEW_REQUIRED/);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].args.dryRun, true);
+  });
+
   it("routes spec_patch from the card's own qualified project key", async () => {
     const toolCalls = [];
     const server = fakeMcpServer(async (message) => {
       if (message.method === "tools/call") toolCalls.push(message.params);
-      return { outcome: "APPLIED" };
+      return { outcome: message.params?.arguments?.dryRun === true ? "PREVIEW" : "APPLIED" };
     });
     const real = globalThis.fetch;
     globalThis.fetch = server.fetch;
@@ -125,7 +137,7 @@ describe("HttpTaskStatusWriteback", () => {
       });
       const result = await writeback.setSpecTaskStatus({ specId: "demo/stack::demo-spec:TASK-1", status: "done" });
       assert.equal(result.writeCalls, 1);
-      const call = toolCalls.find((p2) => p2.name === "spec_patch");
+      const call = toolCalls.find((p2) => p2.name === "spec_patch" && p2.arguments.dryRun === false);
       assert.equal(call.arguments.spec, "demo-spec");
       assert.equal(call.arguments.project, "demo/stack");
       assert.equal(call.arguments.entity, "TASK-1");
@@ -140,8 +152,8 @@ describe("HttpTaskStatusWriteback", () => {
   it("resolves two projects that share a slug without a lookup, touching only the addressed card", async () => {
     const patched = [];
     const server = fakeMcpServer(async (message) => {
-      if (message.method === "tools/call" && message.params.name === "spec_patch") patched.push(message.params.arguments);
-      return { outcome: "APPLIED" };
+      if (message.method === "tools/call" && message.params.name === "spec_patch" && message.params.arguments.dryRun === false) patched.push(message.params.arguments);
+      return { outcome: message.params?.arguments?.dryRun === true ? "PREVIEW" : "APPLIED" };
     });
     const real = globalThis.fetch;
     globalThis.fetch = server.fetch;
@@ -174,7 +186,7 @@ describe("HttpTaskStatusWriteback", () => {
     const toolCalls = [];
     const server = fakeMcpServer(async (message) => {
       if (message.method === "tools/call") toolCalls.push(message.params);
-      return { outcome: "APPLIED" };
+      return { outcome: message.params?.arguments?.dryRun === true ? "PREVIEW" : "APPLIED" };
     });
     const real = globalThis.fetch;
     globalThis.fetch = server.fetch;
@@ -183,7 +195,7 @@ describe("HttpTaskStatusWriteback", () => {
         client: new HttpMcpClient({ baseUrl: "http://registry.test", token: "tok" }),
       });
       await writeback.setSpecTaskStatus({ specId: "demo-spec:TASK-1", project: "demo/stack", status: "todo" });
-      const call = toolCalls.find((p2) => p2.name === "spec_patch");
+      const call = toolCalls.find((p2) => p2.name === "spec_patch" && p2.arguments.dryRun === false);
       assert.equal(call.arguments.project, "demo/stack");
       assert.equal(call.arguments.entity, "TASK-1");
     } finally {

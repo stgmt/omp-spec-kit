@@ -3,9 +3,8 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { apply } from "../../hosts/dsh/omp-spec-kit-dsh/lib/session.js";
-import { writeBinding } from "../../hosts/dsh/omp-spec-kit-dsh/lib/binding.js";
 import { SPEC_TOOLS } from "../../hosts/dsh/omp-spec-kit-dsh/lib/tool-names.js";
-import { bindingOptions, cleanupTempDirs, gitWorkspace, tempDir, workspace, writeJson } from "./helpers.mjs";
+import { cleanupTempDirs, tempDir, workspace, writeJson } from "./helpers.mjs";
 
 after(cleanupTempDirs);
 
@@ -54,12 +53,10 @@ function fakeAgent(root) {
 
 describe("DSH session wiring", () => {
   it("injects the binding on agent/created and refreshes it on a workspace change", () => {
-    const base = tempDir("dsh-session-binding-");
-    const root = gitWorkspace("github.com/owner/first");
-    const options = bindingOptions(base);
+    const root = workspace();
     legacy(root, "owner/first");
     const ctx = fakeCtx();
-    apply(ctx, options);
+    apply(ctx);
     assert.equal(ctx.handlers.has("agent/created"), true);
     assert.equal(ctx.handlers.has("agent/session-start"), false);
 
@@ -72,7 +69,7 @@ describe("DSH session wiring", () => {
     ctx.handlers.get("session/event")(agent.session, { type: "working-directory/change" });
     assert.equal(agent.messages.length, 1, "unchanged binding must not republish");
 
-    writeBinding(root, "owner/second", options);
+    legacy(root, "owner/second");
     ctx.handlers.get("session/event")(agent.session, { type: "working-directory/change" });
     assert.equal(agent.messages.length, 2);
     assert.match(agent.messages[1].content[0].text, /"project": "owner\/second"/u);

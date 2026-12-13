@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile as execFileCallback } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 import path from "node:path";
@@ -21,18 +21,37 @@ const archivePath = path.resolve(values.archive);
 const tempRoot = await mkdtemp(path.join(tmpdir(), "omp-spec-kit-release-smoke-"));
 const packageRoot = path.join(tempRoot, "package");
 const projectRoot = path.join(tempRoot, "project");
-await mkdir(packageRoot, { recursive: true });
-await mkdir(projectRoot, { recursive: true });
 let outsideRoot = null;
-{
-  await writeStagedCorpus(projectRoot, repositoryRoot);
-  await prepareToolE2EFixtures(projectRoot);
-  outsideRoot = path.join(path.dirname(projectRoot), path.basename(projectRoot) + "-outside");
-  await mkdir(outsideRoot, { recursive: true });
-  await mkdir(path.join(projectRoot, ".omp-spec-kit", "containment"), { recursive: true });
-  await writeFile(path.join(outsideRoot, "secret.md"), "outside secret", "utf8");
-  await writeFile(path.join(outsideRoot, "secret.bin"), Buffer.from("outside-bytes", "utf8"));
-  await symlink(outsideRoot, path.join(projectRoot, ".omp-spec-kit", "containment", "outside-link"), "junction");
+
+async function checkedTempRoot() {
+  const info = await lstat(tempRoot);
+  assert.equal(info.isSymbolicLink(), false, "smoke cleanup root must not be a link");
+  assert.equal(info.isDirectory(), true, "smoke cleanup root must be a directory");
+  const resolved = await realpath(tempRoot);
+  const tempParent = await realpath(tmpdir());
+  assert.equal(path.dirname(resolved), tempParent, "smoke cleanup root must be inside the real temporary directory");
+  assert.match(path.basename(resolved), /^omp-spec-kit-release-smoke-[A-Za-z0-9]+$/u, "unexpected smoke cleanup root");
+  return resolved;
+}
+
+async function cleanupSmoke() {
+  if (outsideRoot) {
+    const root = await checkedTempRoot();
+    const info = await lstat(outsideRoot).catch((error) => {
+      if (error?.code === "ENOENT") return null;
+      throw error;
+    });
+    if (info) {
+      assert.equal(info.isSymbolicLink(), false, "smoke outside fixture must not be a link");
+      assert.equal(info.isDirectory(), true, "smoke outside fixture must be a directory");
+      const outside = await realpath(outsideRoot);
+      assert.equal(outside, path.join(root, "project-outside"), "smoke outside fixture must be the expected child");
+      await rm(outside, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    }
+  }
+  // fs.rm removes nested symlinks/junctions themselves without following them.
+  const root = await checkedTempRoot();
+  await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 
 function createArchiveClient(command, args, cwd, env) {
@@ -68,17 +87,26 @@ function createArchiveClient(command, args, cwd, env) {
 }
 
 let client;
-// The packaged .mcp.json declares `node ${CLAUDE_PLUGIN_ROOT}/dist/mcp/server.js`;
-// the smoke runs that exact entrypoint from the extracted archive, without a shell.
+// The packaged .mcp.json declares the hosted registry endpoint. Independently
+// smoke the packaged stdio entrypoint from the extracted archive, without a shell.
 const PLUGIN_ROOT_PLACEHOLDER = "$" + "{CLAUDE_PLUGIN_ROOT}";
 const SERVER_ENTRY = ["dist", "mcp", "server.js"];
 const serverEntryPath = path.join(packageRoot, ...SERVER_ENTRY);
-const env = { ...process.env };
-delete env.OMP_SPEC_KIT_STAGE;
-delete env.OMP_SPEC_KIT_PACKAGE_ROOT;
-delete env.OMP_SPEC_KIT_ROOT;
-
 try {
+  await mkdir(packageRoot, { recursive: true });
+  await mkdir(projectRoot, { recursive: true });
+  await writeStagedCorpus(projectRoot, repositoryRoot);
+  await prepareToolE2EFixtures(projectRoot);
+  outsideRoot = path.join(path.dirname(projectRoot), path.basename(projectRoot) + "-outside");
+  await mkdir(outsideRoot, { recursive: true });
+  await mkdir(path.join(projectRoot, ".omp-spec-kit", "containment"), { recursive: true });
+  await writeFile(path.join(outsideRoot, "secret.md"), "outside secret", "utf8");
+  await writeFile(path.join(outsideRoot, "secret.bin"), Buffer.from("outside-bytes", "utf8"));
+  await symlink(outsideRoot, path.join(projectRoot, ".omp-spec-kit", "containment", "outside-link"), "junction");
+  const env = { ...process.env };
+  delete env.OMP_SPEC_KIT_STAGE;
+  delete env.OMP_SPEC_KIT_PACKAGE_ROOT;
+  delete env.OMP_SPEC_KIT_ROOT;
   await execFile("tar", ["-xf", path.basename(archivePath), "-C", packageRoot], { cwd: path.dirname(archivePath) });
   const packageManifest = JSON.parse(await readFile(path.join(packageRoot, "package.json"), "utf8"));
   const mcpConfig = JSON.parse(await readFile(path.join(packageRoot, ".mcp.json"), "utf8"));
@@ -114,6 +142,5 @@ try {
   console.log(JSON.stringify({ result: "passed", packageVersion: packageManifest.version, toolCount: toolNames.length, toolNames }));
 } finally {
   if (client) await client.close().catch(() => {});
-  if (outsideRoot) await rm(outsideRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
-  await rm(tempRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  await cleanupSmoke();
 }

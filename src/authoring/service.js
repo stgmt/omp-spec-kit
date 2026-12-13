@@ -9,10 +9,12 @@ import {
   migrationReceiptChanges,
   migrationReceiptGenerationValid,
   readMigrationReceipt,
+  readArchiveDocumentBytes,
   readDocumentBytes,
   requestIdWithinBounds,
   sha256,
   specificationDirectoryDigest,
+  specificationDirectoryExists,
   withWriteLock,
 } from "./transactions.js";
 import {
@@ -22,8 +24,56 @@ import {
   FirstWriteElicitationGuard,
 } from "./elicitation-guard.js";
 import { READINESS_REFUSALS } from "../kernel/readiness.js";
+import {
+  instructionScope, instructionSnapshot, instructionTargets, checkInstructionReceipts,
+  issueInstructionPreview, checkInstructionPreview,
+} from "./instruction-delivery.js";
+import { semanticReviewTargets, missingSemanticReviews, localApprovedSemanticReviews } from "./semantic-review.js";
+import { readRepositorySpecs } from "../kernel/adapters/fs.js";
+import { checkProposedMigrationReview, issueProposedMigrationReview, migrationReviewDecisionHash,
+  proposedMigrationHash } from "./proposed-migration-review.js";
 
 export const AUTHORING_OPERATIONS = Object.freeze(["specPatch"]);
+
+function proposedReviewPage(proposal, candidateHash, request) {
+  const targetOffset = request.reviewTargetOffset ?? 0;
+  const findingOffset = request.reviewFindingOffset ?? 0;
+  const targets = proposal.candidateReview?.targets ?? [];
+  const findings = proposal.candidateReview?.findings ?? [];
+  const pageSize = 100;
+  if (![targetOffset, findingOffset].every((value) => Number.isSafeInteger(value) && value >= 0) ||
+      targetOffset > targets.length || findingOffset > findings.length) throw new Error("invalid proposed review page offset");
+  const changes = proposal.changes.filter((change) => !change.deleteAfter);
+  const documents = changes.map((change) => ({ document: change.document, sha256: change.preview.afterSha256,
+    byteLength: change.afterBytes.length }));
+  let documentPage;
+  if (request.reviewDocument !== undefined) {
+    const change = changes.find((candidate) => candidate.document === request.reviewDocument);
+    if (!change) throw new Error("the requested proposed document is not part of this migration");
+    const content = new TextDecoder("utf-8", { fatal: true }).decode(change.afterBytes);
+    const offset = request.reviewOffset ?? 0;
+    const limit = Math.min(request.reviewLimit ?? 32768, 65536);
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > content.length ||
+        !Number.isSafeInteger(limit) || limit < 1 ||
+        (offset > 0 && offset < content.length && /[\uDC00-\uDFFF]/u.test(content[offset]) && /[\uD800-\uDBFF]/u.test(content[offset - 1]))) {
+      throw new Error("invalid proposed document page offset or limit");
+    }
+    let end = Math.min(content.length, offset + limit);
+    if (end < content.length && end > offset && /[\uD800-\uDBFF]/u.test(content[end - 1]) && /[\uDC00-\uDFFF]/u.test(content[end])) {
+      end = end - 1 === offset ? end + 1 : end - 1;
+    }
+    documentPage = { document: change.document, sha256: change.preview.afterSha256, offset,
+      content: content.slice(offset, end), nextOffset: end < content.length ? end : null, totalLength: content.length,
+      offsetUnit: "utf16-code-units", appliedLimit: limit, maxLimit: 65536 };
+  } else if (request.reviewOffset !== undefined || request.reviewLimit !== undefined) {
+    throw new Error("reviewDocument is required to read a proposed document page");
+  }
+  return { candidateHash, targets: targets.slice(targetOffset, targetOffset + pageSize), targetCount: targets.length,
+    nextTargetOffset: targetOffset + pageSize < targets.length ? targetOffset + pageSize : null,
+    findings: findings.slice(findingOffset, findingOffset + pageSize), findingCount: findings.length,
+    nextFindingOffset: findingOffset + pageSize < findings.length ? findingOffset + pageSize : null,
+    documents, ...(documentPage ? { documentPage } : {}) };
+}
 // The refusals NFR-OBS-1 makes durable: admission verdicts from the readiness
 // gate, not the transport-level answers the same path can also return.
 const ADMISSION_REFUSAL_CODES = new Set(Object.keys(READINESS_REFUSALS));
@@ -114,6 +164,13 @@ export class SpecPatchService {
 
   async execute(input = {}, context = {}, internal = {}) {
     const requestId = input.requestId;
+    if (input.intent === "reviewSemantic" && input.proposedMigration !== undefined) {
+      return error("PATH_FORBIDDEN", "Review of an uncommitted migration requires the authenticated hosted owner workflow. For local stdio, the owner runs node <installed-plugin>/dist/mcp/review-migration-owner.js --spec <spec-slug> --proposal <migration.json> interactively from the project root, configures the returned immutable Git SHA in OMP_SPEC_KIT_APPROVED_COVERAGE_REFS, and restarts MCP.");
+    }
+    if (input.intent === "reviewSemantic" && ["reviewDocument", "reviewOffset", "reviewLimit", "reviewTargetOffset", "reviewFindingOffset"]
+      .some((field) => input[field] !== undefined)) {
+      return error("INVALID_REQUEST", "Proposed migration paging requires proposedMigration");
+    }
     if (input.intent === "approveBddCoverage" && context.coverageOwner !== true) {
       return error("BDD_COVERAGE_PROTECTED", "Approval requires the hosted project owner");
     }
@@ -135,6 +192,8 @@ export class SpecPatchService {
     const dryRun = input.dryRun ?? true;
     const requestKey = canonicalJson({
       input: { ...input, intent: input.intent ?? "patch", dryRun: false },
+      instructionContext: { project: context.project ?? this.root, topic: context.guideTopic ?? input.topic ?? null,
+        principal: context.guidePrincipal ?? null, hosted: context.hostedCoverage === true },
       ...(input.intent === "migrateSpec" ? { migrationScope: context.migrationScope ?? null } : {}),
     });
 
@@ -216,8 +275,111 @@ export class SpecPatchService {
     if (typeof this.refreshGraph === "function") await this.refreshGraph();
     const graph = await this.getGraph();
 
-    const compileRes = await this.compiler.compile(input, graph, context);
+    if (input.intent === "reviewSemantic" && input.decisions === undefined) {
+      if (!dryRun) return error("INVALID_REQUEST", "reviewSemantic requires explicit decisions to apply");
+      const files = await readRepositorySpecs({ root: this.root });
+      if (files.error) return error("SEMANTIC_REVIEW_UNAVAILABLE", "specification source could not be read");
+      const sourceSnapshot = await specificationDirectoryDigest(this.root, input.spec);
+      if (!sourceSnapshot.ok) return error("SEMANTIC_REVIEW_UNAVAILABLE", "specification snapshot could not be read");
+      const scope = { project: context.project ?? this.root, spec: input.spec, topic: context.guideTopic ?? input.topic ?? null };
+      try {
+        const targets = semanticReviewTargets({ graph, files: files.files, spec: input.spec });
+        const approved = context.hostedCoverage ? context.trustedSemanticMap ?? null : await localApprovedSemanticReviews(this.root, input.spec);
+        return { ok: true, data: { schemaVersion: "spec-mcp-operations-patch@1", requestId, dryRun: true,
+          outcome: "REVIEW_TARGETS", spec: input.spec, baseGenerationSha256: graph.fingerprint,
+          baseSpecSnapshotSha256: sourceSnapshot.digest, scope, targets,
+          ...(!context.hostedCoverage ? { localOwnerWorkflow: {
+            command: `node <installed-plugin>/dist/mcp/review-owner.js --spec ${input.spec}`,
+            next: "The local owner runs this interactively from the project root, commits the reviewed content and README, and configures that immutable SHA in OMP_SPEC_KIT_APPROVED_COVERAGE_REFS before restarting MCP.",
+            trust: "Agents sharing the same OS account and owner-configured ref are not technically distinguishable.",
+          } } : {}),
+          findings: missingSemanticReviews({ graph, files: files.files, spec: input.spec, approved, scope }) } };
+      } catch (caught) {
+        return error("SEMANTIC_REVIEW_UNAVAILABLE", caught.message);
+      }
+    }
+
+    const requestedReview = context.proposedReview ?? null;
+    let reviewProof = null;
+    let candidateHash = null;
+    let compileContext = context;
+    if (requestedReview || input.semanticReviewReceipt !== undefined || input.semanticDecisions !== undefined) {
+      candidateHash = proposedMigrationHash(input, graph.fingerprint, context);
+      if (!candidateHash || context.coverageOwner !== true || !Buffer.isBuffer(context.guideSecret) ||
+          typeof context.proposedReviewAuthority?.read !== "function" || typeof context.proposedReviewAuthority?.record !== "function") {
+        return error("PATH_FORBIDDEN", "Reviewing a proposed migration requires an authenticated hosted project owner and durable authority");
+      }
+      if (requestedReview) {
+        if (requestedReview.mode === "approve" && !Array.isArray(requestedReview.decisions)) {
+          return error("INVALID_REQUEST", "Explicit semantic decisions are required to approve a proposed migration");
+        }
+        compileContext = { ...context, inspectProposedMigration: true,
+          proposedReviewDecisions: requestedReview.decisions ?? null };
+      } else {
+        if (typeof input.semanticReviewReceipt !== "string" || !Array.isArray(input.semanticDecisions)) {
+          return error("INVALID_REQUEST", "A proposed migration review receipt and its exact decisions must be supplied together");
+        }
+        const decisionsHash = migrationReviewDecisionHash(input.semanticDecisions);
+        reviewProof = checkProposedMigrationReview(input.semanticReviewReceipt,
+          { candidateHash, decisionsHash, principal: context.guidePrincipal }, context.guideSecret);
+        if (!reviewProof) return error("CONFLICT", "The proposed migration or reviewer no longer matches its owner review", { causeCode: "PROPOSED_REVIEW_MISMATCH" });
+        const authority = await context.proposedReviewAuthority.read(reviewProof);
+        if (authority?.status !== "present" || !authority.value ||
+            authority.value.candidateHash !== candidateHash || authority.value.decisionsHash !== decisionsHash ||
+            authority.value.guideSetHash !== reviewProof.guideSetHash || authority.value.principal !== context.guidePrincipal ||
+            !["reviewed", "reserved"].includes(authority.value.state)) {
+          return error("SEMANTIC_REVIEW_UNAVAILABLE", "The proposed migration owner decision is missing, stale or unavailable");
+        }
+        compileContext = { ...context, proposedReviewDecisions: input.semanticDecisions, applyProposedMigrationReview: true };
+      }
+    }
+    let compileRes;
+    try {
+      compileRes = await this.compiler.compile(input, graph, compileContext);
+    } catch (caught) {
+      if (caught?.code === "BDD_COVERAGE_UNAVAILABLE") return error("BDD_COVERAGE_UNAVAILABLE", caught.message);
+      throw caught;
+    }
     if (!compileRes.ok) {
+      // Instruction delivery comes first: a caller that has not read the
+      // required guides yet gets INSTRUCTION_REQUIRED (with the selectors
+      // and snapshot needed to fetch them) even when its semantic-review
+      // brief is also missing. The brief problem is reported once receipts
+      // are satisfied, by the fallthrough to the compile error below.
+      if (compileRes.error?.code === "REVIEW_BRIEF_REQUIRED") {
+        const nodes = Array.isArray(graph?.nodes) ? graph.nodes : [];
+        const targetResult = instructionTargets(input, { kind: input.intent, spec: input.spec, instructionGraph: { before: nodes, after: nodes } });
+        if (targetResult.ok && targetResult.selectors.length) {
+          const snapshot = instructionSnapshot(graph.fingerprint, null, null);
+          const scope = instructionScope({ project: context.project ?? this.root, spec: input.spec,
+            topic: context.guideTopic ?? input.topic ?? null, snapshot,
+            clientContext: input.clientContext, principal: context.guidePrincipal ?? null });
+          const supplied = Array.isArray(input.instructionReceipts) ? input.instructionReceipts
+            : typeof input.instructionReceipt === "string" ? [input.instructionReceipt] : input.instructionReceipts;
+          const checked = scope ? checkInstructionReceipts(scope, targetResult.selectors, supplied, context.guideSecret)
+            : { ok: false, code: "INSTRUCTION_REQUIRED", message: "Supply clientContext and read every required guide for this snapshot", missing: targetResult.selectors };
+          if (!checked.ok) {
+            return error(!dryRun && input.instructionPreview ? "CONFLICT" : checked.code,
+              `${checked.message}. Send instructionReceipts as an array of receipt strings, or one receipt through instructionReceipt.`,
+              {
+                causeCode: checked.code,
+                baseGenerationSha256: graph.fingerprint,
+                instructionSnapshot: snapshot,
+                requiredSelectors: targetResult.selectors,
+                missingSelectors: checked.missing ?? [],
+                example: {
+                  clientContext: typeof input.clientContext === "string" ? input.clientContext : "<your clientContext>",
+                  instructionReceipt: "<receipt returned by spec_catalog view=instruction>",
+                },
+                fix: (checked.missing ?? []).map((selector) => ({ tool: "spec_catalog", arguments: {
+                  view: "instruction", ...selector, spec: input.spec, snapshot,
+                  ...(context.guideTopic ? { topic: context.guideTopic } : {}),
+                  ...(typeof input.clientContext === "string" ? { clientContext: input.clientContext } : {}),
+                } })),
+              });
+          }
+        }
+      }
       if (!dryRun && compileRefusalCode(compileRes.error?.code)) {
         // The envelope refusal logs once, with the blockers and level the
         // compiler reported.
@@ -233,9 +395,88 @@ export class SpecPatchService {
       return compileRes;
     }
     const proposal = compileRes.data;
+    const proposalHash = proposal.proposalHash;
+    // Preserve the established migration refusal envelope for a changed
+    // proposal, before checking the newer delivery protocol.
+    if (!dryRun && proposal.kind === "migration" && input.expectedProposalHash !== proposalHash) {
+      return refusal("CONFLICT", "Preview migration and pass its exact proposalHash as expectedProposalHash", [], proposalHash);
+    }
+
+    const targetResult = instructionTargets(input, proposal);
+    if (!targetResult.ok) return error("VALIDATION_FAILED", targetResult.message, { causeCode: "INSTRUCTION_CLASSIFICATION_FAILED" });
+    const requiredSelectors = targetResult.selectors;
+    const createScope = proposal.createPrecondition
+      ? { ...proposal.createPrecondition, branch: context.guideCreateBranch ?? null } : null;
+    let instructionPreview = null;
+    let instructionVersions = [];
+    if (requiredSelectors.length) {
+      const currentInstructionSnapshot = instructionSnapshot(proposal.baseSnapshotSha256,
+        proposal.migration?.snapshot ?? null, createScope);
+      const scope = instructionScope({ project: context.project ?? this.root, spec: proposal.spec,
+        topic: context.guideTopic ?? input.topic ?? null, snapshot: currentInstructionSnapshot,
+        clientContext: input.clientContext, principal: context.guidePrincipal ?? null });
+      // One receipt per required selector, or a single receipt through the
+      // string field: clients differ in how they encode arrays, and making the
+      // caller guess the encoding is a UX defect, not a caller mistake.
+      const suppliedReceipts = Array.isArray(input.instructionReceipts)
+        ? input.instructionReceipts
+        : typeof input.instructionReceipt === "string"
+          ? [input.instructionReceipt]
+          : input.instructionReceipts;
+      const checked = scope ? checkInstructionReceipts(scope, requiredSelectors, suppliedReceipts, context.guideSecret)
+        : { ok: false, code: "INSTRUCTION_REQUIRED", message: "Supply clientContext and read every required guide for this snapshot", missing: requiredSelectors };
+      if (!checked.ok) return error(!dryRun && input.instructionPreview ? "CONFLICT" : checked.code,
+        `${checked.message}. Send instructionReceipts as an array of receipt strings, or one receipt through instructionReceipt.`,
+        {
+          causeCode: checked.code,
+          baseGenerationSha256: proposal.baseSnapshotSha256,
+          instructionSnapshot: currentInstructionSnapshot,
+          requiredSelectors,
+          missingSelectors: checked.missing ?? [],
+          example: {
+            clientContext: typeof input.clientContext === "string" ? input.clientContext : "<your clientContext>",
+            instructionReceipt: "<receipt returned by spec_catalog view=instruction>",
+          },
+          fix: (checked.missing ?? []).map((selector) => ({ tool: "spec_catalog", arguments: {
+            view: "instruction", ...selector, spec: proposal.spec, snapshot: currentInstructionSnapshot,
+            ...(context.guideTopic ? { topic: context.guideTopic } : {}),
+            ...(typeof input.clientContext === "string" ? { clientContext: input.clientContext } : {}),
+          } })),
+        });
+      if ((!dryRun || requestedReview?.mode === "approve") &&
+          !checkInstructionPreview(input.instructionPreview, scope, proposal.proposalHash, checked.versions, context.guideSecret)) {
+        return error("CONFLICT", "The instruction preview, proposal, snapshot or guide version changed; obtain current guides and preview again", {
+          causeCode: "INSTRUCTION_PREVIEW_MISMATCH", baseGenerationSha256: proposal.baseSnapshotSha256, instructionSnapshot: currentInstructionSnapshot, requiredSelectors,
+        });
+      }
+      instructionPreview = issueInstructionPreview(scope, proposal.proposalHash, checked.versions, context.guideSecret);
+      instructionVersions = checked.versions;
+    }
+
+    const guideSetHash = sha256(canonicalJson(instructionVersions));
+    if (reviewProof && reviewProof.guideSetHash !== guideSetHash) {
+      return error("CONFLICT", "The instructions changed after this proposed migration was reviewed", { causeCode: "PROPOSED_REVIEW_MISMATCH" });
+    }
+    if (requestedReview?.mode === "approve") {
+      if (!proposal.reviewedCandidateMap || proposal.candidateReview?.findings?.length) {
+        return error("SEMANTIC_REVIEW_REQUIRED", "Accept every required target in the exact proposed migration before recording the review", {
+          findings: (proposal.candidateReview?.findings ?? []).slice(0, 100),
+          findingCount: proposal.candidateReview?.findings?.length ?? 0,
+        });
+      }
+      const decisionsHash = migrationReviewDecisionHash(requestedReview.decisions);
+      const recorded = await context.proposedReviewAuthority.record({ candidateHash, decisionsHash, guideSetHash, principal: context.guidePrincipal });
+      if (!recorded?.ok) return error("SEMANTIC_REVIEW_UNAVAILABLE", "The proposed migration review could not be durably recorded");
+      const semanticReviewReceipt = issueProposedMigrationReview({ candidateHash, decisionsHash, guideSetHash,
+        principal: context.guidePrincipal }, context.guideSecret);
+      return { ok: true, data: { schemaVersion: "spec-mcp-operations-patch@1", requestId, dryRun: false,
+        outcome: "REVIEW_RECORDED", spec: input.spec, candidateHash, semanticReviewReceipt } };
+    }
 
     // Mode 1: dryRun preview (no write lock, no staging, no writes)
     if (dryRun) {
+      const sourceSnapshot = input.intent === "approveBddCoverage" ? await specificationDirectoryDigest(this.root, proposal.spec) : null;
+      if (sourceSnapshot && !sourceSnapshot.ok) return error("BDD_COVERAGE_UNAVAILABLE", "specification snapshot could not be read");
       return {
         ok: true,
         data: {
@@ -246,6 +487,12 @@ export class SpecPatchService {
           outcome: "PREVIEW",
           spec: proposal.spec,
           baseGenerationSha256: proposal.baseSnapshotSha256,
+          ...(sourceSnapshot ? { baseSpecSnapshotSha256: sourceSnapshot.digest } : {}),
+          instructionSnapshot: instructionSnapshot(proposal.baseSnapshotSha256, proposal.migration?.snapshot ?? null, createScope),
+          requiredSelectors,
+          ...(context.guideTopic ? { semanticReviewStatus: "draft_topic_requires_review" } : {}),
+          ...(instructionPreview ? { instructionPreview } : {}),
+          ...(requestedReview ? { candidateReview: proposedReviewPage(proposal, candidateHash, requestedReview) } : {}),
           // AC-1.1: a preview reports the level and blockers before any write.
           ...(proposal.readiness ? { readiness: proposal.readiness } : {}),
           operations: proposal.changes.map((change) => ({
@@ -254,6 +501,7 @@ export class SpecPatchService {
             beforeSha256: change.preview.beforeSha256,
             afterSha256: change.preview.afterSha256,
             diff: change.preview.unifiedDiff,
+            diffTruncated: change.preview.diffTruncated,
           })),
           findings: proposal.findings ?? [],
           ...(proposal.archive ? { archive: { ...proposal.archive } } : {}),
@@ -263,11 +511,6 @@ export class SpecPatchService {
     }
 
     // Mode 2: dryRun: false transactional commit
-    const proposalHash = proposal.proposalHash;
-    if (proposal.kind === "migration" && input.expectedProposalHash !== proposalHash) {
-      return refusal("CONFLICT", "Preview migration and pass its exact proposalHash as expectedProposalHash", [], proposalHash);
-    }
-
     try {
       const commit = async () => {
         if (context.hostedCoverage !== true && proposal.kind !== "migration" && await readMigrationReceipt(this.root, requestId)) {
@@ -279,6 +522,18 @@ export class SpecPatchService {
             return refusal("CONFLICT", "specification snapshot changed after migration preview", [], proposalHash);
           }
         }
+        if (proposal.createPrecondition) {
+          const current = await specificationDirectoryExists(this.root, proposal.spec);
+          if (!current.ok || current.exists !== proposal.createPrecondition.exists) {
+            return refusal("CONFLICT", "specification existence changed after scaffold preview", [], proposalHash);
+          }
+          if (current.exists) {
+            const directory = await specificationDirectoryDigest(this.root, proposal.spec);
+            if (!directory.ok || directory.digest !== proposal.createPrecondition.digest) {
+              return refusal("CONFLICT", "specification scaffold changed after preview", [], proposalHash);
+            }
+          }
+        }
         // Under write lock, verify graph fingerprint hasn't changed
         const freshGraph = typeof this.refreshGraph === "function" ? await this.refreshGraph() : await this.getGraph();
         if (freshGraph.fingerprint !== proposal.baseSnapshotSha256) {
@@ -287,7 +542,9 @@ export class SpecPatchService {
 
         // Under write lock, verify each document preimage hash
         for (const change of proposal.changes) {
-          const current = await readDocumentBytes(this.root, proposal.spec, change.document, { allowLegacy: change.migrationLegacy === true });
+          const current = proposal.kind === "archive"
+            ? await readArchiveDocumentBytes(this.root, proposal.spec, change.document)
+            : await readDocumentBytes(this.root, proposal.spec, change.document, { allowLegacy: change.migrationLegacy === true });
           const currentHash = current.ok ? current.sha256 : sha256(Buffer.alloc(0));
           if (currentHash !== change.preview.beforeSha256) {
             return refusal("CONFLICT", "a targeted document changed after proposal creation", [], proposalHash);
@@ -340,7 +597,11 @@ export class SpecPatchService {
             afterSha256: change.preview.afterSha256,
           })),
           ...(proposal.archive ? { archive: { ...proposal.archive } } : {}),
-          ...(proposal.migration ? { migration: { snapshot: proposal.migration.snapshot, scope: proposal.migration.scope, sourceHash: proposal.migration.summary.sourceHash } } : {}),
+          ...(proposal.migration ? { migration: { snapshot: proposal.migration.snapshot, scope: proposal.migration.scope, sourceHash: proposal.migration.summary.sourceHash,
+            preservationOnly: proposal.migration.summary.preservationOnly === true,
+            ...(reviewProof ? { proposedReview: { candidateHash: reviewProof.candidateHash, decisionsHash: reviewProof.decisionsHash,
+              guideSetHash: reviewProof.guideSetHash, principal: reviewProof.principal } } : {}),
+            guideSetHash: sha256(canonicalJson(instructionVersions)) } } : {}),
           findings: [],
         };
 
@@ -358,6 +619,7 @@ export class SpecPatchService {
 
         await commitDocuments(this.root, requestId, changesToApply, {
           ...this.options,
+          ...(proposal.createPrecondition?.exists === false ? { expectedMissingSpec: proposal.spec } : {}),
           ...(durableMigrationReceipt ? { durableMigrationReceipt } : {}),
         });
         if (typeof this.refreshGraph === "function") await this.refreshGraph();

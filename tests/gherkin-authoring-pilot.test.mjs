@@ -3,7 +3,8 @@ import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { SpecPatchService } from "../src/authoring/service.js";
+import { SpecPatchService } from "./helpers/instruction-client.mjs";
+import { approveFixtureAsLocalOwner } from "./helpers/semantic-owner-fixture.mjs";
 import { createSpecService } from "../src/adapters/query-service.js";
 import { coverageRegion } from "../src/authoring/bdd-coverage.js";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
@@ -80,7 +81,7 @@ async function workspace(testContext, seed = true) {
   const service = new SpecPatchService(root, graph, graph);
   let id = 0;
   const owner = { hostedCoverage: true, coverageOwner: true };
-  const writer = { hostedCoverage: true };
+  const writer = {};
   const invoke = (args, context = writer) => service.execute({
     spec, reason: "gherkin authoring pilot", requestId: `pilot-${++id}`, ...args,
   }, context);
@@ -129,7 +130,10 @@ test("deleting a Gherkin rule preserves the next rule's exact bytes", async (t) 
 });
 
 test("approved coverage counts the effective Then, rejects changed task scope, and protects the map", async (t) => {
-  const { dir, graph, invoke, owner } = await workspace(t);
+  const { root, dir, graph, invoke, owner } = await workspace(t);
+  const restore = [];
+  t.after(() => { while (restore.length) restore.pop()(); });
+  restore.push(await approveFixtureAsLocalOwner(root, spec));
   const denied = await invoke({ intent: "approveBddCoverage", map, dryRun: false });
   assert.equal(denied.error?.code, "BDD_COVERAGE_PROTECTED");
   const before = await invoke(createTask());
@@ -140,6 +144,7 @@ test("approved coverage counts the effective Then, rejects changed task scope, a
     intent: "approveBddCoverage", map, dryRun: false, repositoryRootFingerprint: preview.data.baseGenerationSha256,
   }, owner);
   assert.equal(approval.data?.outcome, "APPLIED", JSON.stringify(approval.error ?? approval.data));
+  restore.push(await approveFixtureAsLocalOwner(root, spec));
   const criteriaPath = path.join(dir, "ACCEPTANCE_CRITERIA.md");
   const originalCriteria = await readFile(criteriaPath, "utf8");
   assert.equal(coverageRegion(originalCriteria).map.outcomes.invalid.approvedExamples[0].ref, "SCEN-refusal");
@@ -167,6 +172,7 @@ test("approved coverage counts the effective Then, rejects changed task scope, a
     kind: "replace_document", document: casesDoc, content: cases.replace("Then the proposal is refused", "Then the proposal is accepted"),
   }] });
   assert.equal(draft.data?.outcome, "APPLIED", JSON.stringify(draft.error));
+  restore.push(await approveFixtureAsLocalOwner(root, spec));
   const stale = await invoke(createTask("TASK-2"));
   assert.equal(stale.error?.code, "BDD_COVERAGE_INCOMPLETE");
   assert.equal(stale.error.findings[0].outcome, "invalid");
@@ -177,8 +183,16 @@ test("approved coverage counts the effective Then, rejects changed task scope, a
 });
 
 test("promotion requires owner-approved coverage, without running scenarios", async (t) => {
-  const { invoke, owner } = await workspace(t);
+  const { root, invoke, owner } = await workspace(t);
+  const restore = [];
+  t.after(() => { while (restore.length) restore.pop()(); });
   const ready = cases.replace("@id:SCEN-refusal", "@id:SCEN-refusal @feature1 @spec-ready");
+  const draft = ready.replace(" @spec-ready", "");
+  const tagged = await invoke({ intent: "patch", dryRun: false, operations: [{
+    kind: "replace_document", document: casesDoc, content: draft,
+  }] });
+  assert.equal(tagged.data?.outcome, "APPLIED", JSON.stringify(tagged.error));
+  restore.push(await approveFixtureAsLocalOwner(root, spec));
   const preview = await invoke({ intent: "patch", dryRun: true, operations: [{
     kind: "replace_document", document: casesDoc, content: ready,
   }] });
@@ -188,6 +202,7 @@ test("promotion requires owner-approved coverage, without running scenarios", as
     intent: "approveBddCoverage", map, dryRun: false, repositoryRootFingerprint: approvalPreview.data.baseGenerationSha256,
   }, owner);
   assert.equal(approved.data?.outcome, "APPLIED", JSON.stringify(approved.error));
+  restore.push(await approveFixtureAsLocalOwner(root, spec));
   const promoted = await invoke({ intent: "patch", dryRun: false, operations: [{
     kind: "replace_document", document: casesDoc, content: ready,
   }] });
@@ -195,7 +210,22 @@ test("promotion requires owner-approved coverage, without running scenarios", as
   const stale = await invoke({ intent: "patch", dryRun: true, operations: [{
     kind: "replace_document", document: casesDoc, content: ready.replace("Then the proposal is refused", "Then the proposal is accepted"),
   }] });
-  assert.equal(stale.error?.code, "BDD_COVERAGE_INCOMPLETE");
+  assert.equal(stale.error?.code, "SEMANTIC_REVIEW_REQUIRED", JSON.stringify(stale.error));
+  assert.ok(stale.error.findings.some(({ id }) => id === `${spec}:SCEN-refusal`));
+  const demoted = await invoke({ intent: "patch", dryRun: false, operations: [{
+    kind: "replace_document", document: casesDoc, content: draft,
+  }] });
+  assert.equal(demoted.data?.outcome, "APPLIED", JSON.stringify(demoted.error));
+  const edited = draft.replace("Then the proposal is refused", "Then the proposal is accepted");
+  const editedDraft = await invoke({ intent: "patch", dryRun: false, operations: [{
+    kind: "replace_document", document: casesDoc, content: edited,
+  }] });
+  assert.equal(editedDraft.data?.outcome, "APPLIED", JSON.stringify(editedDraft.error));
+  restore.push(await approveFixtureAsLocalOwner(root, spec));
+  const staleCoverage = await invoke({ intent: "patch", dryRun: true, operations: [{
+    kind: "replace_document", document: casesDoc, content: edited.replace("@id:SCEN-refusal @feature1", "@id:SCEN-refusal @feature1 @spec-ready"),
+  }] });
+  assert.equal(staleCoverage.error?.code, "BDD_COVERAGE_INCOMPLETE", JSON.stringify(staleCoverage.error));
 });
 
 test("Gherkin migration requires reviewed repairs for valid legacy syntax with missing BDD steps", async () => {

@@ -10,12 +10,12 @@ export async function startMigrationAuthMock() {
     const bearer = req.headers.authorization;
     let body;
     if (url.pathname === "/hub/api/rest/users/me") {
-      const login = bearer === "Bearer owner-token" ? "carol" : bearer === "Bearer writer-token" ? "alice" : null;
+      const login = bearer === "Bearer owner-token" ? "carol" : bearer === "Bearer second-owner-token" ? "dana" : bearer === "Bearer writer-token" ? "alice" : bearer === "Bearer reader-token" ? "bob" : null;
       if (login === null) { res.writeHead(401).end(); return; }
       body = { id: login, login, banned: false };
     } else if (url.pathname === "/hub/api/rest/users" && bearer === "Bearer service-token-0123456789") {
       const login = url.searchParams.get("query")?.replace(/^login:/u, "");
-      const role = login === "carol" ? "owners" : login === "alice" ? "writers" : null;
+      const role = ["carol", "dana"].includes(login) ? "owners" : login === "alice" ? "writers" : login === "bob" ? "readers" : null;
       body = { users: role ? [{ id: login, login, name: login, banned: false, transitiveGroups: [{ name: "team" }, { name: role }] }] : [] };
     } else { res.writeHead(404).end(); return; }
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
@@ -23,7 +23,7 @@ export async function startMigrationAuthMock() {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${server.address().port}`;
   return {
-    url, calls, owner: "owner-token", writer: "writer-token",
+    url, calls, owner: "owner-token", secondOwner: "second-owner-token", writer: "writer-token", reader: "reader-token",
     config(project, repoUrl) {
       return {
         projects: [{ id: project }], bindings: [{ project, repoUrl }],

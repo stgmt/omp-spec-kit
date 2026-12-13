@@ -1,6 +1,6 @@
 {
   "schema": "omp-spec-kit-tool-surface-blast@1",
-  "timestamp": "2026-12-11T15:16:34.081Z",
+  "timestamp": "2026-12-11T19:56:10.071Z",
   "serverPath": "plugins/omp-spec-kit/dist/mcp/server.js",
   "baseline": {
     "sha256": "c00fb06179047427e9ba43cc5df312a0740df04ff9a0087e35462bd7804c28ef",
@@ -11,18 +11,21 @@
       "totalCatalogBytes": 42499,
       "schemaBytes": 12881,
       "descriptionChars": 3362,
-      "nameChars": 598
+      "nameChars": 598,
+      "expandedCatalogBytes": 42499
     }
   },
   "candidate": {
-    "sha256": "c1a8a993d4bd7574718ed38aa89b6f8c16f007ee912abc0a5067fd01efe56f89",
+    "sha256": "8a93c2701a64b20a1fb6c381a2828acc188c989b91ed85f41504ca965cdf8ecb",
     "metrics": {
-      "sha256": "c1a8a993d4bd7574718ed38aa89b6f8c16f007ee912abc0a5067fd01efe56f89",
+      "sha256": "8a93c2701a64b20a1fb6c381a2828acc188c989b91ed85f41504ca965cdf8ecb",
       "toolCount": 9,
       "readOnlyCount": 8,
       "mutatingCount": 1,
-      "totalCatalogBytes": 31889,
-      "schemaBytes": 24880,
+      "totalCatalogBytes": 41370,
+      "schemaBytes": 34361,
+      "patchInputSchemaBytes": 21963,
+      "expandedCatalogBytes": 53464,
       "descriptionChars": 1889,
       "nameChars": 107
     }
@@ -48,15 +51,21 @@
     },
     "totalCatalogBytes": {
       "baseline": 42499,
-      "candidate": 31889,
-      "absolute": -10610,
-      "percentage": -24.97
+      "candidate": 41370,
+      "absolute": -1129,
+      "percentage": -2.66
     },
     "schemaBytes": {
       "baseline": 12881,
-      "candidate": 24880,
-      "absolute": 11999,
-      "percentage": 93.15
+      "candidate": 34361,
+      "absolute": 21480,
+      "percentage": 166.76
+    },
+    "expandedCatalogBytes": {
+      "baseline": 42499,
+      "candidate": 53464,
+      "absolute": 10965,
+      "percentage": 25.8
     },
     "descriptionChars": {
       "baseline": 3362,
@@ -79,7 +88,11 @@
     "noRetiredNames": true,
     "retiredPresent": [],
     "catalogBytesWithinLimit": true,
-    "maxAllowedCatalogBytes": 33000,
+    "maxAllowedCatalogBytes": 43000,
+    "patchInputSchemaWithinLimit": true,
+    "maxAllowedPatchInputSchemaBytes": 22500,
+    "expandedCatalogWithinLimit": true,
+    "maxAllowedExpandedCatalogBytes": 55000,
     "descriptionCharsWithinLimit": true,
     "maxAllowedDescriptionChars": 2000,
     "exactToolsMatch": true,

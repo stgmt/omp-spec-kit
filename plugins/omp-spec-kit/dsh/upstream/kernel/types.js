@@ -19,6 +19,8 @@ export const FIXED_DOCUMENT_FILES = Object.freeze({
   FILE_CHANGES: "FILE_CHANGES.md",
   CHANGELOG: "CHANGELOG.md",
   FIXTURES: "FIXTURES.md",
+  GLOSSARY: "GLOSSARY.yaml",
+  PROCESS_BRIEF: "PROCESS_BRIEF.yaml",
   ROADMAP: "ROADMAP.md",
 });
 
@@ -37,13 +39,22 @@ export const DOCUMENT_KINDS = Object.freeze([
   "CHANGELOG",
   "FIXTURES",
   "SCHEMA",
+  "GLOSSARY",
+  "PROCESS_BRIEF",
   "ROADMAP",
 ]);
 
 export const GHERKIN_DOCUMENT_KINDS = Object.freeze(["USER_STORIES", "USE_CASES"]);
 
+// YAML documents are canonical text, but they are not Markdown: no headings,
+// no anchors, and no reference parsing. A structural validator owns them, so
+// the graph only declares the document until that validator lands.
+export const YAML_DOCUMENT_KINDS = Object.freeze(["GLOSSARY", "PROCESS_BRIEF"]);
+
 export const MARKDOWN_DOCUMENT_KINDS = Object.freeze(
-  DOCUMENT_KINDS.filter((kind) => !GHERKIN_DOCUMENT_KINDS.includes(kind)),
+  DOCUMENT_KINDS.filter(
+    (kind) => !GHERKIN_DOCUMENT_KINDS.includes(kind) && !YAML_DOCUMENT_KINDS.includes(kind),
+  ),
 );
 
 export function canonicalDocumentFilename(kind, spec) {

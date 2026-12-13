@@ -5,13 +5,13 @@
   "upstreamVersion": "4.0.7",
   "files": {
     "adapters/tool-contracts.js": {
-      "sha256": "cfaa0a1f81d9ee757050e7bb624748341e92f5275593efdd6420f596861ed634"
+      "sha256": "0638bf9f50247c5106b5067b7e075b4741759458310089808e2c2b56b5cab418"
     },
     "authoring/elicitation-guard.js": {
       "sha256": "4c86660e730306356037b5afbbfc8a96fa7033a1d0f70ca0fc7e66de40b3061c"
     },
     "authoring/transactions.js": {
-      "sha256": "f9c0607d5cbc2af458a00bc9fd0813d184e97707078845b268a0ecc1a6068d8c"
+      "sha256": "3f2eb264e745063da52ad2edfcdaf4b3e5f3bfb580e109200dca57db1c8b5dd3"
     },
     "enforcement/classifier.js": {
       "sha256": "a9a724308c8054dcb0f603dd72db0d20fc9eeaebd5e7271829c9d1c20ad7289c"
@@ -32,7 +32,7 @@
       "sha256": "04c3778d0bcdaae9eccc277ef33004bf0012fdbe2357589452450481c1ec1687"
     },
     "kernel/graph/build.js": {
-      "sha256": "80e920b1d58ef2326f4464fdd44273e02f7b7e05a4af41a9d2f9e069355ebb14"
+      "sha256": "700fef64c5b89f57bb415645c14132ce7c8af3d445e85e45f3a56f48ff082658"
     },
     "kernel/graph/invariants.js": {
       "sha256": "bbcde11d9bad8c2d2a751a6a0c972d1aed4e9a64d028258181040d4cd03db04b"
@@ -86,7 +86,7 @@
       "sha256": "dbb6a1186fca653d985e0fe06f3db327d87e7075c0d1b7b17684346bf294fb07"
     },
     "kernel/types.js": {
-      "sha256": "c3c91a605030923d910b09638d5296acaa9f4b8a1eab15d7f4795cc5cb5f2fc8"
+      "sha256": "dc7c4fde1897063da2eea80bf175a21cf6e046f0cbccd5e6055855a28c51a552"
     },
     "kernel/vendor/gherkin.js": {
       "sha256": "66de0e711122980d067b1b2656864895ade1ab5a8f880549346d33c1669ebce0"

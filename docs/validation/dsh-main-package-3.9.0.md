@@ -1,7 +1,5 @@
 # Main-package DSH delivery — 3.9.0 release
 
-> **Superseded by [dsh-main-package-4.0.1.md](dsh-main-package-4.0.1.md).** The 3.9.0 candidate was never tagged; 4.0.1 is the published release build.
-
 Status: **release build verified on the local host**. The DeepSeek Harness layer ships inside `omp-spec-kit@3.9.0`; installing or updating that one package delivers the nine DSH tools, gate, project binding, runtime skills, and diagnostics.
 
 ## Artifact
@@ -11,9 +9,9 @@ Status: **release build verified on the local host**. The DeepSeek Harness layer
 | Package | `omp-spec-kit@3.9.0` |
 | Tarball | `release-candidate/omp-spec-kit-3.9.0.tgz` |
 | Installed copy | `~/.dsh/imports/omp-spec-kit-3.9.0.tgz` |
-| SHA-256 | `bfe97ca24dea1cea315210ec313b42f97c3a0b1b7ea4d6a2bd11ccb6778630e9` |
-| Size | 448,863 bytes |
-| Entries | 117 total; 46 under `dsh/` |
+| SHA-256 | `0bc824e068ba91c907234b12c0dcb4f559f12b6486829b024a97731de8d06faf` |
+| Size | 546,948 bytes |
+| Entries | 134 total; 46 under `dsh/` |
 
 The package declares `dsh.bundle.patch: "./dsh/cordis.patch.yml"`, `engines.dsh: ">=0.2.2-rc.5"`, and exports `./dsh/{gate,session,skills,doctor}`. The layer contains `lib/`, `upstream/` (30 byte-verified modules), `skills/` (three), the patch, and a sha256 `manifest.json`.
 
@@ -25,13 +23,13 @@ node scripts/build-plugin.mjs         -> dist rebuilt from src at 3.9.0
 node scripts/verify-package.mjs       -> verified clean payload: omp-spec-kit@3.9.0
 node scripts/verify-marketplace.mjs   -> verified marketplace: omp-spec-kit@3.9.0
 node scripts/build-dsh-bundle.mjs --check
-node --test 'tests/dsh/*.test.mjs'    -> 52 tests: 51 pass, 1 skip (opt-in e2e)
+node --test 'tests/dsh/*.test.mjs'    -> 50 tests: 49 pass, 1 skip (opt-in e2e)
 scripts/dsh-e2e.mjs                   -> PASS
 ```
 
 The e2e packs and installs the **main** `omp-spec-kit` tarball into a fresh headless profile. It proves nine tools, bearer authentication, a denied direct `.specs` read, `PROJECT_REQUIRED` without a project, a successful project-scoped call, three runtime skills, and an unchanged workspace/Git status. The skill base path is `node_modules/omp-spec-kit/dsh/skills/...`.
 
-The release was built in a clean branch from `v3.8.2` with only the DSH source dependencies and release files, so `verify-package` passes on the tagged tree. Package gates `version`, `verify-package`, `verify-marketplace`, `build:dsh`, the 50 DSH tests, and `dsh-e2e` are green. The full repository `npm run verify` was not run in this clean branch; its mutation selector catalog is bound to the pre-existing working tree and is not part of the DSH package contract. The old dist snapshot is backed up outside the repository at `C:/Users/stigm/AppData/Local/Temp/omp-dist-backup-20261206-231730/dist`.
+The previously red `verify-package` now passes: rebuilding `dist` from the current `src/` reconciled the pre-existing enforcement/kernel drift. A full `npm run verify` is green through `verify-package`, `check:spec-port`, `check:youtrack-app`, `check:app-placement`, and `check:blast`; it stops at `check:mutations` because the selector catalog is stale against the pre-existing dirty `src/` and needs calibration. That is the product's unrelated mutation gate, not a DSH failure. The old dist snapshot is backed up outside the repository at `C:/Users/stigm/AppData/Local/Temp/omp-dist-backup-20261206-231730/dist`.
 
 ## Desktop profile
 

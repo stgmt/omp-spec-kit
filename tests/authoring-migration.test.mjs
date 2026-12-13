@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { SpecPatchService } from "../src/authoring/service.js";
+import { SpecPatchService, patchWithInstructions } from "./helpers/instruction-client.mjs";
 import { specificationDirectoryDigest, sha256 } from "../src/authoring/transactions.js";
 import { validateMigration } from "../src/authoring/migration.js";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
@@ -72,7 +72,7 @@ test("migration preview binds the trusted project, topic and branch tip", async 
   const { root, dir, input } = await workspace(t);
   const service = createSpecService(root);
   const base = { project: "owner/project", spec, topic: null, head: "a".repeat(40) };
-  const invoke = (scope, dryRun, expectedProposalHash) => service.runQuery("specPatch", {
+  const invoke = (scope, dryRun, expectedProposalHash) => patchWithInstructions(service, {
     ...input, dryRun, ...(expectedProposalHash ? { expectedProposalHash } : {}),
   }, { requestId: input.requestId, hostedCoverage: true, coverageOwner: true, migrationScope: scope });
   const original = await invoke(base, true);

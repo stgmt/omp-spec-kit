@@ -15,7 +15,10 @@ import { EXTENDED_OPERATIONS, executeExtendedQuery } from "../kernel/query/exten
 import { allSpecSlugs, completenessFor } from "../kernel/query/layout.js";
 import { DOCUMENT_OPERATIONS, executeDocumentOperation } from "./document-service.js";
 import { createAuthoringService } from "../authoring/service.js";
-import { readConsistentRepositorySpecs } from "../authoring/transactions.js";
+import { getInstructionGuide, listInstructionGuideSelectors } from "../authoring/instruction-guides.js";
+import { instructionScope, instructionSnapshot, issueInstructionReceipt } from "../authoring/instruction-delivery.js";
+import { isValidSpecSlug } from "../kernel/identity.js";
+import { readConsistentRepositorySpecs, withWriteLock } from "../authoring/transactions.js";
 import { addedLines } from "../kernel/proposal-review.js";
 import { createProposalReviewService, findDraftDraft } from "../service/proposal-review.js";
 import { createDecisionsReviewer, createEmbeddingsEmbedder, readReviewerConfig } from "./openai-decisions.js";
@@ -431,24 +434,28 @@ export function createSpecService(root, context = {}) {
       },
       // NFR-OBS-1: the durable log belongs to the host, not the kernel; the
       // adapter forwards it when the transport supplies one.
-      typeof context.audit === "function" ? { audit: context.audit } : {},
+      { ...(typeof context.audit === "function" ? { audit: context.audit } : {}),
+        ...(context.elicitationGuard ? { elicitationGuard: context.elicitationGuard } : {}) },
     );
     return authoring;
   }
 
-  function handleReaderError(readerError, op, reqId) {
+  function handleReaderError(readerError, op, reqId, localRecovery = false) {
     const summaries = adapterDiagnosticSummaries(readerError);
     const firstCode = typeof readerError?.diagnostics?.[0]?.code === "string" ? readerError.diagnostics[0].code : null;
+    const recoveryPath = localRecovery && readerError.code === "RECOVERY_REQUIRED" && typeof readerError.path === "string"
+      ? readerError.path : null;
     return withProvenance(
       makeErrorEnvelope({
         operation: op,
         requestId: reqId,
         code: readerError.code,
-        message: `spec repository is unavailable at the resolved root (${readerError.code})`,
+        message: recoveryPath ? readerError.message : `spec repository is unavailable at the resolved root (${readerError.code})`,
         extra: {
           causeCode: firstCode,
           retryable: true,
           diagnosticIds: summaries.map((summary) => summary.diagnosticId),
+          ...(recoveryPath ? { recoveryPath, recoveryAction: "Inspect and preserve or move its contents; remove the directory only when safe, then retry the exact request." } : {}),
         },
         summaries,
       }),
@@ -459,7 +466,8 @@ export function createSpecService(root, context = {}) {
   // optional `project` scope rule is transport-level), so both are legal here.
   async function runQueryInner(operation, args, {
     requestId = null, schemaVersion, project = null, projectSource = null, transport = null, bindingStatus = null,
-    hostedCoverage = false, coverageOwner = false, migrationScope = null,
+    hostedCoverage = false, coverageOwner = false, migrationScope = null, guideTopic = null, guidePrincipal = null, guideCreateBranch = null, guideSecret = null, trustedSemanticMap = null,
+    proposedReview = null, proposedReviewAuthority = null, bddAuthorityChecked = false, trustedBddMap = null, migrationPublication = null,
   } = {}) {
     if (schemaVersion !== undefined && schemaVersion !== "spec-kernel@1" && schemaVersion !== KERNEL_SCHEMA_VERSION) {
       return withProvenance(
@@ -512,6 +520,45 @@ export function createSpecService(root, context = {}) {
     // 2. catalog
     if (operation === "catalog") {
       const view = effectiveArgs.view ?? "specs";
+      if (view === "instructions") {
+        return withProvenance(makeAdapterSuccessEnvelope({ operation: "catalog", requestId,
+          data: { kind: "instructions", selectors: listInstructionGuideSelectors() } }));
+      }
+      if (view === "instruction") {
+        if (project !== null && guidePrincipal === null) return withProvenance(makeErrorEnvelope({
+          operation: "catalog", requestId, code: "PATH_FORBIDDEN", message: "an authenticated hosted identity is required for instruction delivery" }));
+        const selected = getInstructionGuide({ documentKind: effectiveArgs.documentKind,
+          entityKind: effectiveArgs.entityKind, action: effectiveArgs.action });
+        if (!selected.ok) return withProvenance(makeErrorEnvelope({ operation: "catalog", requestId,
+          code: selected.error.code, message: selected.error.message }));
+        if (!isValidSpecSlug(effectiveArgs.spec)) return withProvenance(makeErrorEnvelope({
+          operation: "catalog", requestId, code: "INVALID_REQUEST", message: "spec must be a valid specification slug" }));
+        let snapshot = effectiveArgs.snapshot;
+        if (snapshot === undefined) {
+          if (effectiveArgs.topic !== undefined) {
+            // Guide text is independent of branch state and is useful before
+            // the caller can compose a preview. Do not issue a receipt until
+            // that preview supplies the branch-bound snapshot.
+            const unbound = instructionScope({ project: project ?? provenance.resolvedRootId,
+              spec: effectiveArgs.spec, topic: effectiveArgs.topic, snapshot: "unbound",
+              clientContext: effectiveArgs.clientContext, principal: guidePrincipal });
+            if (!unbound) return withProvenance(makeErrorEnvelope({ operation: "catalog", requestId,
+              code: "INVALID_REQUEST", message: "clientContext and topic must be bounded non-empty strings" }));
+            return withProvenance(makeAdapterSuccessEnvelope({ operation: "catalog", requestId,
+              data: { kind: "instruction", guide: selected.guide, snapshot: null, receipt: null } }));
+          }
+          const state = await ensure();
+          if (state.status === "error") return handleReaderError(state.readerError, "catalog", requestId);
+          snapshot = instructionSnapshot(state.graph.fingerprint);
+        }
+        const scope = instructionScope({ project: project ?? provenance.resolvedRootId,
+          spec: effectiveArgs.spec, topic: effectiveArgs.topic ?? null, snapshot,
+          clientContext: effectiveArgs.clientContext, principal: guidePrincipal });
+        if (!scope) return withProvenance(makeErrorEnvelope({ operation: "catalog", requestId,
+          code: "INVALID_REQUEST", message: "clientContext, snapshot and topic must be bounded non-empty strings" }));
+        return withProvenance(makeAdapterSuccessEnvelope({ operation: "catalog", requestId,
+          data: { kind: "instruction", guide: selected.guide, snapshot, receipt: issueInstructionReceipt(scope, selected.guide, guideSecret) } }));
+      }
       if (view === "types") {
         return withProvenance(
           makeAdapterSuccessEnvelope({
@@ -721,6 +768,11 @@ export function createSpecService(root, context = {}) {
       else if (check === "archivalProof") extOp = "getArchivalProof";
 
       const ext = executeExtendedQuery(state.graph, extOp, effectiveArgs);
+      if (ext.ok && check === "readiness") {
+        ext.data = { ...ext.data, structuralOnly: true, semanticReview: {
+          status: "not_checked", message: "Structural readiness is not semantic acceptance. Use spec_patch reviewSemantic to inspect current review targets.",
+        } };
+      }
       return withProvenance(
         ext.ok
           ? makeSuccessEnvelope({ graph: state.graph, operation: "inspect", requestId, data: ext.data })
@@ -772,8 +824,18 @@ export function createSpecService(root, context = {}) {
     // 10. specPatch
     if (operation === "specPatch") {
       refresh();
-      const freshState = await ensure();
-      if (freshState.status === "error") return handleReaderError(freshState.readerError, "specPatch", requestId);
+      let freshState = await ensure();
+      const recoveryId = effectiveArgs.requestId ?? requestId;
+      if (!hostedCoverage && effectiveArgs.dryRun === false && effectiveArgs.intent === "createSpec" && freshState.status === "error" &&
+          freshState.readerError?.code === "RECOVERY_REQUIRED" && freshState.readerError.recoverySpec === effectiveArgs.spec &&
+          freshState.readerError.recoveryRequestId === recoveryId) {
+        try {
+          await withWriteLock(resolvedRoot, recoveryId, async () => {});
+          refresh();
+          freshState = await ensure();
+        } catch (error) { return handleReaderError(error, "specPatch", requestId, true); }
+      }
+      if (freshState.status === "error") return handleReaderError(freshState.readerError, "specPatch", requestId, !hostedCoverage);
 
       const authoredInput = { ...effectiveArgs };
       if (requestId !== null && authoredInput.requestId === undefined) authoredInput.requestId = requestId;
@@ -786,7 +848,7 @@ export function createSpecService(root, context = {}) {
         let review = null;
         if (reviewService) {
           try {
-            const preview = await getAuthoring().execute({ ...authoredInput, dryRun: true }, { hostedCoverage, coverageOwner, migrationScope });
+            const preview = await getAuthoring().execute({ ...authoredInput, dryRun: true }, { hostedCoverage, coverageOwner, migrationScope, project: project ?? provenance.resolvedRootId, guideTopic, guidePrincipal, guideCreateBranch, guideSecret, trustedSemanticMap });
             const proposed = preview.ok
               ? (preview.data?.operations ?? []).map((entry) => addedLines(entry.diff)).filter(Boolean).join("\n\n")
               : "";
@@ -812,7 +874,7 @@ export function createSpecService(root, context = {}) {
           }
         }
 
-        const authored = await getAuthoring().execute(authoredInput, { hostedCoverage, coverageOwner, migrationScope });
+        const authored = await getAuthoring().execute(authoredInput, { hostedCoverage, coverageOwner, migrationScope, project: project ?? provenance.resolvedRootId, guideTopic, guidePrincipal, guideCreateBranch, guideSecret, trustedSemanticMap, proposedReview, proposedReviewAuthority, bddAuthorityChecked, trustedBddMap, migrationPublication });
         const envelope = authored.ok
           ? makeSuccessEnvelope({
               graph: freshState.graph,

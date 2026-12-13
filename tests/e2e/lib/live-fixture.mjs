@@ -1,15 +1,16 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { E2E_DIR, SERVICE_URL, YT_URL } from "./compose.mjs";
+import { ARTIFACTS_DIR, SERVICE_URL, YT_URL } from "./compose.mjs";
+import { verifyOwnedContour, verifyOwnedEndpoint } from "./owned-contour.mjs";
 import { ADMIN_PASSWORD, USERS } from "./bootstrap.mjs";
 import { isolateGitEnvironment } from "../../helpers/git-env.mjs";
 
-const CONFIG_PATH = path.join(E2E_DIR, "artifacts", "projects.json");
+const CONFIG_PATH = path.join(ARTIFACTS_DIR, "projects.json");
 
 /**
  * One token per (process, login): every test in a file shares it, so a suite
  * run mints one credential per file instead of one per test. The bootstrap
- * revokes the previous run's `suite-<login>` tokens, so the stand stays flat.
+ * keeps previous tokens untouched; owned-contour cleanup removes its fixture.
  */
 const suiteTokens = new Map();
 
@@ -60,12 +61,15 @@ export async function loadLiveFixture() {
       };
     },
     async writeServiceConfig(specsRepo, options) {
-      const target = path.join(E2E_DIR, "artifacts", `service-config-${Date.now()}-${Math.floor(Math.random() * 1e6)}.json`);
+      const owner = verifyOwnedContour();
+      if (owner.artifacts !== ARTIFACTS_DIR) throw new Error("service fixture artifacts do not belong to the owned contour");
+      const target = path.join(ARTIFACTS_DIR, `service-config-${Date.now()}-${Math.floor(Math.random() * 1e6)}.json`);
       await writeFile(target, JSON.stringify(this.serviceConfigFor(specsRepo, options), null, 2));
       return target;
     },
     users,
     async userToken(login) {
+      verifyOwnedEndpoint("youtrack");
       if (suiteTokens.has(login)) return suiteTokens.get(login);
       const response = await fetch(`${YT_URL}/hub/api/rest/users?query=login:${login}&fields=id,login`, {
         headers: { authorization: `Basic ${Buffer.from(`admin:${ADMIN_PASSWORD}`).toString("base64")}`, accept: "application/json" },
@@ -77,9 +81,9 @@ export async function loadLiveFixture() {
         headers: { authorization: `Basic ${Buffer.from(`admin:${ADMIN_PASSWORD}`).toString("base64")}`, accept: "application/json" },
       }).then((r) => r.json());
       const scope = services.services.map((service) => ({ id: service.id }));
-      // Stable purpose name: the bootstrap revokes the previous run's tokens
-      // with this prefix, and parallel files cannot revoke each other because
-      // nothing revokes here.
+      // Re-check storage and network immediately before this raw POST.
+      const endpoint = verifyOwnedEndpoint("youtrack");
+      if (YT_URL !== `http://127.0.0.1:${endpoint.port}`) throw new Error("live token target changed");
       const tokenResponse = await fetch(`${YT_URL}/hub/api/rest/users/${user.id}/permanenttokens?fields=token`, {
         method: "POST",
         headers: { authorization: `Basic ${Buffer.from(`admin:${ADMIN_PASSWORD}`).toString("base64")}`, "content-type": "application/json" },

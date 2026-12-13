@@ -13,7 +13,7 @@ const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
 const MAX_SECTION_LINES = 500;
 const MAX_SNAPSHOT_FILES = 4096;
 const MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;
-const TEXT_EXTENSIONS = new Set([".md", ".feature", ".json"]);
+const TEXT_EXTENSIONS = new Set([".md", ".feature", ".json", ".yaml"]);
 const MIME_TYPES = Object.freeze({
   ".png": "image/png",
   ".jpg": "image/jpeg",

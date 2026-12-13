@@ -5,25 +5,24 @@ import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { After, Before, Given, Then, When } from "@cucumber/cucumber";
+import { checkVersions, SEMVER } from "../../scripts/version.mjs";
 
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, "..", "..");
 const RUNTIME_ROOT = path.join(REPOSITORY_ROOT, "tests", "fixtures", "omp-discovery-runtime");
 const RUNNER_DIR = path.join(REPOSITORY_ROOT, "scripts", "lifecycle");
 const RUNTIME_PACKAGE_ROOT = path.join(RUNTIME_ROOT, "node_modules", "@oh-my-pi", "pi-coding-agent");
 const FROZEN_CORPUS_ROOT = path.join(REPOSITORY_ROOT, "tests", "fixtures", "kernel", "authoring-real-corpus");
-const EXPECTED_VERSION = "0.4.1";
 const PRIOR_VERSION = "0.3.2";
 const PHASE_TIMEOUT_MS = "30000";
 const CHILD_TIMEOUT_MS = 240000;
 
-function lifecycleEnv(home, agentRoot) {
+function lifecycleEnv(agentRoot) {
 	return {
 		PATH: process.env.PATH,
 		LANG: process.env.LANG ?? "C.UTF-8",
 		CI: "1",
-		HOME: home,
-		USERPROFILE: home,
-		PI_CONFIG_DIR: ".omp-lifecycle-producer",
+		PI_CONFIG_DIR: `.omp-lifecycle-${path.basename(path.dirname(agentRoot))}`,
+		PI_CODING_AGENT_DIR: agentRoot,
 		OMP_PROFILE: "lifecycle-producer",
 		OMP_SPEC_KIT_BDD_CONTAINER: process.env.OMP_SPEC_KIT_BDD_CONTAINER,
 	};
@@ -35,11 +34,11 @@ async function readJson(absolute) {
 
 // The pinned OMP runtime ships TypeScript sources inside node_modules; only
 // Bun can import those (Node refuses type-stripping under node_modules).
-async function runRunner(script, args, projectDir, home, agentRoot) {
+async function runRunner(script, args, projectDir, agentRoot) {
 	const result = spawnSync("bun", [path.join(RUNNER_DIR, script), ...args], {
 		cwd: projectDir,
 		encoding: "utf8",
-		env: lifecycleEnv(home, agentRoot),
+		env: lifecycleEnv(agentRoot),
 		timeout: CHILD_TIMEOUT_MS,
 		windowsHide: true,
 	});
@@ -47,11 +46,19 @@ async function runRunner(script, args, projectDir, home, agentRoot) {
 }
 
 Before({ tags: "@lifecycle-producers" }, async function () {
+	const version = checkVersions(REPOSITORY_ROOT);
+	assert.match(version.record, SEMVER, "the candidate version must be a bare semver");
+	assert.equal(version.ok, true, "every recorded release version must agree");
+	for (const file of ["package.json", "plugins/omp-spec-kit/package.json", "plugins/omp-spec-kit/.claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "src/adapters/plugin-version.js", "src/v0.1/extension.js"]) {
+		assert.ok(version.rows.some((row) => row.file === file && row.value === version.record), `missing verified version in ${file}`);
+	}
+	assert.equal(version.rows.filter((row) => row.file === ".claude-plugin/marketplace.json").length, 2);
 	this.lifecycle = {
 		tempRoot: await mkdtemp(path.join(tmpdir(), "omp-spec-kit-lifecycle-")),
 		projectDir: null,
 		receiptsOut: null,
 		candidateRoot: path.join(REPOSITORY_ROOT, "plugins", "omp-spec-kit"),
+		expectedVersion: version.record,
 		priorRoot: null,
 		records: {},
 		bundle: null,
@@ -89,14 +96,14 @@ Given("an isolated temp project containing one valid spec corpus", async functio
 	}
 });
 
-Given("the built candidate package root and expected version 0.4.1", async function () {
+Given("the built candidate package root matches the verified release version", async function () {
 	const packageManifest = await readJson(path.join(this.lifecycle.candidateRoot, "package.json"));
-	assert.equal(packageManifest.version, EXPECTED_VERSION);
+	assert.equal(packageManifest.version, this.lifecycle.expectedVersion);
 });
 
-Given("the candidate package root with expected version 0.4.1", async function () {
+Given("the candidate package root matches the verified release version", async function () {
 	const packageManifest = await readJson(path.join(this.lifecycle.candidateRoot, "package.json"));
-	assert.equal(packageManifest.version, EXPECTED_VERSION);
+	assert.equal(packageManifest.version, this.lifecycle.expectedVersion);
 });
 
 Given("the v0.3.2 prior release extracted by build-tagged-candidate", async function () {
@@ -113,36 +120,33 @@ Given("the v0.3.2 prior release extracted by build-tagged-candidate", async func
 
 When("the install-reload-fresh-session lifecycle runner completes successfully", { timeout: 300000 }, async function () {
 	const { tempRoot, projectDir, receiptsOut, candidateRoot } = this.lifecycle;
-	const [home, agentRoot] = await Promise.all([
-		mkdir(path.join(tempRoot, "home"), { recursive: true }).then(() => path.join(tempRoot, "home")),
-		mkdir(path.join(tempRoot, "agent"), { recursive: true }).then(() => path.join(tempRoot, "agent")),
-	]);
+	const agentRoot = path.join(tempRoot, "agent");
+	await mkdir(agentRoot, { recursive: true });
 	const result = await runRunner("run-lifecycle-install-reload-fresh-session.mjs", [
 		"--runtime-root", RUNTIME_PACKAGE_ROOT,
 		"--candidate-package-root", candidateRoot,
 		"--project-dir", projectDir,
 		"--receipts-out", receiptsOut,
-		"--expected-version", EXPECTED_VERSION,
+		"--expected-version", this.lifecycle.expectedVersion,
 		"--phase-timeout-ms", PHASE_TIMEOUT_MS,
-	], projectDir, home, agentRoot);
+	], projectDir, agentRoot);
 	assert.equal(result.status, 0, `install/reload runner failed: ${result.stderr}\n${result.stdout}`);
 });
 
 When("the upgrade lifecycle runner completes successfully", { timeout: 300000 }, async function () {
 	const { tempRoot, projectDir, receiptsOut, candidateRoot, priorRoot } = this.lifecycle;
-	const home = path.join(tempRoot, "home");
 	const agentRoot = path.join(tempRoot, "agent");
-	await Promise.all([mkdir(home, { recursive: true }), mkdir(agentRoot, { recursive: true })]);
+	await mkdir(agentRoot, { recursive: true });
 	const result = await runRunner("run-lifecycle-upgrade.mjs", [
 		"--runtime-root", RUNTIME_PACKAGE_ROOT,
 		"--candidate-package-root", candidateRoot,
 		"--prior-package-root", priorRoot,
 		"--project-dir", projectDir,
 		"--receipts-out", receiptsOut,
-		"--expected-version", EXPECTED_VERSION,
+		"--expected-version", this.lifecycle.expectedVersion,
 		"--prior-version", PRIOR_VERSION,
 		"--phase-timeout-ms", PHASE_TIMEOUT_MS,
-	], projectDir, home, agentRoot);
+	], projectDir, agentRoot);
 	assert.equal(result.status, 0, `upgrade runner failed: ${result.stderr}\n${result.stdout}`);
 });
 
@@ -156,21 +160,20 @@ When("the uninstall-reinstall lifecycle runner completes with rollback enabled",
 
 async function runUninstallReinstall(withRollback) {
 	const { tempRoot, projectDir, receiptsOut, candidateRoot, priorRoot } = this.lifecycle;
-	const home = path.join(tempRoot, "home");
 	const agentRoot = path.join(tempRoot, "agent");
-	await Promise.all([mkdir(home, { recursive: true }), mkdir(agentRoot, { recursive: true })]);
+	await mkdir(agentRoot, { recursive: true });
 	const args = [
 		"--runtime-root", RUNTIME_PACKAGE_ROOT,
 		"--candidate-package-root", candidateRoot,
 		"--project-dir", projectDir,
 		"--receipts-out", receiptsOut,
-		"--expected-version", EXPECTED_VERSION,
+		"--expected-version", this.lifecycle.expectedVersion,
 		"--phase-timeout-ms", PHASE_TIMEOUT_MS,
 	];
 	if (withRollback) {
 		args.push("--rollback-to-prior-package-root", priorRoot, "--prior-version", PRIOR_VERSION);
 	}
-	const result = await runRunner("run-lifecycle-uninstall-reinstall.mjs", args, projectDir, home, agentRoot);
+	const result = await runRunner("run-lifecycle-uninstall-reinstall.mjs", args, projectDir, agentRoot);
 	assert.equal(result.status, 0, `uninstall/reinstall runner failed: ${result.stderr}\n${result.stdout}`);
 }
 
@@ -180,6 +183,10 @@ Then("the runner wrote passing records for install, reload, fresh-session-activa
 		const record = await readJson(path.join(state.receiptsOut, `${claim}.json`));
 		assert.equal(record.schema, "omp-spec-kit-lifecycle-observation@1", claim);
 		assert.equal(record.status, "passed", claim);
+		assert.equal(record.claim, claim);
+		assert.equal(record.requirement, "plugin-distribution:FR-4");
+		assert.equal(record.observedVersion, state.expectedVersion);
+		assert.ok(Array.isArray(record.observations) && record.observations.length > 0, claim);
 		state.records[claim] = record;
 	}
 });
@@ -228,7 +235,7 @@ Then("the uninstall record proves identical project hashes before and after unin
 Then("the reinstall record proves a fresh session observed inventory ok again", function () {
 	const record = this.lifecycle.records.reinstall;
 	assert.match(record.observations[0].text, /inventory ok/u);
-	assert.equal(record.observedVersion, EXPECTED_VERSION);
+	assert.equal(record.observedVersion, this.lifecycle.expectedVersion);
 });
 
 Then("the runner wrote a passing upgrade record binding plugin-distribution:FR-7", async function () {
@@ -240,12 +247,12 @@ Then("the runner wrote a passing upgrade record binding plugin-distribution:FR-7
 	this.lifecycle.records.upgrade = record;
 });
 
-Then("the upgrade details observe version 0.3.2 in one fresh session and 0.4.1 in another", function () {
+Then("the upgrade details observe version 0.3.2 in one fresh session and the verified candidate version in another", function () {
 	const record = this.lifecycle.records.upgrade;
 	assert.equal(record.details.fromVersion, PRIOR_VERSION);
-	assert.equal(record.details.toVersion, EXPECTED_VERSION);
+	assert.equal(record.details.toVersion, this.lifecycle.expectedVersion);
 	assert.equal(record.details.priorObservation.version, PRIOR_VERSION);
-	assert.equal(record.details.upgradedObservation.version, EXPECTED_VERSION);
+	assert.equal(record.details.upgradedObservation.version, this.lifecycle.expectedVersion);
 	assert.match(record.details.priorObservation.inventoryText, /inventory ok/u);
 	assert.match(record.details.upgradedObservation.inventoryText, /inventory ok/u);
 });
@@ -261,7 +268,7 @@ Then("the runner additionally wrote a passing rollback record binding plugin-dis
 
 Then("the rollback details observe version 0.3.2 after uninstalling the candidate", function () {
 	const record = this.lifecycle.records.rollback;
-	assert.equal(record.details.fromVersion, EXPECTED_VERSION);
+	assert.equal(record.details.fromVersion, this.lifecycle.expectedVersion);
 	assert.equal(record.details.toVersion, PRIOR_VERSION);
 });
 
@@ -273,18 +280,16 @@ When("create-distribution-evidence runs with --lifecycle-receipts-dir", { timeou
 	const { tempRoot, projectDir, receiptsOut, candidateRoot } = this.lifecycle;
 	// Each scenario owns a fresh temp tree, so LC-005 produces its own real
 	// FR-4 receipts here instead of depending on earlier scenarios' state.
-	const [home, agentRoot] = await Promise.all([
-		mkdir(path.join(tempRoot, "home"), { recursive: true }).then(() => path.join(tempRoot, "home")),
-		mkdir(path.join(tempRoot, "agent"), { recursive: true }).then(() => path.join(tempRoot, "agent")),
-	]);
+	const agentRoot = path.join(tempRoot, "agent");
+	await mkdir(agentRoot, { recursive: true });
 	const produced = await runRunner("run-lifecycle-install-reload-fresh-session.mjs", [
 		"--runtime-root", RUNTIME_PACKAGE_ROOT,
 		"--candidate-package-root", candidateRoot,
 		"--project-dir", projectDir,
 		"--receipts-out", receiptsOut,
-		"--expected-version", EXPECTED_VERSION,
+		"--expected-version", this.lifecycle.expectedVersion,
 		"--phase-timeout-ms", PHASE_TIMEOUT_MS,
-	], projectDir, home, agentRoot);
+	], projectDir, agentRoot);
 	assert.equal(produced.status, 0, `lifecycle producer failed: ${produced.stderr}\n${produced.stdout}`);
 	// FR-7/FR-8 cells: uninstall-preservation + reinstall + rollback come
 	// from the lifecycle runner over the same isolated project (no v0.3.0
@@ -294,9 +299,9 @@ When("create-distribution-evidence runs with --lifecycle-receipts-dir", { timeou
 		"--candidate-package-root", candidateRoot,
 		"--project-dir", projectDir,
 		"--receipts-out", receiptsOut,
-		"--expected-version", EXPECTED_VERSION,
+		"--expected-version", this.lifecycle.expectedVersion,
 		"--phase-timeout-ms", PHASE_TIMEOUT_MS,
-	], projectDir, home, agentRoot);
+	], projectDir, agentRoot);
 	assert.equal(uninstallResult.status, 0, `uninstall/reinstall failed: ${uninstallResult.stderr}\n${uninstallResult.stdout}`);
 	const workDir = path.join(tempRoot, "evidence");
 	const distManifestSource = path.join(candidateRoot, "dist", "manifest.json");
@@ -474,9 +479,8 @@ function exactKeySet(value, keys) {
 
 When("the MRI lifecycle receipt composer runs against a synthetic candidate", { timeout: 300000 }, async function () {
 	const { tempRoot, projectDir, receiptsOut, candidateRoot, priorRoot } = this.lifecycle;
-	const home = path.join(tempRoot, "home");
 	const agentRoot = path.join(tempRoot, "agent");
-	await Promise.all([mkdir(home, { recursive: true }), mkdir(agentRoot, { recursive: true })]);
+	await mkdir(agentRoot, { recursive: true });
 	// Real FR-7 upgrade record over the extracted prior release.
 	const upgradeResult = await runRunner("run-lifecycle-upgrade.mjs", [
 		"--runtime-root", RUNTIME_PACKAGE_ROOT,
@@ -484,10 +488,10 @@ When("the MRI lifecycle receipt composer runs against a synthetic candidate", { 
 		"--prior-package-root", priorRoot,
 		"--project-dir", projectDir,
 		"--receipts-out", receiptsOut,
-		"--expected-version", EXPECTED_VERSION,
+		"--expected-version", this.lifecycle.expectedVersion,
 		"--prior-version", PRIOR_VERSION,
 		"--phase-timeout-ms", PHASE_TIMEOUT_MS,
-	], projectDir, home, agentRoot);
+	], projectDir, agentRoot);
 	assert.equal(upgradeResult.status, 0, `upgrade producer failed: ${upgradeResult.stderr}\n${upgradeResult.stdout}`);
 	// Real FR-8 rollback record from the same runner family.
 	const rollbackResult = await runRunner("run-lifecycle-uninstall-reinstall.mjs", [
@@ -495,11 +499,11 @@ When("the MRI lifecycle receipt composer runs against a synthetic candidate", { 
 		"--candidate-package-root", candidateRoot,
 		"--project-dir", projectDir,
 		"--receipts-out", receiptsOut,
-		"--expected-version", EXPECTED_VERSION,
+		"--expected-version", this.lifecycle.expectedVersion,
 		"--rollback-to-prior-package-root", priorRoot,
 		"--prior-version", PRIOR_VERSION,
 		"--phase-timeout-ms", PHASE_TIMEOUT_MS,
-	], projectDir, home, agentRoot);
+	], projectDir, agentRoot);
 	assert.equal(rollbackResult.status, 0, `rollback producer failed: ${rollbackResult.stderr}\n${rollbackResult.stdout}`);
 	const workDir = path.join(tempRoot, "composer");
 	await mkdir(workDir, { recursive: true });

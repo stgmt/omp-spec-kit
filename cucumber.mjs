@@ -30,6 +30,7 @@ const options = {
 };
 
 const dockerRelease = process.env.OMP_SPEC_KIT_BDD_CONTAINER === "1";
+const explicitFeaturePaths = process.argv.some((arg) => /(?:^|[\\/])[^\\/]+\.feature(?::\d+(?::\d+)?)?$/u.test(arg));
 const releaseRequested = dockerRelease || process.argv.includes("release") || process.argv.includes("--profile=release");
 export const release = releaseRequested ? {
   ...options,
@@ -37,4 +38,4 @@ export const release = releaseRequested ? {
   tags: "@release-evidence or @id:SCEN-mri-malformed-json-recovery",
 } : {};
 
-export default dockerRelease ? release : { ...options, paths: [] };
+export default dockerRelease && !explicitFeaturePaths ? release : { ...options, paths: [] };

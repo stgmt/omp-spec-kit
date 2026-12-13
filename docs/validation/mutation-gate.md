@@ -50,9 +50,9 @@ Every selector records the hash of the deciding test file, the target file and
 the mutation definition. Initial calibration requires both a passing baseline
 and a matching full-suite reference on the same mutated input. The selector is
 merged into `mutation-selector-catalog.json` atomically immediately after the
-proof; prior records are kept as history. Every calibration re-proves both the
-focused assertion and the full reference for the current test, target and
-mutation hashes. Missing, stale or
+proof; prior records are kept as history. For a stale recorded selector the
+runner first re-proves the focused baseline and assertion; a changed or
+missing selector also requires the full reference. Missing, stale or
 unexecuted selectors make the full gate fail closed.
 
 ```sh

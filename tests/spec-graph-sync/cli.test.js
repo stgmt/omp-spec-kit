@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import http from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -229,11 +229,18 @@ describe("spec-graph-sync CLI wiring", () => {
       return [404, { error: `unhandled ${method} ${pathname}` }];
     });
     const patchCalls = [];
+    const selector = { documentKind: "TASKS", entityKind: "TASK", action: "update" };
+    const guideText = "Review the task status and preserve its requirements.";
+    const guide = { selector, text: guideText, version: "test-guide@1", sha256: createHash("sha256").update(guideText).digest("hex") };
+    const snapshot = "test-instruction-snapshot";
+    const receipt = "test-guide-receipt";
+    const instructionPreview = "test-instruction-preview";
     const mcp = await stubServer(async (method, url, body) => {
       if (body?.method === "initialize") return [200, { jsonrpc: "2.0", id: body.id, result: { serverInfo: { name: "spec-registryd" } } }];
       if (body?.method === "tools/call") {
         patchCalls.push(body.params);
-        const data =
+        const args = body.params.arguments;
+        let data =
           body.params.name === "spec_graph"
             ? {
                 fingerprint: "f".repeat(64),
@@ -257,8 +264,19 @@ describe("spec-graph-sync CLI wiring", () => {
                 edges: [],
                 counts: { nodes: 1, edges: 0 },
               }
-            : { outcome: "APPLIED" };
-        return [200, { jsonrpc: "2.0", id: body.id, result: { structuredContent: { ok: true, data }, content: [{ type: "text", text: JSON.stringify({ ok: true, data }) }] } }];
+            : null;
+        let envelope;
+        if (body.params.name === "spec_catalog" && args.view === "instruction") {
+          data = { guide, receipt };
+        } else if (body.params.name === "spec_patch" && args.dryRun === true && !args.instructionReceipts) {
+          envelope = { ok: false, error: { code: "INSTRUCTION_REQUIRED", message: "Read the task guide", requiredSelectors: [selector], instructionSnapshot: snapshot } };
+        } else if (body.params.name === "spec_patch" && args.dryRun === true && args.instructionReceipts?.[0] === receipt) {
+          data = { outcome: "PREVIEW", instructionPreview };
+        } else if (body.params.name === "spec_patch" && args.dryRun === false && args.instructionReceipts?.[0] === receipt && args.instructionPreview === instructionPreview) {
+          data = { outcome: "APPLIED" };
+        }
+        envelope ??= data ? { ok: true, data } : { ok: false, error: { code: "INVALID_REQUEST", message: "Unexpected MCP call" } };
+        return [200, { jsonrpc: "2.0", id: body.id, result: { structuredContent: envelope, content: [{ type: "text", text: JSON.stringify(envelope) }] } }];
       }
       return [404, { error: "unhandled" }];
     });
@@ -307,16 +325,22 @@ describe("spec-graph-sync CLI wiring", () => {
         headers: { "Content-Type": "application/json", "X-Spec-Writeback-Token": "w".repeat(32) },
         body: JSON.stringify({ specId: "demo/stack::demo-spec:TASK-1", toState: "Fixed", issueId: "3-5" }),
       });
-      assert.equal(response.status, 200);
       const result = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(result));
       assert.equal(result.applied, true, JSON.stringify(result));
       assert.equal(result.status, "done");
-      const patch = patchCalls.find((p) => p.name === "spec_patch");
+      const patch = patchCalls.findLast((p) => p.name === "spec_patch" && p.arguments.dryRun === false);
       assert.ok(patch, "spec_patch reached the registry /mcp — not a local checkout");
       assert.equal(patch.arguments.project, "demo/stack", "routed to the marker-owned project");
       assert.equal(patch.arguments.spec, "demo-spec");
       assert.equal(patch.arguments.entity, "TASK-1");
       assert.equal(patch.arguments.status, "done");
+      const patchSequence = patchCalls.filter((p) => p.name === "spec_patch" && p.arguments.requestId === patch.arguments.requestId);
+      assert.deepEqual(patchSequence.map((p) => p.arguments.dryRun), [true, true, false], "guide discovery and preview precede apply");
+      const delivered = patchCalls.find((p) => p.name === "spec_catalog" && p.arguments.clientContext === patch.arguments.clientContext);
+      assert.equal(delivered?.arguments.snapshot, snapshot, "the guide is read for the requested snapshot");
+      assert.deepEqual(patch.arguments.instructionReceipts, [receipt]);
+      assert.equal(patch.arguments.instructionPreview, instructionPreview);
     } finally {
       child.kill();
       await Promise.all([yt.close(), mcp.close(), rm(dir, { recursive: true, force: true }).catch(() => {})]);

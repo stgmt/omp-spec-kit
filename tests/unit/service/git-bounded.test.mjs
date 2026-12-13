@@ -51,3 +51,34 @@ test("publication protection uses compare-and-swap and never replaces or deletes
   await removePublicationProtection(protection);
   assert.equal(await git.revParse(protection.ref, { cwd: dir }).catch(() => null), null);
 });
+
+test("rebaseOnto preserves a commit whose patch already landed upstream under another SHA", async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), "rebase-onto-"));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }));
+  const run = (cwd, ...args) => exec("git", args, { cwd });
+  await exec("git", ["init", "--initial-branch=main", dir]);
+  await run(dir, "config", "user.name", "test");
+  await run(dir, "config", "user.email", "test@example.invalid");
+  await writeFile(path.join(dir, "seed.txt"), "seed\n");
+  await run(dir, "add", ".");
+  await run(dir, "commit", "-m", "seed");
+  const base = (await run(dir, "rev-parse", "HEAD")).stdout.trim();
+  // Local commit whose patch will also land upstream under another SHA.
+  await writeFile(path.join(dir, "feature.txt"), "same content\n");
+  await run(dir, "add", ".");
+  await run(dir, "commit", "-m", "local feature");
+  const localCommit = (await run(dir, "rev-parse", "HEAD")).stdout.trim();
+  await run(dir, "checkout", "-q", "-b", "upstream", base);
+  await writeFile(path.join(dir, "feature.txt"), "same content\n");
+  await run(dir, "add", ".");
+  await run(dir, "commit", "-m", "upstream same content");
+  const upstream = (await run(dir, "rev-parse", "HEAD")).stdout.trim();
+  assert.notEqual(localCommit, upstream);
+  await run(dir, "checkout", "-q", "main");
+  const git = new GitClient();
+  await git.rebaseOnto(upstream, { cwd: dir, identity: { name: "test", email: "test@example.invalid" } });
+  const log = (await run(dir, "log", "--format=%s")).stdout;
+  assert.match(log, /local feature/u, "became-empty replayed commit must be preserved");
+  assert.match(log, /upstream same content/u);
+  assert.equal((await run(dir, "status", "--porcelain")).stdout.trim(), "", "worktree must be clean after rebase");
+});

@@ -1,4 +1,22 @@
 import { YT_URL } from "./compose.mjs";
+import { verifyOwnedEndpoint } from "./owned-contour.mjs";
+
+// A token belongs to this operation only when the create response gives its ID.
+// Never use a shared name to select credentials for deletion.
+export async function createRunOwnedToken(admin, details) {
+  const token = await admin.createPermanentToken(details);
+  if (typeof token?.id !== "string" || !token.id) throw new Error("created token has no cleanup identity");
+  return token;
+}
+
+export async function withTemporaryPermanentToken(admin, details, operation) {
+  const token = await createRunOwnedToken(admin, details);
+  try {
+    return await operation(token.token);
+  } finally {
+    await admin.revokePermanentToken({ userId: details.userId, tokenId: token.id });
+  }
+}
 
 /**
  * Thin client over the live YouTrack admin APIs (Basic auth for the
@@ -6,10 +24,17 @@ import { YT_URL } from "./compose.mjs";
  * YouTrack 2025.3.161254; every call throws on an unexpected status so a
  * version drift fails the E2E loudly instead of silently.
  */
-export function createYouTrackAdmin({ login, password, baseUrl = YT_URL, logger = () => {} }) {
+export function createYouTrackAdmin({ login, password, baseUrl = YT_URL, logger = () => {}, beforeMutation = () => {} }) {
   const basic = `Basic ${Buffer.from(`${login}:${password}`).toString("base64")}`;
 
   async function call(method, pathname, { body, auth = basic, raw = false, expect = [200, 201] } = {}) {
+    if (method !== "GET" && method !== "HEAD") {
+      beforeMutation(`${baseUrl}${pathname}`);
+      const endpoint = verifyOwnedEndpoint(baseUrl === YT_URL ? "youtrack" : "youtrack-ext");
+      if (baseUrl !== `http://127.0.0.1:${endpoint.port}`) {
+        throw new Error("YouTrack mutation target is outside the owned delivery contour");
+      }
+    }
     const response = await fetch(`${baseUrl}${pathname}`, {
       method,
       headers: {
@@ -68,8 +93,18 @@ export function createYouTrackAdmin({ login, password, baseUrl = YT_URL, logger 
     async createUser({ login: userLogin, password: userPassword, email }) {
       const existing = await this.findUserByLogin(userLogin);
       if (existing) {
-        // idempotent fixture provisioning: reset the password so re-runs work
-        await call("POST", `/hub/api/rest/users/${existing.id}?fields=id,login`, { body: { password: userPassword } });
+        // A repeat must not reset an existing user's password or unban them.
+        // Require the fixture's credentials to work before reusing the user.
+        if (existing.login !== userLogin || existing.banned === true) {
+          throw new Error(`existing fixture user ${userLogin} is not reusable`);
+        }
+        const auth = `Basic ${Buffer.from(`${userLogin}:${userPassword}`).toString("base64")}`;
+        let verified;
+        try { verified = await call("GET", "/hub/api/rest/users/me?fields=id,login", { auth }); }
+        catch { throw new Error(`existing fixture user ${userLogin} has different credentials; preserving it`); }
+        if (verified?.id !== existing.id || verified?.login !== userLogin) {
+          throw new Error(`existing fixture user ${userLogin} has different credentials; preserving it`);
+        }
         return existing;
       }
       const user = await call("POST", "/hub/api/rest/users?fields=id,login", {
@@ -159,10 +194,26 @@ export function createYouTrackAdmin({ login, password, baseUrl = YT_URL, logger 
     async appById(appId) {
       return call("GET", `/api/admin/apps/${appId}?fields=id,name,version`);
     },
-    /** The apps list paginates (~42 built-ins before user apps). */
+    /** Refuse an incomplete or repeated page before deciding an app is absent. */
+    async listApps() {
+      const apps = [], seen = new Set();
+      for (let skip = 0; skip < 10_000; skip += 100) {
+        const page = await call("GET", `/api/admin/apps?fields=id,name,version&$top=100&$skip=${skip}`);
+        if (!Array.isArray(page)) throw new Error("YouTrack app inventory is incomplete");
+        for (const app of page) {
+          if (typeof app?.id !== "string" || !app.id || typeof app.name !== "string" || seen.has(app.id)) {
+            throw new Error("YouTrack app inventory contains an invalid or repeated ID");
+          }
+          seen.add(app.id);
+          apps.push(app);
+        }
+        if (page.length < 100) return apps;
+      }
+      throw new Error("YouTrack app inventory exceeded its safe page limit");
+    },
     async appByName(name) {
-      const apps = await call("GET", "/api/admin/apps?fields=id,name,version&$top=500");
-      const app = (Array.isArray(apps) ? apps : []).find((entry) => entry.name === name);
+      const apps = await this.listApps();
+      const app = apps.find((entry) => entry.name === name);
       if (!app) throw new Error(`app not installed: ${name}`);
       return app;
     },

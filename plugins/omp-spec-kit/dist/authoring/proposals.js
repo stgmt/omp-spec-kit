@@ -11,7 +11,8 @@ import { buildKernelGraph } from "../kernel/index.js";
 import { readRepositorySpecs } from "../kernel/adapters/fs.js";
 import { detectSecret } from "./secrets.js";
 import {
-  canonicalDocumentFilename, DOCUMENT_KINDS, FIXED_DOCUMENT_FILES, GHERKIN_DOCUMENT_KINDS,
+  canonicalDocumentFilename, canonicalDocumentKind, DOCUMENT_KINDS, FIXED_DOCUMENT_FILES, GHERKIN_DOCUMENT_KINDS,
+  YAML_DOCUMENT_KINDS,
   isLegacySpecificationDocument, SPEC_STATUS_VALUES,
 } from "../kernel/types.js";
 import { criterionId, criterionParent, extractReferenceTarget, isValidSpecSlug } from "../kernel/identity.js";
@@ -26,18 +27,26 @@ import {
   taskAdmissionFixSteps,
 } from "../kernel/readiness.js";
 import { parseGherkinDocument } from "../kernel/parsers/gherkin.js";
-import { scanBlocks } from "../kernel/parsers/md-blocks.js";
+import { applyTypedGherkinCreate } from "./typed-gherkin.js";
+import { approveSemanticReviews, semanticReviewRegion, replaceSemanticReviewRegion, semanticReviewTargets, missingSemanticReviews, localApprovedSemanticReviews, hasLocalMigrationApproval } from "./semantic-review.js";
+import { localProposedMigrationHash } from "./proposed-migration-review.js";
+import { isPreservedLinkRewrite } from "./instruction-delivery.js";
+import { scanBlocks, splitLinesKeepEnds } from "../kernel/parsers/md-blocks.js";
+import { parseSpecMetadata, specMetadataIssue } from "../kernel/parsers/spec-metadata.js";
 import { assembleRoadmap as assembleRoadmapContent } from "../kernel/roadmap/assemble.js";
-import { introducedDefinitionFindings, preservedPendingReferences } from "./definition-integrity.js";
+import { blockingGraphErrors, introducedDefinitionFindings, preservedPendingReferences } from "./definition-integrity.js";
 import { validateMigration } from "./migration.js";
 import { error } from "./error-codes.js";
 import {
-  approvedCoverageMap, changedReadyCoverageFindings, changedTaskCoverageFindings, coverageRegion, localApprovedCoverage, replaceCoverageRegion,
+  approvedCoverageMap, changedReadyCoverageFindings, changedTaskCoverageFindings, coverageRegion, localApprovedCoverage, replaceCoverageRegion, taskSemanticDependencies,
 } from "./bdd-coverage.js";
 
 const MAX_REASON_BYTES = 512;
 const MAX_DIFF_BYTES = 64 * 1024;
 const STATUS_FIELD_PREFIX = /^([ ]{0,3}(?:[-*][ \t]+)?(?:\*\*)?[ \t]*Status[ \t]*(?:\*\*)?[ \t]*:(?:\*\*)?)/u;
+const README_SECTION_EDITS = new Set(["replace_section", "insert_after_heading", "append_to_section", "rename_heading", "replace_in_section"]);
+const README_EXACT_EDITS = new Set([...README_SECTION_EDITS, "replace_document", "insert_at_eof", "replace_marked_region"]);
+const LOCAL_STATUS_NORMALIZATION = Symbol("local-owner-status-normalization");
 
 
 function success(data) {
@@ -46,6 +55,32 @@ function success(data) {
 
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isPublishedVersionBump(change, context) {
+  const publication = context.migrationPublication;
+  if (context.hostedCoverage !== true || context.coverageOwner !== true || publication?.active !== true ||
+      publication.published !== true || typeof publication.oldVersion !== "string" || typeof publication.version !== "string" ||
+      publication.oldVersion === publication.version || change.document !== "README.md" || change.beforeMissing || change.deleteAfter) return false;
+  try {
+    // TextDecoder normally removes a leading UTF-8 BOM. It is still part of
+    // the document bytes and cannot be added or removed as a version bump.
+    const hasBom = (bytes) => bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+    if (hasBom(change.beforeBytes) !== hasBom(change.afterBytes)) return false;
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    const before = decoder.decode(change.beforeBytes), after = decoder.decode(change.afterBytes);
+    const matches = (text) => [...text.matchAll(/^Version:[ \t]*([^\r\n]*?)[ \t]*\r?$/dgmu)];
+    const oldFields = matches(before), newFields = matches(after);
+    if (oldFields.length !== 1 || newFields.length !== 1 || oldFields[0][1] !== publication.oldVersion ||
+        newFields[0][1] !== publication.version) return false;
+    // Only a root metadata field immediately following the title and ACTIVE
+    // status qualifies. A field in prose, another section, or a code fence is
+    // never treated as publication-only metadata.
+    const prefix = before.slice(0, oldFields[0].index).split(/\r?\n/u).filter((line) => line.trim() !== "");
+    if (prefix.length !== 2 || !/^#\s+[^\r\n]+$/u.test(prefix[0]) || !/^Status:[ \t]*ACTIVE[ \t]*$/u.test(prefix[1])) return false;
+    const [valueStart, valueEnd] = oldFields[0].indices[1];
+    return before.slice(0, valueStart) + newFields[0][1] + before.slice(valueEnd) === after;
+  } catch { return false; }
 }
 
 function marksmanSlug(text) {
@@ -188,6 +223,118 @@ function replaceOnce(text, oldText, newText, replaceAll) {
   return { ok: true, text: replaceAll ? text.split(oldText).join(newText) : text.replace(oldText, newText) };
 }
 
+// Section selectors historically compare LF-normalized lines. Keep that
+// matching behavior while mapping matches back to exact source offsets, so a
+// local edit cannot rewrite unrelated mixed line endings or a review record.
+function replaceInRawSection(text, oldText, newText, replaceAll) {
+  if (typeof oldText !== "string" || oldText.length === 0)
+    return { ok: false, code: "INVALID_REQUEST", message: "oldText must be non-empty" };
+  const normalized = text.replace(/\r\n/gu, "\n");
+  const wanted = oldText.replace(/\r\n/gu, "\n");
+  let match = normalized.indexOf(wanted);
+  if (match < 0) return { ok: false, code: "VALIDATION_FAILED", message: "oldText was not found in the selected section" };
+  if (!replaceAll && normalized.indexOf(wanted, match + wanted.length) >= 0)
+    return { ok: false, code: "CONFLICT", message: "oldText occurs more than once; set replaceAll or narrow the section" };
+  let result = "";
+  let normalizedCursor = 0;
+  let rawCursor = 0;
+  let copiedUntil = 0;
+  const advance = (position) => {
+    while (normalizedCursor < position) {
+      rawCursor += text[rawCursor] === "\r" && text[rawCursor + 1] === "\n" ? 2 : 1;
+      normalizedCursor += 1;
+    }
+    return rawCursor;
+  };
+  while (match >= 0) {
+    const start = advance(match);
+    const end = advance(match + wanted.length);
+    result += text.slice(copiedUntil, start) + newText;
+    copiedUntil = end;
+    match = replaceAll ? normalized.indexOf(wanted, match + wanted.length) : -1;
+  }
+  return { ok: true, text: result + text.slice(copiedUntil) };
+}
+
+function applyReadmeSectionEdit(text, operation) {
+  const selected = headingRange(text.startsWith("\uFEFF") ? text.slice(1) : text, operation.heading ?? operation.section);
+  if (!selected) return { ok: false, code: "VALIDATION_FAILED", message: `heading not found: ${operation.heading ?? operation.section ?? "<missing>"}` };
+  const { lines } = scanBlocks(text);
+  const start = lines[selected.start].start;
+  const contentStart = lines[selected.start + 1]?.start ?? text.length;
+  const end = lines[selected.end]?.start ?? text.length;
+  const headingLine = lines[selected.start];
+  const newline = headingLine.text.endsWith("\r") ? "\r\n" : "\n";
+  if (operation.kind === "replace_in_section") {
+    const changed = replaceInRawSection(text.slice(start, end), operation.oldText, operation.newText ?? "", operation.replaceAll === true);
+    return changed.ok ? { ok: true, text: text.slice(0, start) + changed.text + text.slice(end) } : changed;
+  }
+  if (operation.kind === "rename_heading") {
+    if (typeof operation.newHeading !== "string" || operation.newHeading.trim() === "")
+      return { ok: false, code: "INVALID_REQUEST", message: "newHeading must be non-empty" };
+    const prefix = selected.lines[selected.start].match(/^(#{1,6})\s+/u)?.[1] ?? "##";
+    const begin = start + (start === 0 && text.startsWith("\uFEFF") ? 1 : 0);
+    const finish = headingLine.endExcludingNewline - (headingLine.text.endsWith("\r") ? 1 : 0);
+    return { ok: true, text: text.slice(0, begin) + `${prefix} ${operation.newHeading.trim()}` + text.slice(finish) };
+  }
+  if (operation.kind === "replace_section") {
+    if (typeof operation.content !== "string")
+      return { ok: false, code: "INVALID_REQUEST", message: "replace_section.content must be text" };
+    const before = text.slice(0, contentStart);
+    const after = text.slice(end);
+    const leading = operation.content && before && !before.endsWith("\n") ? newline : "";
+    const trailing = after && !operation.content.endsWith("\n") ? newline : "";
+    return { ok: true, text: before + leading + operation.content + trailing + after };
+  }
+  if (typeof operation.text !== "string")
+    return { ok: false, code: "INVALID_REQUEST", message: `${operation.kind}.text must be text` };
+  const offset = operation.kind === "insert_after_heading" ? contentStart : end;
+  const before = text.slice(0, offset);
+  const after = text.slice(offset);
+  const leading = before && !before.endsWith("\n") ? newline : "";
+  const trailing = after && !operation.text.endsWith("\n") ? newline : "";
+  return { ok: true, text: before + leading + operation.text + trailing + after };
+}
+
+function insertRootMetadata(text, name, value) {
+  const hasBom = text.startsWith("\uFEFF");
+  const scanText = text.replace(/\r(?=\n)/gu, " ").replace(/\r(?!\n)/gu, "\n");
+  const lines = splitLinesKeepEnds(hasBom ? ` ${scanText.slice(1)}` : scanText);
+  const metadata = parseSpecMetadata(text);
+  const heading = metadata.rootTitle?.endLine ?? -1;
+  const fallback = text.includes("\r\n") ? "\r\n" : text.includes("\n") ? "\n" : text.includes("\r") ? "\r" : "\n";
+  if (heading < 0) return text.slice(0, hasBom ? 1 : 0) + `${name}: ${value}${fallback}` + text.slice(hasBom ? 1 : 0);
+  const line = lines[heading], boundary = text[line.endExcludingNewline];
+  const hasNewline = boundary === "\n" || boundary === "\r";
+  const newline = boundary === "\r" ? "\r" : boundary === "\n" && text[line.endExcludingNewline - 1] === "\r" ? "\r\n" : boundary === "\n" ? "\n" : fallback;
+  const offset = line.endExcludingNewline + (hasNewline ? 1 : 0);
+  return text.slice(0, offset) + (hasNewline ? "" : newline) + `${name}: ${value}` + (hasNewline ? newline : "") + text.slice(offset);
+}
+
+export function normalizeLegacySpecVersion(text) {
+  const field = parseSpecMetadata(text).version;
+  if (field.state !== "unconfirmed") return { ok: false, code: "VALIDATION_FAILED", message: "README has no single recognized legacy Version to normalize" };
+  let result;
+  if (/^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+/u.test(field.prefix)) {
+    const scanText = text.replace(/\r(?=\n)/gu, " ").replace(/\r(?!\n)/gu, "\n");
+    const lines = splitLinesKeepEnds(scanText);
+    if (lines.slice(field.line, field.listEndLine ?? field.line).some((line) => line.text.trim() !== "")) {
+      return { ok: false, code: "VALIDATION_FAILED", message: "root Version list item has additional content; move it to a separate item first" };
+    }
+    const ending = text[field.end] === "\n" || text[field.end] === "\r" ? 1 : 0;
+    result = insertRootMetadata(text.slice(0, field.start) + text.slice(field.end + ending), "Version", field.normalizedValue);
+  } else result = text.slice(0, field.start) + "Version:" + field.raw.slice(field.prefix.length) + text.slice(field.end);
+  const after = parseSpecMetadata(result).version;
+  if (after.state !== "valid" || after.value !== field.normalizedValue) return { ok: false, code: "VALIDATION_FAILED", message: "normalized Version did not remain at the README root" };
+  return { ok: true, text: result };
+}
+
+export function normalizeLegacySpecStatus(text) {
+  const status = parseSpecMetadata(text).status;
+  if (status.state !== "unconfirmed") return { ok: false, code: "VALIDATION_FAILED", message: "README has no single recognized legacy Status to normalize" };
+  return applyOperation(text, { kind: "replace_spec_status", status: status.normalizedValue.toLowerCase(), [LOCAL_STATUS_NORMALIZATION]: true });
+}
+
 export function applyOperation(text, operation) {
   const kind = operation.kind;
   if (kind === "replace_document") {
@@ -197,23 +344,34 @@ export function applyOperation(text, operation) {
   }
   if (kind === "delete_document") return { ok: true, text: "", delete: true };
   if (kind === "replace_spec_status") {
-    if (!SPEC_STATUS_VALUES.includes(operation.status))
+    if (!SPEC_STATUS_VALUES.includes(operation.status) && !(operation[LOCAL_STATUS_NORMALIZATION] === true && operation.status === "draft"))
       return { ok: false, code: "INVALID_REQUEST", message: "specification status must be active or backlog" };
-    const lines = text.split(/\r?\n/u);
-    let statusIndex = -1;
-    for (let index = 0; index < lines.length; index += 1) {
-      if (!STATUS_FIELD_PREFIX.test(lines[index])) continue;
-      if (statusIndex >= 0)
-        return { ok: false, code: "VALIDATION_FAILED", message: "specification has multiple lifecycle status fields" };
-      statusIndex = index;
+    // The scanner expects LF input. Substitute BOM and CR with spaces only
+    // for scanning, keeping all offsets aligned with the original document.
+    const hasBom = text.startsWith("\uFEFF");
+    const scanText = text.replace(/\r(?=\n)/gu, " ").replace(/\r(?!\n)/gu, "\n");
+    const lines = splitLinesKeepEnds(hasBom ? ` ${scanText.slice(1)}` : scanText);
+    const metadata = parseSpecMetadata(text);
+    const field = metadata.status;
+    if (field.state === "duplicate") return { ok: false, code: "VALIDATION_FAILED", message: "specification has multiple lifecycle status fields" };
+    if (field.state === "invalid") return { ok: false, code: "VALIDATION_FAILED",
+      message: "root Status is not a recognized lifecycle value; move the business status into a section before setting the spec lifecycle" };
+    if (field.state !== "missing") {
+      if (/^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+/u.test(field.prefix)) {
+        const continuation = lines.slice(field.line, field.listEndLine ?? field.line).some((line) => line.text.trim() !== "");
+        if (continuation) return { ok: false, code: "VALIDATION_FAILED",
+          message: "root Status list item has additional content; move that content to a separate item before normalizing the lifecycle" };
+        // Move a legacy list field to root prose. Replacing the marker in
+        // place could turn it into a lazy continuation of a neighboring item.
+        const ending = text[field.end] === "\n" || text[field.end] === "\r" ? 1 : 0;
+        return applyOperation(text.slice(0, field.start) + text.slice(field.end + ending), operation);
+      }
+      const [, leading, trailing, carriageReturn] = /^([ \t]*).*?([ \t]*)(\r?)$/u.exec(field.raw.slice(field.prefix.length));
+      return { ok: true, text: text.slice(0, field.start) + "Status:" + leading + operation.status.toUpperCase() + trailing + carriageReturn +
+        text.slice(field.end) };
     }
-    if (statusIndex >= 0) {
-      lines[statusIndex] = `${lines[statusIndex].match(STATUS_FIELD_PREFIX)[1]} ${operation.status}`;
-    } else {
-      const heading = lines.findIndex((line) => /^#\s+/u.test(line));
-      lines.splice(heading + 1, 0, "", `Status: ${operation.status}`);
-    }
-    return { ok: true, text: lines.join("\n") };
+    // Keep every existing byte outside the inserted lifecycle field.
+    return { ok: true, text: insertRootMetadata(text, "Status", operation.status.toUpperCase()) };
   }
   if (kind === "replace_task_status") {
     if (typeof operation.entity !== "string" || typeof operation.status !== "string")
@@ -411,6 +569,8 @@ export function applyOperation(text, operation) {
     const after = text.slice(endIdx);
     return { ok: true, text: before + "\n" + operation.content + after };
   }
+  if (operation.document === "README.md" && README_SECTION_EDITS.has(kind))
+    return applyReadmeSectionEdit(text, operation);
   const selector = operation.heading ?? operation.section;
   const selected = headingRange(text, selector);
   if (!selected) return { ok: false, code: "VALIDATION_FAILED", message: `heading not found: ${selector ?? "<missing>"}` };
@@ -823,6 +983,9 @@ export function operationForFacade(name, input, context = {}) {
   }
 
   if (name === "createSpec") {
+    if (typeof input.title === "string" && (/[\x00-\x1f\x7f]/u.test(input.title) || input.title.length > 200)) {
+      return error("INVALID_REQUEST", "createSpec title must be a single line of at most 200 characters");
+    }
     const title = typeof input.title === "string" && input.title.trim() ? input.title.trim() : spec;
     const docs = [];
     for (const kind of DOCUMENT_KINDS) {
@@ -830,7 +993,11 @@ export function operationForFacade(name, input, context = {}) {
       if (!document) continue;
       const content = GHERKIN_DOCUMENT_KINDS.includes(kind)
         ? `Feature: ${title.replace(/\s+/gu, " ")}\n`
-        : `# ${title}${kind === "SCHEMA" ? " Schema" : ""}\n\nStatus: DRAFT\n`;
+        : YAML_DOCUMENT_KINDS.includes(kind)
+          ? kind === "GLOSSARY"
+            ? "schema: omp-spec-kit/glossary@1\nterms: {}\n"
+            : "schema: omp-spec-kit/process-brief@1\n"
+          : `# ${title}${kind === "SCHEMA" ? " Schema" : ""}\n\nStatus: DRAFT\n`;
       docs.push({ kind: "replace_document", document, content });
     }
     return { spec, reason, operations: docs };
@@ -887,6 +1054,7 @@ export class ProposalCompiler {
     if (!existingDirectory.ok) return error(existingDirectory.code, existingDirectory.message);
     let sourceDirectory = null;
     let legacyFiles = [];
+    let localizedFiles = [];
     let needsMigration = false;
     let scaffold = false;
     if (existingDirectory.exists) {
@@ -896,7 +1064,11 @@ export class ProposalCompiler {
       legacyFiles = sourceDirectory.files.filter(({ path }) => isLegacySpecificationDocument(path, spec));
       const storyPath = canonicalDocumentFilename("USER_STORIES", spec);
       const casePath = canonicalDocumentFilename("USE_CASES", spec);
-      needsMigration = legacyFiles.length > 0 || !paths.has(storyPath) || !paths.has(casePath);
+      const canonicalPaths = new Set([storyPath, casePath].map((name) => `.specs/${spec}/${name}`));
+      localizedFiles = [...new Set((graph.diagnostics ?? [])
+        .filter((diagnostic) => diagnostic.code === "UNSUPPORTED_GHERKIN_DIALECT" && canonicalPaths.has(diagnostic.span?.path))
+        .map((diagnostic) => diagnostic.span.path.slice(`.specs/${spec}/`.length)))];
+      needsMigration = legacyFiles.length > 0 || !paths.has(storyPath) || !paths.has(casePath) || localizedFiles.length > 0;
       if (sourceDirectory.files.length === 0) scaffold = true;
       if (sourceDirectory.files.length === 1 && paths.has("README.md")) {
         const readme = await readDocumentBytes(this.root, spec, "README.md");
@@ -905,9 +1077,9 @@ export class ProposalCompiler {
     }
     if (intent !== "migrateSpec" && intent !== "archiveSpec" && needsMigration && !(intent === "createSpec" && scaffold)) {
       return error("VALIDATION_FAILED", "Migrate this specification through spec_patch intent migrateSpec before writing", {
-        causeCode: legacyFiles.length ? "LEGACY_SPEC_LAYOUT" : "INCOMPLETE_GHERKIN_PAIR",
+        causeCode: legacyFiles.length ? "LEGACY_SPEC_LAYOUT" : localizedFiles.length ? "UNSUPPORTED_GHERKIN_DIALECT" : "INCOMPLETE_GHERKIN_PAIR",
         spec,
-        paths: legacyFiles.map(({ path }) => path),
+        paths: [...legacyFiles.map(({ path }) => path), ...localizedFiles],
         fix: [{ tool: "spec_documents", arguments: { action: "list", spec, includeSnapshot: true } }],
       });
     }
@@ -1039,8 +1211,61 @@ export class ProposalCompiler {
       readiness: specReadiness(graph, spec),
     };
 
+    // An owner cannot confirm identifiers alone: every decision must carry a
+    // plain-language line stating what the target says and what changes.
+    function reviewBriefFinding(decisions, brief) {
+      const ids = decisions.map((decision) => decision?.id).filter((id) => typeof id === "string");
+      if (!Array.isArray(brief) || brief.length === 0) {
+        return { message: "Every semantic decision needs a plain-language reviewBrief line per target", missing: ids };
+      }
+      const lines = new Map();
+      for (const entry of brief) {
+        if (!entry || typeof entry.id !== "string" || typeof entry.line !== "string") {
+          return { message: "reviewBrief entries must be objects of {id, line}" };
+        }
+        lines.set(entry.id, entry.line.trim());
+      }
+      const missing = [];
+      const shallow = [];
+      for (const id of ids) {
+        const line = lines.get(id) ?? "";
+        if (line === "") { missing.push(id); continue; }
+        const words = line.split(/\s+/u).filter((word) => /\p{L}{3,}/u.test(word));
+        if (line === id || words.length < 3) shallow.push(id);
+      }
+      if (missing.length) return { message: "reviewBrief is missing a line for these targets", missing };
+      if (shallow.length) return { message: "reviewBrief lines must explain the target, not restate its identifier", shallow };
+      return null;
+    }
+
     let rawOperations;
-    if (intent === "approveBddCoverage") {
+    if (intent === "reviewSemantic") {
+      if (Array.isArray(input.decisions) && input.decisions.length) {
+        const briefProblem = reviewBriefFinding(input.decisions, input.reviewBrief);
+        if (briefProblem) {
+          return error("REVIEW_BRIEF_REQUIRED", briefProblem.message, {
+            causeCode: "REVIEW_BRIEF_REQUIRED",
+            missing: briefProblem.missing ?? [],
+            shallow: briefProblem.shallow ?? [],
+          });
+        }
+      }
+      if (!context.hostedCoverage || !context.coverageOwner || !context.guidePrincipal) {
+        return error("PATH_FORBIDDEN", "Semantic review decisions require an authenticated hosted project owner");
+      }
+      const readme = await readDocumentBytes(this.root, spec, "README.md");
+      if (!readme.ok) return error("PATH_FORBIDDEN", "The specification README is required to record semantic review");
+      const files = await readRepositorySpecs({ root: this.root });
+      if (files.error) return error("SEMANTIC_REVIEW_UNAVAILABLE", "specification source could not be read");
+      const scope = { project: context.project, spec, topic: context.guideTopic ?? null };
+      const reviewed = approveSemanticReviews({ graph, files: files.files, spec, previous: context.trustedSemanticMap ?? null,
+        decisions: input.decisions, scope, reviewer: context.guidePrincipal });
+      if (!reviewed.ok) return error("VALIDATION_FAILED", reviewed.message);
+      let content;
+      try { content = replaceSemanticReviewRegion(readme.bytes.toString("utf8"), reviewed.map); }
+      catch (caught) { return error("SEMANTIC_REVIEW_PROTECTED", caught.message); }
+      rawOperations = [{ kind: "replace_document", document: "README.md", content }];
+    } else if (intent === "approveBddCoverage") {
       if (!context.coverageOwner) return error("BDD_COVERAGE_PROTECTED", "Approval requires the hosted project owner");
       if ((input.dryRun === false || input.repositoryRootFingerprint !== undefined) &&
           input.repositoryRootFingerprint !== graph.fingerprint) {
@@ -1395,9 +1620,21 @@ export class ProposalCompiler {
         return error("INVALID_REQUEST", "every operation needs a document");
       if (operation.spec !== undefined && operation.spec !== spec)
         return error("INVALID_REQUEST", "mixed-spec operations are forbidden");
-      if (documents.has(operation.document))
+      const typed = operation.kind === "create_user_story" || operation.kind === "create_use_case";
+      const priorChange = documents.get(operation.document);
+      const priorTyped = priorChange && ["create_user_story", "create_use_case"].includes(priorChange.operation.kind);
+      // A single text edit may precede typed creations in the same feature
+      // file. Keeping that order prevents text from rewriting a newly created
+      // entity after its typed payload was validated.
+      const priorTextEdit = priorChange && ["replace_document", "replace_marked_region", "insert_at_eof",
+        "replace_section", "insert_after_heading", "append_to_section", "replace_in_section", "rename_heading"]
+        .includes(priorChange.operation.kind);
+      if (priorTyped && !typed)
+        return error("INVALID_REQUEST", "text edits to a feature document must precede typed creations in the same proposal");
+      if (priorChange && !(typed && (priorTyped || priorTextEdit)))
         return error("INVALID_REQUEST", "duplicate document target: " + operation.document);
-      const secretCategory = detectSecret(operation.content) ?? detectSecret(operation.text) ?? detectSecret(operation.newText);
+      const secretCategory = detectSecret(operation.content) ?? detectSecret(operation.text) ?? detectSecret(operation.newText) ??
+        (typed ? detectSecret(JSON.stringify({ entity: operation.entity, featureBackground: operation.featureBackground })) : null);
       if (secretCategory) {
         return error("VALIDATION_FAILED", `proposed edit contains secret-like content: ${secretCategory}`);
       }
@@ -1449,10 +1686,17 @@ export class ProposalCompiler {
       if (typeof expectedSha === "string" && expectedSha.length > 0 && current.sha256 !== expectedSha) {
         return error("CONFLICT", `document ${operation.document} hash ${current.sha256} does not match expectedSha ${expectedSha}`);
       }
-      const transformed = applyOperation(current.bytes.toString("utf8"), operation);
+      const intermediateBytes = priorChange?.afterBytes ?? current.bytes;
+      const transformed = typed
+        ? applyTypedGherkinCreate({ operation, currentText: intermediateBytes.toString("utf8"), spec })
+        : applyOperation(intermediateBytes.toString("utf8"), operation);
       if (!transformed.ok) return error(transformed.code, transformed.message, { document: operation.document });
       const newline = current.bytes.toString("utf8").includes("\r\n") ? "\r\n" : "\n";
-      const transformedText = newline === "\n" ? transformed.text : transformed.text.replace(/\r?\n/gu, newline);
+      // README replacement supplies exact bytes. Rewriting its newlines would
+      // also rewrite the protected review section and reject an innocent edit.
+      const transformedText = typed || operation.kind === "replace_spec_status" ||
+        (operation.document === "README.md" && README_EXACT_EDITS.has(operation.kind)) || newline === "\n"
+        ? transformed.text : transformed.text.replace(/\r?\n/gu, newline);
       addChange(operation.document, current.bytes, Buffer.from(transformedText, "utf8"), operation, transformed.delete === true, current.missing === true);
     }
 
@@ -1489,6 +1733,10 @@ export class ProposalCompiler {
       if (repositorySnapshot.error) return error("PATH_FORBIDDEN", "specification repository could not be read");
       migration = validateMigration({ spec, sources, targets, mapping: input.mapping, decisions: input.decisions, fieldDecisions: input.fieldDecisions, repairs: input.repairs, repositoryFiles: repositorySnapshot.files });
       if (!migration.ok) return error("VALIDATION_FAILED", migration.message, { causeCode: "MIGRATION_MAPPING_INVALID" });
+      // A durable preservation receipt is only issued after provenance for
+      // every target has been proven. Until that proof is available, refuse
+      // the exemption rather than trusting a caller-supplied flag.
+      migration.preservationOnly = false;
     }
 
     // ---- Raw-path gates (compiler stage) ----
@@ -1532,10 +1780,15 @@ export class ProposalCompiler {
       const key = `.${'specs'}/${change.spec}/${change.document}`;
       replacements.set(key, change.deleteAfter ? null : change.afterBytes);
     }
-    const resultingFiles = snapshot.files
+    let resultingFiles = snapshot.files
       .filter((file) => !replacements.has(file.path))
       .concat([...replacements.entries()].filter(([, bytes]) => bytes !== null).map(([path, bytes]) => ({ path, bytes })))
       .sort((left, right) => left.path.localeCompare(right.path));
+    const readmePath = `${prefix}README.md`;
+    const reviewSection = (files) => semanticReviewRegion(Buffer.from(files.find((file) => file.path === readmePath)?.bytes ?? "").toString("utf8")).material;
+    if (intent !== "reviewSemantic" && reviewSection(snapshot.files) !== reviewSection(resultingFiles)) {
+      return error("SEMANTIC_REVIEW_PROTECTED", "Only an authenticated owner may change the semantic review record");
+    }
     if (!resultingFiles.some(({ path }) => path === `${prefix}${canonicalDocumentFilename("USER_STORIES", spec)}`) ||
         !resultingFiles.some(({ path }) => path === `${prefix}${canonicalDocumentFilename("USE_CASES", spec)}`) ||
         resultingFiles.some(({ path }) => path.startsWith(prefix) && isLegacySpecificationDocument(path.slice(prefix.length), spec))) {
@@ -1548,10 +1801,11 @@ export class ProposalCompiler {
     if (intent !== "approveBddCoverage" && beforeCoverage.material !== afterCoverage.material) {
       return error("BDD_COVERAGE_PROTECTED", "Only approveBddCoverage can change the approved coverage section");
     }
-    const resulting = buildKernelGraph({ files: resultingFiles });
-    if (resulting.graph.valid !== true) {
-      const findings = resulting.diagnostics
-        .filter((diagnostic) => diagnostic.severity === "ERROR")
+    const baseline = buildKernelGraph({ files: snapshot.files });
+    let resulting = buildKernelGraph({ files: resultingFiles });
+    const graphErrors = blockingGraphErrors(baseline, resulting, spec);
+    if (graphErrors.length) {
+      const findings = graphErrors
         .map((diagnostic) => ({
           code: diagnostic.code,
           ...(diagnostic.span?.path ? { path: diagnostic.span.path } : {}),
@@ -1573,9 +1827,222 @@ export class ProposalCompiler {
         renamePairs.set(newKey, oldKey);
       }
     }
-    const baseline = buildKernelGraph({ files: snapshot.files });
+    const currentApprovedCoverage = async () => context.hostedCoverage
+      ? (context.bddAuthorityChecked === true ? context.trustedBddMap ?? null : beforeCoverage.map)
+      : await localApprovedCoverage(this.root, spec);
+    if (intent !== "createSpec" && intent !== "migrateSpec") {
+      const before = new Set(baseline.graph.nodes.filter((node) => node.specSlug === spec &&
+        (node.kind === "USER_STORY" || node.kind === "USE_CASE")).map((node) => node.canonicalId));
+      const typedCreations = new Set(rawOperations.filter((op) =>
+        op?.kind === "create_user_story" || op?.kind === "create_use_case")
+        .map((op) => `${op.kind === "create_user_story" ? "USER_STORY" : "USE_CASE"}:${op.entity?.id}`));
+      const bypass = resulting.graph.nodes.filter((node) => node.specSlug === spec &&
+        (node.kind === "USER_STORY" || node.kind === "USE_CASE") && !before.has(node.canonicalId) &&
+        !typedCreations.has(`${node.kind}:${node.localId}`));
+      if (bypass.length) return error("VALIDATION_FAILED",
+        "New user stories and use cases require typed create_user_story or create_use_case operations", {
+          causeCode: "TYPED_GHERKIN_CREATE_REQUIRED", entities: bypass.map((node) => node.canonicalId).sort(),
+        });
+    }
+    let candidateReview = null;
+    let reviewedCandidateMap = null;
+    if (intent !== "reviewSemantic") {
+      const beforeNodes = baseline.graph.nodes.filter((node) => node.specSlug === spec);
+      const afterNodes = resulting.graph.nodes.filter((node) => node.specSlug === spec);
+      const oldById = new Map(beforeNodes.map((node) => [node.canonicalId, node]));
+      const addedTasks = afterNodes.filter((node) => node.kind === "TASK" && !oldById.has(node.canonicalId));
+      let beforeTargets, afterTargets;
+      try {
+        beforeTargets = semanticReviewTargets({ graph: baseline.graph, files: snapshot.files, spec });
+        afterTargets = semanticReviewTargets({ graph: resulting.graph, files: resultingFiles, spec });
+      } catch (caught) { return error("SEMANTIC_REVIEW_UNAVAILABLE", caught.message); }
+      if (context.inspectProposedMigration === true) candidateReview = { targets: afterTargets, findings: [] };
+      if (Array.isArray(context.proposedReviewDecisions)) {
+        if (intent !== "migrateSpec" || context.hostedCoverage !== true || context.coverageOwner !== true || !context.guidePrincipal) {
+          return error("PATH_FORBIDDEN", "A proposed migration can be reviewed only by the authenticated project owner");
+        }
+        const reviewed = approveSemanticReviews({ graph: resulting.graph, files: resultingFiles, spec,
+          previous: context.trustedSemanticMap ?? null, decisions: context.proposedReviewDecisions,
+          scope: { project: context.project, spec, topic: context.guideTopic ?? null }, reviewer: context.guidePrincipal });
+        if (!reviewed.ok) return error("VALIDATION_FAILED", reviewed.message);
+        reviewedCandidateMap = reviewed.map;
+      }
+      const beforeHashes = new Map(beforeTargets.map((target) => [target.id, target.sha256]));
+      const changedTargets = afterTargets.filter((target) => beforeHashes.get(target.id) !== target.sha256);
+      const afterIds = new Set(afterTargets.map((target) => target.id));
+      const removedTargets = beforeTargets.filter((target) => !afterIds.has(target.id));
+      const changedTargetIds = new Set(changedTargets.map((target) => target.id));
+      const draftBranch = context.hostedCoverage === true && context.guideTopic !== null && context.guideTopic !== undefined;
+      const readyTasks = afterNodes.filter((node) => node.kind === "TASK" &&
+        ["ready", "in-progress", "done"].includes(node.attributes?.status) &&
+        (oldById.get(node.canonicalId)?.attributes?.status !== node.attributes?.status ||
+          (!draftBranch && changedTargetIds.has(node.canonicalId))));
+      const readyScenarios = afterNodes.filter((node) => {
+        if (node.kind !== "SCENARIO" || node.attributes?.ready !== true) return false;
+        const old = oldById.get(node.canonicalId);
+        return !old?.attributes?.ready || (!draftBranch && changedTargetIds.has(node.canonicalId));
+      });
+      const metadata = (files) => {
+        const text = Buffer.from(files.find((file) => file.path === readmePath)?.bytes ?? "").toString("utf8");
+        return parseSpecMetadata(text);
+      };
+      const beforeMetadata = metadata(snapshot.files), afterMetadata = metadata(resultingFiles);
+      const oldStatus = beforeMetadata.status.state === "valid" ? beforeMetadata.status.value : null;
+      const newStatus = afterMetadata.status.state === "valid" ? afterMetadata.status.value : null;
+      const changedField = (name) => beforeMetadata[name].state !== afterMetadata[name].state ||
+        beforeMetadata[name].raw !== afterMetadata[name].raw;
+      const changedLegacy = ["status", "version"].find((name) => ["unconfirmed", "invalid", "duplicate"].includes(beforeMetadata[name].state) &&
+        afterMetadata[name].state === "valid" && changedField(name));
+      if (changedLegacy && !(context.hostedCoverage === true && context.coverageOwner === true)) {
+        let localOwnerReview = context.hostedCoverage !== true && intent === "migrateSpec" && context.inspectProposedMigration === true;
+        if (!localOwnerReview && context.hostedCoverage !== true && intent === "migrateSpec") {
+          try {
+            const scope = { project: context.project ?? this.root, spec, topic: null };
+            const approved = await localApprovedSemanticReviews(this.root, spec);
+            localOwnerReview = hasLocalMigrationApproval(approved, scope, localProposedMigrationHash(input, graph.fingerprint, scope.project));
+          } catch (caught) { return error("SEMANTIC_REVIEW_UNAVAILABLE", caught.message); }
+        }
+        if (!localOwnerReview) return error("PATH_FORBIDDEN", `Only an authenticated owner can normalize legacy README ${changedLegacy}. ` +
+          "For local migration, the owner reviews the exact proposal using review-migration-owner.js; for a saved specification use review-owner.js --normalize-metadata.",
+          { causeCode: "SPEC_METADATA_OWNER_REQUIRED", document: "README.md" });
+      }
+      // A lifecycle decision must not use an ambiguous field, including one
+      // that is accidentally introduced by a raw README replacement.
+      if ((afterMetadata.status.state === "duplicate" && changedField("status")) || oldStatus === "ACTIVE" ||
+          newStatus === "ACTIVE" || intent === "setSpecStatus" || intent === "migrateSpec") {
+        const afterIssue = specMetadataIssue(afterMetadata, ["status"]);
+        if (afterIssue) return error("VALIDATION_FAILED", afterIssue.message, { causeCode: afterIssue.code, document: "README.md" });
+      }
+      const activeTransition = newStatus === "ACTIVE" && (oldStatus !== "ACTIVE" ||
+        (intent === "migrateSpec" && beforeMetadata.version.state === "unconfirmed"));
+      // Keep the preservation exemption closed until every target construct,
+      // including Examples prose and DocString metadata, has source proof.
+      const pureMigration = intent === "migrateSpec" && migration?.completeTargetProvenance === true && migration?.provenPreserved === true &&
+        !(input.decisions?.length || input.fieldDecisions?.length || input.repairs?.length) &&
+        [...documents.values()].every((change) => {
+          if (isLegacySpecificationDocument(change.document, spec) ||
+              GHERKIN_DOCUMENT_KINDS.some((kind) => change.document === canonicalDocumentFilename(kind, spec))) return true;
+          const kind = canonicalDocumentKind(change.document, spec);
+          return kind && (change.beforeBytes.equals(change.afterBytes) || isPreservedLinkRewrite(change, spec, kind) ||
+            isPublishedVersionBump(change, context));
+        });
+      if (migration) migration.preservationOnly = pureMigration;
+      const activeContentChanged = oldStatus === "ACTIVE" && newStatus === "ACTIVE" && !draftBranch && !pureMigration &&
+        (changedTargets.length > 0 || removedTargets.length > 0);
+      if (activeContentChanged && intent !== "migrateSpec") return error("SEMANTIC_REVIEW_REQUIRED",
+        "Save the change on a work topic, review it there and merge it, or move the specification to backlog before editing.", {
+          causeCode: "ACTIVE_CONTENT_REVIEW_REQUIRED", document: "README.md",
+          fix: context.hostedCoverage ? [{ tool: "spec_branch", arguments: {
+            action: "create", project: context.project, spec, topic: "review-draft",
+          } }] : [{ tool: "spec_patch", arguments: { intent: "setSpecStatus", spec, status: "backlog",
+            reason: "Return the specification to draft before revising it", dryRun: true } }],
+        });
+      const existingReady = afterNodes.filter((node) => node.kind === "SCENARIO" && node.attributes?.ready === true);
+      const existingActiveTasks = afterNodes.filter((node) => node.kind === "TASK" &&
+        ["ready", "in-progress", "done"].includes(node.attributes?.status));
+      const referenced = new Set(existingReady.flatMap((node) => {
+        const tags = node.attributes?.tags ?? [];
+        const fromTags = tags.flatMap((tag) => /^@feature([1-9]\d*)$/u.test(tag) ? [`FR-${tag.slice(8)}`]
+          : /^@AC-/u.test(tag) ? [tag.slice(1)] : []);
+        const edges = (resulting.graph.referenceOccurrences ?? []).filter((entry) => entry.sourceCanonicalId === node.canonicalId)
+          .map((entry) => String(entry.rawTarget ?? "").split(":").at(-1));
+        const cases = afterNodes.filter((candidate) => candidate.kind === "USE_CASE" &&
+          Object.values(candidate.attributes?.refs ?? {}).some((ref) => String(ref).split("#")[0] === node.localId))
+          .map((candidate) => candidate.localId);
+        return [...fromTags, ...edges, node.attributes?.storyId, node.attributes?.caseId, ...cases].filter(Boolean);
+      }));
+      const approvedBdd = await currentApprovedCoverage();
+      const taskDependencies = new Map();
+      for (const task of [...existingActiveTasks, ...addedTasks]) {
+        const old = oldById.get(task.canonicalId);
+        const dependencies = taskSemanticDependencies({ graph: old ? baseline.graph : resulting.graph, spec,
+          task: old ?? task, approved: approvedBdd });
+        taskDependencies.set(task.canonicalId, new Set(dependencies.ids));
+        for (const id of dependencies.ids) referenced.add(id.split(":").at(-1));
+      }
+      for (const node of afterNodes) {
+        if (node.kind === "ACCEPTANCE_CRITERION" && referenced.has(node.attributes?.parentLocalId)) referenced.add(node.localId);
+      }
+      const dependentChanges = !pureMigration && !draftBranch && (existingReady.length || existingActiveTasks.length) ? changedTargets.filter((target) =>
+        ((target.entityKind === "FUNCTIONAL_REQUIREMENT" || target.entityKind === "NON_FUNCTIONAL_REQUIREMENT" ||
+          target.entityKind === "ACCEPTANCE_CRITERION" || target.entityKind === "USER_STORY" ||
+          target.entityKind === "USE_CASE" || target.entityKind === "SCENARIO") &&
+          referenced.has(target.id.split(":").at(-1))) ||
+        target.documentKind === "DESIGN") : [];
+      const directReadyCreation = readyTasks.find((task) => !oldById.has(task.canonicalId));
+      if (directReadyCreation) return error("SEMANTIC_REVIEW_REQUIRED",
+        "Create the task as todo first, review its saved draft, then move it to ready or in-progress", {
+          causeCode: "REVIEW_DRAFT_FIRST", task: directReadyCreation.localId,
+          fix: [{ tool: "spec_patch", arguments: { intent: "reviewSemantic", spec, dryRun: true,
+            requestId: "inspect-semantic-review", reason: "Inspect the saved draft for owner review" } }],
+        });
+      const needsReview = addedTasks.length || readyTasks.length || activeTransition || activeContentChanged ||
+        (readyScenarios.length && !pureMigration) || dependentChanges.length;
+      if (needsReview) {
+        const scope = { project: context.project ?? this.root, spec, topic: context.guideTopic ?? null };
+        let approved = reviewedCandidateMap ?? (context.hostedCoverage ? context.trustedSemanticMap ?? null : await localApprovedSemanticReviews(this.root, spec));
+        if (intent === "migrateSpec" && context.hostedCoverage !== true &&
+            !hasLocalMigrationApproval(approved, scope, localProposedMigrationHash(input, graph.fingerprint, scope.project))) approved = null;
+        let findings = missingSemanticReviews({ graph: resulting.graph, files: resultingFiles, spec, approved, scope });
+        // The new task is still a draft when it is first created. Its own
+        // review happens when that task is marked ready/done.
+        if (!activeTransition && !activeContentChanged && !readyScenarios.length && !dependentChanges.length && (addedTasks.length || readyTasks.length)) {
+          const relevant = new Set();
+          for (const task of [...addedTasks, ...readyTasks]) {
+            for (const id of taskDependencies.get(task.canonicalId) ?? []) relevant.add(id);
+          }
+          for (const task of addedTasks) if (!readyTasks.includes(task)) relevant.delete(task.canonicalId);
+          findings = findings.filter((finding) => relevant.has(finding.id));
+        } else if (readyScenarios.length && !activeTransition && !activeContentChanged && !addedTasks.length && !readyTasks.length) {
+          const relevant = new Set([...readyScenarios.map((node) => node.canonicalId), ...dependentChanges.map((target) => target.id)]);
+          for (const node of afterNodes) {
+            if (referenced.has(node.localId) || (node.kind === "DOCUMENT" && node.documentKind === "DESIGN")) relevant.add(node.canonicalId);
+          }
+          findings = findings.filter((finding) => relevant.has(finding.id));
+        } else if (dependentChanges.length && !addedTasks.length && !readyTasks.length && !activeTransition && !activeContentChanged && !readyScenarios.length) {
+          const relevant = new Set([...dependentChanges.map((target) => target.id), ...existingReady.map((node) => node.canonicalId),
+            ...existingActiveTasks.map((node) => node.canonicalId)]);
+          findings = findings.filter((finding) => relevant.has(finding.id));
+        }
+        if (candidateReview) candidateReview.findings = findings;
+        if (findings.length && context.inspectProposedMigration !== true) return error("SEMANTIC_REVIEW_REQUIRED",
+          "Current owner review is required. Create a work topic to save a draft without changing completed work, or move affected active tasks to todo and remove @spec-ready before revising the canonical version.", {
+            findings, fix: [
+              ...(context.hostedCoverage ? [{ tool: "spec_branch", arguments: {
+                action: "create", project: context.project, spec, topic: "review-draft",
+              } }] : []),
+              ...existingActiveTasks.filter((task) => task.attributes?.status !== "done").slice(0, 20).map((task) => ({ tool: "spec_patch", arguments: {
+                intent: "setEntityStatus", spec, entity: task.localId, status: "todo",
+                requestId: `draft-${task.localId}`, reason: "Return work to draft before revising it", dryRun: true,
+              } })),
+              { tool: "spec_patch", arguments: { intent: "reviewSemantic", spec,
+                dryRun: true, reason: "Inspect content awaiting semantic review", requestId: "inspect-semantic-review" } },
+            ],
+          });
+      }
+    }
+    if (context.applyProposedMigrationReview === true && reviewedCandidateMap) {
+      // This block is generated solely from the server-verified owner
+      // decisions. The caller's migration was checked above before any
+      // protected section was introduced.
+      const prior = documents.get("README.md");
+      const original = snapshot.files.find((file) => file.path === readmePath)?.bytes;
+      if (!original) return error("SEMANTIC_REVIEW_UNAVAILABLE", "The migrated README is required for owner review");
+      const authored = prior?.afterBytes ?? Buffer.from(original);
+      let reviewedText;
+      try { reviewedText = replaceSemanticReviewRegion(authored.toString("utf8"), reviewedCandidateMap); }
+      catch (caught) { return error("SEMANTIC_REVIEW_PROTECTED", caught.message); }
+      addChange("README.md", prior?.beforeBytes ?? Buffer.from(original), Buffer.from(reviewedText),
+        { kind: "replace_document", document: "README.md", content: reviewedText }, false, prior?.beforeMissing ?? false);
+      documents.get("README.md").authoredAfterBytes = authored;
+      const updated = documents.get("README.md").afterBytes;
+      resultingFiles = resultingFiles.filter((file) => file.path !== readmePath).concat([{ path: readmePath, bytes: updated }])
+        .sort((left, right) => left.path.localeCompare(right.path));
+      resulting = buildKernelGraph({ files: resultingFiles });
+      if (blockingGraphErrors(baseline, resulting, spec).length) return error("VALIDATION_FAILED", "The reviewed migration graph is invalid");
+    }
     if (tasksDocument) {
-      const approved = context.hostedCoverage ? beforeCoverage.map : await localApprovedCoverage(this.root, spec);
+      const approved = await currentApprovedCoverage();
       const findings = changedTaskCoverageFindings({
         baseline: baseline.graph, graph: resulting.graph, spec, proposed: afterCoverage.map, approved,
       });
@@ -1591,8 +2058,11 @@ export class ProposalCompiler {
       });
     }
 
-    const approved = context.hostedCoverage ? beforeCoverage.map : await localApprovedCoverage(this.root, spec);
-    const readyFindings = changedReadyCoverageFindings({ baseline: baseline.graph, graph: resulting.graph, spec, proposed: afterCoverage.map, approved });
+    const approved = await currentApprovedCoverage();
+    const readyFindings = changedReadyCoverageFindings({ baseline: baseline.graph, graph: resulting.graph, spec,
+      proposed: afterCoverage.map, approved,
+      preservedScenarioIds: migration?.preservedReadyScenarios ?? [],
+      draftTopic: context.hostedCoverage === true && context.guideTopic !== null && context.guideTopic !== undefined });
     if (readyFindings.length) return error("BDD_COVERAGE_INCOMPLETE", "Examples require current approval", { spec, findings: readyFindings });
     const previews = [...documents.values()].map((entry) => entry.preview).sort((left, right) => left.document.localeCompare(right.document));
     const proposalMaterial = {
@@ -1602,6 +2072,7 @@ export class ProposalCompiler {
       reason,
       normalizedOperations,
       previews,
+      ...(intent === "createSpec" ? { createPrecondition: { exists: existingDirectory.exists, digest: sourceDirectory?.digest ?? null } } : {}),
       ...(migration ? { migration: { snapshot: input.snapshot, mapping: input.mapping, decisions: input.decisions ?? [], fieldDecisions: input.fieldDecisions ?? [], repairs: input.repairs ?? [], scope: context.migrationScope ?? null, summary: migration } } : {}),
     };
     const proposalSha256 = sha256(canonicalJson(proposalMaterial));
@@ -1617,6 +2088,10 @@ export class ProposalCompiler {
       findings: preserved.pending,
       complete: true,
       changes: [...documents.values()],
+      instructionGraph: { before: baseline.graph.nodes, after: resulting.graph.nodes },
+      ...(candidateReview ? { candidateReview } : {}),
+      ...(reviewedCandidateMap ? { reviewedCandidateMap } : {}),
+      ...(intent === "createSpec" ? { createPrecondition: { exists: existingDirectory.exists, digest: sourceDirectory?.digest ?? null } } : {}),
       previews,
       ...(migration ? { migration: { snapshot: input.snapshot, mapping: input.mapping, decisions: input.decisions ?? [], fieldDecisions: input.fieldDecisions ?? [], repairs: input.repairs ?? [], scope: context.migrationScope ?? null, summary: migration } } : {}),
       kind: migration ? "migration" : "patch",

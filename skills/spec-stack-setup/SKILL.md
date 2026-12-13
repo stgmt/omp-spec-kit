@@ -15,12 +15,22 @@ operator == customer), **spec-git** (bare specs repo + git daemon), and
 node skills/spec-stack-setup/setup.mjs
 # fresh/install mode: dashboard exists, but no demo specs are seeded
 node skills/spec-stack-setup/setup.mjs --no-demo
+# when setup reports pending owner review, run interactively as the owner
+node skills/spec-stack-setup/setup.mjs --review-demo
 ```
 
 `docker compose up -d` from this directory works too (`name:` in compose.yml
 pins the project) — but `setup.mjs` is the complete path: it also completes
 the YouTrack wizard, writes the service config, installs the app, seeds the
-template spec and provisions the dashboard.
+template drafts and provisions the dashboard. Pending demo reviews leave the
+stack running, return exit code 2 and print `owner review required`. The owner
+uses `--review-demo` to inspect the complete current documents and proposed
+BDD maps, explicitly accepts or defers each requested decision, then reruns
+setup. New draft tasks may require another review/resume cycle. Setup prints
+`spec-stack ready` only after all required decisions and projection checks pass.
+Each rerun creates a seed credential. Earlier credentials stay active because
+running agents may still use them; after verifying every client has switched,
+the owner can revoke credentials no longer in use through YouTrack.
 
 ## Installing the skill
 
@@ -34,8 +44,8 @@ cp -r skills/spec-stack-setup .agents/skills/spec-stack-setup
 cp -r skills/spec-stack-setup .claude/skills/spec-stack-setup
 ```
 
-The skill is self-contained (SKILL.md + setup.mjs + compose.yml + template/);
-no other repo files are needed at runtime.
+The setup and review scripts use the repository's MCP client and service code;
+run them from a complete checkout with its Node dependencies installed.
 
 ## Teardown
 
@@ -52,8 +62,8 @@ again (wizard, groups, token, specs, dashboard).
 
 1. `docker compose up -d` — all three services (a placeholder config is
    written first so the registryd bind-mount always resolves).
-2. Waits for YouTrack on `http://127.0.0.1:8089`; completes the Configuration
-   Wizard headlessly on first run (admin password `SpecDemo!2026`).
+2. Waits for YouTrack on `http://127.0.0.1:8089` and completes the
+   Configuration Wizard headlessly on first run.
 3. Creates the tenant groups (`spec-demo-*`), puts admin in them, mints the
    service token and writes `runtime/projects.json`.
 4. Restarts `spec-registryd` and waits for `/mcp` on `127.0.0.1:8644`.
@@ -66,18 +76,19 @@ again (wizard, groups, token, specs, dashboard).
    (`apps/import` is an internal YouTrack endpoint — it works on the bundled
    version but is not a stable public API; the manual equivalent is
    Administration → Apps → Add app → Upload ZIP.)
-6. Loads every `template/<slug>/` corpus into the registry through real MCP
-   calls (`spec_claim` → `spec_patch replace_document` → `spec_release`):
-   `spec-stack-skill` (FR/NFR/AC/TASK/feature scenarios) + `roadmap-stack`
-   (the roadmap and its milestone tasks — `createRoadmap` only accepts
-   `roadmap-*` slugs, so it ships as a second spec, which is also what makes
-   the cross-spec edges on the board).
+6. Loads the available `template/<slug>/` drafts through MCP. US/UC are created
+   with the typed operations. BDD maps and semantic targets require explicit
+   owner decisions; the aggregate roadmap waits for its reviewed task
+   dependencies. Existing authored content is preserved and a conflicting
+   template stops the run with a diagnostic.
 7. Provisions the `SPEC` projection (project + custom fields + `spec-graph-sync`
    run) so the board's `SPEC:SYNC-STATE` pointer exists. The service starts
    with `SPEC_REGISTRY_PROJECTION=0` and is flipped to `1` only after the
    project, the `SpecKind` and `Type` bundles and the link types exist; the
-   skill then waits for the pointer and at least one card before it reports
-   success. After that the service keeps the projection fresh itself: every
+   skill waits for the pointer and at least one card before it reports
+   success. While reviews are pending it starts projection without claiming
+   convergence, so the owner can reach the dashboard and MCP. After that the
+   service keeps the projection fresh itself: every
    confirmed write and every reconciled remote move re-projects cards + the
    snapshot — `spec-graph-sync` stays only as the bootstrap/manual tool. The
    marker carries `projectionVersion`, so a code upgrade self-reprojects.
@@ -140,14 +151,14 @@ do not scale `spec-registryd` replicas while projection is on.
 ```
 ━━━ spec-stack ready ━━━
 YouTrack:    http://127.0.0.1:8089
-Login:       admin / SpecDemo!2026
+Login:       admin
 Specs:       roadmap-stack — Spec Stack — roadmap,
              spec-stack-skill — Spec Stack Setup Skill
 Dashboard:   http://127.0.0.1:8089/dashboard?id=…
 ```
 
-Everything is idempotent: re-running converges (find-or-create groups/project,
-`replace_document` for spec docs, re-provisioned widget).
+Re-running resumes only after the owner has explicitly reviewed the pending
+content; approved runs converge without replacing existing authored content.
 
 ## Requirements
 

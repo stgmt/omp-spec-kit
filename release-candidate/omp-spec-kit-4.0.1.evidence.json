@@ -1,0 +1,86 @@
+{
+  "schema": "omp-spec-kit-release-evidence@3",
+  "version": "2.6.2",
+  "tag": "v2.6.2",
+  "commit": "0c0875b9fd5aadd4ba6bb59734c8cf4c740d1cdb",
+  "candidateDigest": "b36d2116e2a8d9943fb8116884520feef4c9735d2ddceaf2e15f700c5ed1174c",
+  "packageTreeDigest": "7b068038c0e8259448c189dcff83cff7055867c2ee5b089bb5885edaa447d971",
+  "archiveSha256": "1f38a864db70c26298a678d7735dcf5ef98c41f5736ced2d07786d87017d36fb",
+  "catalogDigest": "1c771d148087ba6a4c74d1d0f21674f59892faad87c1a1819d87109bc8244a12",
+  "mri": {
+    "schema": "omp-spec-kit-mri-evidence@1",
+    "checks": {
+      "publicSafety": {
+        "status": "present",
+        "path": "receipts/public-safety.json",
+        "digest": "4486c0e99b85d59eb9cc70276462a07dd0366a6dce04dec274b961a4b85e2ab2"
+      },
+      "dockerBdd": {
+        "status": "present",
+        "path": "receipts/docker-bdd-copy.json",
+        "digest": "8a4c8bba663f9162292f1d7863a0dd7c8dc0ca721fb920cda80628f047ecbaf8"
+      },
+      "priorV032": {
+        "status": "present",
+        "path": "receipts/prior-v0.3.2.json",
+        "digest": "27bb47ac617586620a09eea0a9de31c8f1d557cc610acaf63841e8206be342a3"
+      },
+      "upgradeFromV032": {
+        "status": "present",
+        "path": "receipts/upgrade-from-v0.3.2.json",
+        "digest": "4fc1b72ea011fa59d160cf568f51f78f4616e9bd4e99f653940f13825ca88179"
+      },
+      "rollbackToV032": {
+        "status": "present",
+        "path": "receipts/rollback-to-v0.3.2.json",
+        "digest": "27678c856f6312aadc58aec1246046f4bb03824cdc533f6c65a17a3095603734"
+      }
+    },
+    "frReceipts": {
+      "plugin-distribution:FR-19": {
+        "status": "present",
+        "path": "receipts/mri-FR-19.json",
+        "digest": "fb2f7565e1d4d4a97122de4cf4c584700544cf0b504148d33bb46223d86e350e"
+      },
+      "plugin-distribution:FR-20": {
+        "status": "present",
+        "path": "receipts/mri-FR-20.json",
+        "digest": "5529ba004a6f56e34990095603c37625ce4efe5de13224b11d36481fad32fb1f"
+      },
+      "plugin-distribution:FR-21": {
+        "status": "present",
+        "path": "receipts/mri-FR-21.json",
+        "digest": "2158c7674c82247c92e9f0fd61ea82eddf8703379d200ad19b0be03cb119def6"
+      },
+      "plugin-distribution:FR-22": {
+        "status": "present",
+        "path": "receipts/mri-FR-22.json",
+        "digest": "117b45d849eeb4af438886bb5b894914b348750620cece3229f713801c073d76"
+      },
+      "plugin-distribution:FR-23": {
+        "status": "present",
+        "path": "receipts/mri-FR-23.json",
+        "digest": "0270d91b33afab463a560447e184c70c0328da7ebca4b0fb548341c6d68e650a"
+      },
+      "plugin-distribution:FR-24": {
+        "status": "present",
+        "path": "receipts/mri-FR-24.json",
+        "digest": "f9a5b691c854bcf285fcf27f53b2a69972139f5a85afa872126ab260910f9ed7"
+      }
+    },
+    "discovery": {
+      "status": "present",
+      "path": "receipts/omp-discovery.json",
+      "digest": "9d3daaeca5f094e4357fbc265610ce052ba9b67b3d5e4dbbbc2b36c3b37a8310"
+    }
+  },
+  "distribution": {
+    "schema": "omp-spec-kit-distribution-evidence-input@1",
+    "trust": "github-artifact-attestation",
+    "receipt": {
+      "status": "present",
+      "path": "receipts/distribution-evidence.json",
+      "digest": "2295937d198beb0cfe7e4da8f4d20d24d6a54ed814c6d8063f11fe764bcdd964"
+    }
+  }
+}

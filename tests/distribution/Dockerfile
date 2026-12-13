@@ -2,6 +2,10 @@ FROM oven/bun:1.3.14@sha256:e10577f0db68676a7024391c6e5cb4b879ebd17188ab750cf100
 
 FROM node:22-bookworm-slim@sha256:d649c27dae7ba0137b3cef5dd75baa422c08dc3d9e3fc0c23dfb172dc3cc6436
 
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git \
+ && rm -rf /var/lib/apt/lists/*
+
 COPY --from=pinned-bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /workspace
 ENV CI=1
@@ -18,6 +22,7 @@ COPY docs/validation/release-status-v0.3.2.json docs/validation/release-status-v
 COPY docs/validation/release-status-v0.5.0.json docs/validation/release-status-v0.5.0.json
 COPY docs/advisories/v0.3.0-mcp-root.md docs/advisories/v0.3.0-mcp-root.md
 COPY plugins/ plugins/
+COPY skills/ skills/
 COPY scripts/ scripts/
 COPY src/ src/
 COPY tests/ tests/
