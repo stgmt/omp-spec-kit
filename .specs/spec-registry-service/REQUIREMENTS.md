@@ -22,17 +22,15 @@ One service instance serves many users, each with many projects, each project wi
 
 AI agents reach the registry only through the hosted MCP endpoint in the compose stack, over HTTPS, served by the official `@modelcontextprotocol/sdk` Streamable HTTP transport (stateless mode). The locally spawned stdio MCP server is retired for managed projects: the plugin's `.mcp.json` points at the remote endpoint (`type: "http"` — verified against the pinned OMP schema), and product checkouts on non-specs branches contain no `.specs/` to serve locally anyway.
 
-## R-6 — Human/non-dev entry point (YouTrack app)
+## R-6 — Human/non-dev entry point (optional YouTrack app)
 
-Humans and non-developer agents read specs and propose changes through the YouTrack app on the **operator's YouTrack instance** (the only human entry point in v1). Binding a consumer's own YouTrack server is post-v1: it happens through the operator's YouTrack too — after login, a guided flow calls the onboarding API, which auto-provisions a tenant + token; nothing is issued manually. Proposal-level edits return the existing proposal preview (diffs + proposalHash) so the UI can show "what will change" before apply.
+Humans and non-developer agents read specs and propose changes through the YouTrack Spec Graph app. The app is an optional integration served by the YouTrack connector, which consumes the registry's public MCP contract with a registry-issued credential and calls `POST /mcp` on the user's behalf. The registry has no YouTrack-specific entry point and keeps working when YouTrack or the connector is stopped. Proposal-level edits return the existing preview (diffs + `proposalHash`) so the UI shows what will change before apply.
+## R-7 — Registry-owned access and tenant scoping
 
-## R-7 — Verified identity and tenant scoping
-
-Consumers never receive git credentials or filesystem access — the envelope is the whole interface. Authentication is **YouTrack-backed** (TASK-12, pulled ahead of TASK-8): a request authenticates either through the app bridge (the YouTrack app backend presents its secret and the session user it obtained from `ctx.currentUser`; the service re-verifies that user with its own service token) or with the user's own YouTrack permanent token (verified as itself). Groups resolve `user → tenant → allowed projects` plus a role (reader/writer/owner from configured role groups); the service issues and stores no tokens of its own. The verified login is recorded in claims, commit trailers, and the access log — the asserted-identity trust model is retired. No auth configuration → the service refuses to start; YouTrack unreachable → fail-closed. The seam for YouTrack Hub token introspection and per-user role management remains specified in DESIGN.
-
+Consumers never receive git credentials or filesystem access — the envelope is the whole interface. The registry owns authentication: principals (login, one of the roles owner/writer/reader, and project scopes) and registry-issued bearer tokens stored as SHA-256 hashes with revocation and optional expiry (FR-20). Tokens are resolved locally on every request, with no external identity-provider call; unknown, revoked or expired tokens are refused, and a token never exceeds its principal's grant. The authenticated principal login is recorded in claims, commit trailers and the access log — the asserted-identity trust model is retired. No auth configuration → the service refuses to start; a stopped YouTrack connector cannot fail registry authentication. External YouTrack identity verification and the exchange of a YouTrack user into a registry principal/token belong to the YouTrack connector (R-11); YouTrack Hub introspection and group-derived roles are retired from the registry.
 ## R-8 — Deployment as compose stack
 
-The service, its worktree volume, and its metadata store (SQLite file volume) deploy as one docker-compose stack. A fresh `docker compose up` against configured project repos yields a working registry.
+The service, its worktree volume, and its metadata store (SQLite file volume) deploy as one docker-compose stack. A fresh `docker compose up` against configured project repos yields a working registry without YouTrack or the connector.
 
 ## R-9 — Spec↔code linkage via service state
 
@@ -41,3 +39,8 @@ Because specs no longer travel in code branches, "which spec version does this c
 ## R-10 — Availability model
 
 Consumers deliberately have no repository access, so their read availability is the service itself — a service outage is a read outage for them (accepted in v1, recorded as a risk). The **operator** retains the ultimate fallback: cloning the bound project repositories always yields the full corpus.
+
+
+## R-11 — Boundary: no YouTrack dependency in the registry core
+
+The registry core knows only its own specifications, storage, access model and the project Git repositories. YouTrack is an optional integration: the YouTrack connector consumes the public MCP/HTTP contract with a registry token and owns projection, schema provisioning, the app bridge, tenant YouTrack bindings and user onboarding. No YouTrack configuration, code, table or endpoint exists in the registry; disabling YouTrack or its connector has no effect on registry startup, authentication, reads, writes or publication. The connector is deployed behind a separate compose profile and is never a dependency of the registry service.
