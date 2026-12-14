@@ -2,7 +2,7 @@
   "schema": "review-evidence@1",
   "provider": "local release, service and DSH Docker E2E measurements",
   "records": "records.md",
-  "sha256": "6d641258cc9cee6751de0fc18f3056c38810c33dc654d979f15094bb2601bf7f",
+  "sha256": "6fca6376a6f8473229cc881e517877d6a8a7ed9508f48a1479e9d1681194bd02",
   "scope": [
     ".claude-plugin/marketplace.json",
     ".github/workflows/release.yml",
@@ -106,6 +106,16 @@
     "tests/tool-surface-mutation-runner.test.mjs",
     "tests/tool-surface-mutation-safety.test.mjs",
     "tests/unit/service/codex-loader.test.mjs",
-    "tests/unit/service/create-scaffold-branch.test.mjs"
+    "tests/unit/service/create-scaffold-branch.test.mjs",
+    "hosts/dsh/omp-spec-kit-dsh/lib/skills.js",
+    "hosts/dsh/omp-spec-kit-dsh/skills/**",
+    "plugins/omp-spec-kit/skills/**",
+    "scripts/build-saxen.mjs",
+    "src/adapters/query-service.js",
+    "src/authoring/**",
+    "src/kernel/**",
+    "tests/dsh/fixtures/probe.mjs",
+    "tests/dsh/skills.test.mjs",
+    "tests/kernel-bpmn.test.mjs"
   ]
 }
