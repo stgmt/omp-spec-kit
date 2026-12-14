@@ -1,0 +1,189 @@
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, it } from "node:test";
+import { buildKernelGraph } from "../src/kernel/graph/build.js";
+import { parseBpmnDocument } from "../src/kernel/parsers/bpmn.js";
+import { bpmnCoverage } from "../src/kernel/query/extended.js";
+import { bpmnProcessTemplate } from "../src/authoring/bpmn-template.js";
+import { operationForFacade } from "../src/authoring/proposals.js";
+import { createSpecService } from "../src/adapters/query-service.js";
+
+const SLUG = "bpmn-lab";
+const BPMN_NS = `xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:omp="https://omp.dev/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"`;
+const DI_NS = `xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI"`;
+
+function bpmnXml({ gatewayTraces = true } = {}) {
+  const traces = gatewayTraces
+    ? `<bpmn:extensionElements><omp:trace ref="bpmn-lab:FR-1" kind="COVERS"/><omp:trace ref="bpmn-lab:DMN-1" kind="REFS"/></bpmn:extensionElements>`
+    : "";
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions ${BPMN_NS} ${DI_NS} id="Definitions_1" targetNamespace="https://example.com/bpmn-lab">
+  <bpmn:process id="P1" isExecutable="false">
+    <bpmn:startEvent id="Start_1"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:task id="Task_check" name="Проверить модель"><bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing></bpmn:task>
+    <bpmn:exclusiveGateway id="Gateway_1" name="Ссылки и DI разрешаются?">${traces}<bpmn:incoming>F2</bpmn:incoming><bpmn:outgoing>F3</bpmn:outgoing><bpmn:outgoing>F4</bpmn:outgoing></bpmn:exclusiveGateway>
+    <bpmn:task id="Task_store" name="Сохранить документ"><bpmn:incoming>F3</bpmn:incoming></bpmn:task>
+    <bpmn:task id="Task_diag" name="Вернуть диагностику"><bpmn:incoming>F4</bpmn:incoming></bpmn:task>
+    <bpmn:sequenceFlow id="F1" sourceRef="Start_1" targetRef="Task_check"/>
+    <bpmn:sequenceFlow id="F2" sourceRef="Task_check" targetRef="Gateway_1"/>
+    <bpmn:sequenceFlow id="F3" name="accepted" sourceRef="Gateway_1" targetRef="Task_store">
+      <bpmn:extensionElements><omp:trace ref="bpmn-lab:DMN-1#R1" kind="REFS"/></bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">ссылки разрешаются и DI полная</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F4" name="rejected" sourceRef="Gateway_1" targetRef="Task_diag">
+      <bpmn:extensionElements><omp:trace ref="bpmn-lab:DMN-1#R2" kind="REFS"/></bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">ссылка не разрешается</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_1"><bpmndi:BPMNPlane id="Plane_1" bpmnElement="P1">
+    ${["Start_1", "Task_check", "Gateway_1", "Task_store", "Task_diag"].map((id) => `<bpmndi:BPMNShape id="${id}_di" bpmnElement="${id}"><dc:Bounds x="0" y="0" width="100" height="80"/></bpmndi:BPMNShape>`).join("")}
+    ${["F1", "F2", "F3", "F4"].map((id) => `<bpmndi:BPMNEdge id="${id}_di" bpmnElement="${id}"><di:waypoint x="0" y="0"/></bpmndi:BPMNEdge>`).join("")}
+  </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+</bpmn:definitions>`;
+}
+
+const DMN = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="D" targetNamespace="x">
+  <decision id="Decision_1" name="Сохранять?"><decisionTable id="T1" hitPolicy="FIRST">
+    <output id="O1" name="outcome"/>
+    <rule id="R1"><outputEntry id="R1o"><text>"accepted"</text></outputEntry></rule>
+    <rule id="R2"><outputEntry id="R2o"><text>"rejected"</text></outputEntry></rule>
+  </decisionTable></decision>
+</definitions>`;
+
+function corpus({ bpmn = bpmnXml(), dmn = DMN } = {}) {
+  const texts = new Map([
+    [`.specs/${SLUG}/FR.md`, "# Functional requirements\n\n## FR-1: Store process\n\nBody.\n"],
+    [`.specs/${SLUG}/${SLUG}-process.bpmn`, bpmn],
+    [`.specs/${SLUG}/${SLUG}-decisions.dmn`, dmn],
+  ]);
+  return [...texts].filter(([, text]) => text !== null).map(([filePath, text]) => ({ path: filePath, bytes: Buffer.from(text, "utf8") }));
+}
+
+const coverage = (readme, options) => {
+  const { graph } = buildKernelGraph({ files: corpus(options) });
+  const result = bpmnCoverage(graph, SLUG, readme);
+  assert.equal(result.ok, true, JSON.stringify(result.error));
+  return result.data;
+};
+
+describe("bpmnCoverage inspect", () => {
+  it("passes a required specification with attached DMN", () => {
+    const data = coverage("# bpmn-lab\n\nProcess-Model: required\n");
+    assert.equal(data.status, "required");
+    assert.equal(data.errorCount, 0);
+    assert.deepEqual(data.findings, []);
+    assert.equal(data.document, `.specs/${SLUG}/${SLUG}-process.bpmn`);
+  });
+
+  it("warns only when the flag line is absent and leaves errorCount at zero", () => {
+    const data = coverage("# bpmn-lab\n");
+    assert.equal(data.status, "not-required");
+    assert.equal(data.errorCount, 0);
+    assert.ok(data.findings.some((finding) => finding.code === "BPMN_COVERAGE_FLAG_MISSING" && finding.severity === "warning"));
+  });
+
+  it("errors when a required specification has no process document", () => {
+    const data = coverage("Process-Model: required\n", { bpmn: null });
+    assert.ok(data.findings.some((finding) => finding.code === "BPMN_COVERAGE_DOCUMENT_MISSING" && finding.severity === "error"));
+    assert.equal(data.errorCount, 1);
+  });
+
+  it("requires a reason for an exemption and honors a reasoned one", () => {
+    const bare = coverage("Process-Model: exempt:\n", { bpmn: null });
+    assert.ok(bare.findings.some((finding) => finding.code === "BPMN_COVERAGE_EXEMPTION_REASON_MISSING" && finding.severity === "error"));
+    assert.equal(bare.status, "not-required");
+    const reasoned = coverage("Process-Model: exempt: process is trivial\n", { bpmn: null });
+    assert.equal(reasoned.status, "exempt");
+    assert.equal(reasoned.exemptionReason, "process is trivial");
+    assert.equal(reasoned.errorCount, 0);
+  });
+
+  it("rejects a malformed flag and a duplicated flag", () => {
+    const malformed = coverage("Process-Model: yes\n");
+    assert.ok(malformed.findings.some((finding) => finding.code === "BPMN_COVERAGE_FLAG_MALFORMED"));
+    const duplicated = coverage("Process-Model: required\nProcess-Model: exempt: x\n");
+    assert.ok(duplicated.findings.some((finding) => finding.code === "BPMN_COVERAGE_FLAG_DUPLICATED"));
+  });
+
+  it("reports a partial DMN attachment on the gateway", () => {
+    const data = coverage("Process-Model: required\n", { bpmn: bpmnXml({ gatewayTraces: false }) });
+    assert.ok(data.findings.some((finding) => finding.code === "DMN_FLOW_UNBOUND" && finding.severity === "error"));
+  });
+
+  it("reports a fully unattached conditional gateway", () => {
+    const text = bpmnXml().replaceAll("<omp:trace", "<omp:other");
+    const data = coverage("Process-Model: required\n", { bpmn: text });
+    assert.ok(data.findings.some((finding) => finding.code === "DMN_GATEWAY_UNATTACHED"));
+  });
+});
+
+describe("BPMN scaffold template", () => {
+  it("parses cleanly, is diagram-complete, and is deterministic", () => {
+    const first = bpmnProcessTemplate(SLUG);
+    assert.equal(first, bpmnProcessTemplate(SLUG));
+    const parsed = parseBpmnDocument({ path: "x.bpmn", specSlug: SLUG, text: first });
+    assert.deepEqual(parsed.diagnostics, []);
+    assert.equal(parsed.diagramComplete, true);
+    assert.deepEqual(parsed.elements.map((entry) => entry.id), ["Start_1", "Task_1", "End_1", "Flow_1", "Flow_2"]);
+  });
+});
+
+describe("createSpec scaffold", () => {
+  it("writes a BPMN template, skips DMN and keeps the Gherkin pair", () => {
+    const proposal = operationForFacade("createSpec", { spec: SLUG, title: "BPMN lab" }, {});
+    assert.ok(Array.isArray(proposal.operations), JSON.stringify(proposal));
+    const documents = proposal.operations.map((operation) => operation.document);
+    assert.ok(documents.includes(`${SLUG}-process.bpmn`));
+    assert.equal(documents.includes(`${SLUG}-decisions.dmn`), false);
+    assert.ok(documents.includes(`${SLUG}-user-stories.feature`));
+    assert.ok(documents.includes(`${SLUG}-use-cases.feature`));
+    const bpmn = proposal.operations.find((operation) => operation.document === `${SLUG}-process.bpmn`);
+    assert.match(bpmn.content, /^<\?xml version="1\.0"/);
+    assert.match(bpmn.content, /<bpmn:definitions/);
+    const parsed = parseBpmnDocument({ path: "x.bpmn", specSlug: SLUG, text: bpmn.content });
+    assert.deepEqual(parsed.diagnostics, []);
+  });
+});
+
+describe("inspect adapter for bpmnCoverage", () => {
+  it("reads README through the adapter and returns the kernel verdict", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omp-bpmn-inspect-"));
+    try {
+      const dir = path.join(root, ".specs", SLUG);
+      await mkdir(dir, { recursive: true });
+      await writeFile(path.join(dir, `${SLUG}-process.bpmn`), bpmnXml());
+      await writeFile(path.join(dir, `${SLUG}-decisions.dmn`), DMN);
+      await writeFile(path.join(dir, "README.md"), "# bpmn-lab\n\nProcess-Model: required\n");
+      const service = createSpecService(root, {});
+      const envelope = await service.runQuery("inspect", { check: "bpmnCoverage", spec: SLUG });
+      assert.equal(envelope.ok, true, JSON.stringify(envelope.error ?? envelope));
+      assert.equal(envelope.data.status, "required");
+      assert.equal(envelope.data.errorCount, 0);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("pages a README longer than the per-read limit before judging the declaration", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omp-bpmn-inspect-long-"));
+    try {
+      const dir = path.join(root, ".specs", SLUG);
+      await mkdir(dir, { recursive: true });
+      await writeFile(path.join(dir, `${SLUG}-process.bpmn`), bpmnXml());
+      await writeFile(path.join(dir, `${SLUG}-decisions.dmn`), DMN);
+      const longReadme = ["# bpmn-lab", "", "Process-Model: required", ...Array.from({ length: 700 }, (_, index) => `line ${index + 1}`)].join("\n");
+      await writeFile(path.join(dir, "README.md"), longReadme);
+      const service = createSpecService(root, {});
+      const envelope = await service.runQuery("inspect", { check: "bpmnCoverage", spec: SLUG });
+      assert.equal(envelope.ok, true, JSON.stringify(envelope.error ?? envelope));
+      assert.equal(envelope.data.status, "required");
+      assert.equal(envelope.data.errorCount, 0);
+      assert.equal(envelope.data.findings.some((finding) => finding.code === "BPMN_COVERAGE_FLAG_MISSING"), false);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});

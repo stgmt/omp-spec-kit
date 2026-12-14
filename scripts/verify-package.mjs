@@ -69,7 +69,7 @@ const allTreeDistDirectories = [
 ].sort();
 
 const baseExpectedDirectories = Object.freeze([
-  ...new Set([".claude-plugin", "dist", "hooks", "skills", "skills/engineering-anti-bike", "skills/spec-elicitation", "skills/spec-inventory", ...allTreeDistDirectories]),
+  ...new Set([".claude-plugin", "dist", "hooks", "skills", "skills/bpmn-process-authoring", "skills/engineering-anti-bike", "skills/spec-elicitation", "skills/spec-inventory", ...allTreeDistDirectories]),
 ]);
 const baseExpectedFiles = Object.freeze([
   ".claude-plugin/plugin.json",
@@ -83,6 +83,7 @@ const baseExpectedFiles = Object.freeze([
   "hooks/pretooluse.mjs",
   "hooks/sessionstart.mjs",
   "package.json",
+  "skills/bpmn-process-authoring/SKILL.md",
   "skills/engineering-anti-bike/SKILL.md",
   "skills/spec-elicitation/SKILL.md",
   "skills/spec-inventory/SKILL.md",

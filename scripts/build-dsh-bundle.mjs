@@ -34,7 +34,7 @@ const ROOT_SOURCES = Object.freeze([
   "src/kernel/repository-identity.js",
   "src/kernel/project-id.js",
 ]);
-const SKILL_NAMES = Object.freeze(["spec-inventory", "spec-elicitation", "engineering-anti-bike"]);
+const SKILL_NAMES = Object.freeze(["spec-inventory", "spec-elicitation", "engineering-anti-bike", "bpmn-process-authoring"]);
 const MANIFEST_SCHEMA = "omp-spec-kit-dsh-upstream@1";
 const BUNDLED_MANIFEST_SCHEMA = "omp-spec-kit-dsh-bundle@1";
 

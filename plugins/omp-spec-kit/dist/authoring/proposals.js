@@ -14,7 +14,7 @@ import {
   canonicalDocumentFilename, DOCUMENT_KINDS, FIXED_DOCUMENT_FILES, GHERKIN_DOCUMENT_KINDS,
   isLegacySpecificationDocument, SPEC_STATUS_VALUES,
 } from "../kernel/types.js";
-import { criterionId, criterionParent, extractReferenceTarget, isValidSpecSlug } from "../kernel/identity.js";
+import { criterionId, criterionParent, extractReferenceTarget, isValidSpecSlug, marksmanSlug } from "../kernel/identity.js";
 import { validateMetadata } from "../kernel/query/extended.js";
 import {
   READINESS_LEVELS,
@@ -26,6 +26,7 @@ import {
   taskAdmissionFixSteps,
 } from "../kernel/readiness.js";
 import { parseGherkinDocument } from "../kernel/parsers/gherkin.js";
+import { bpmnProcessTemplate } from "./bpmn-template.js";
 import { scanBlocks } from "../kernel/parsers/md-blocks.js";
 import { assembleRoadmap as assembleRoadmapContent } from "../kernel/roadmap/assemble.js";
 import { introducedDefinitionFindings, preservedPendingReferences } from "./definition-integrity.js";
@@ -46,16 +47,6 @@ function success(data) {
 
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function marksmanSlug(text) {
-  return text
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s-]+/gu, "")
-    .trim()
-    .replace(/\s+/gu, "-")
-    .replace(/-+/gu, "-")
-    .replace(/^-+|-+$/gu, "");
 }
 
 function reasonValid(reason) {
@@ -826,11 +817,17 @@ export function operationForFacade(name, input, context = {}) {
     const title = typeof input.title === "string" && input.title.trim() ? input.title.trim() : spec;
     const docs = [];
     for (const kind of DOCUMENT_KINDS) {
+      // DMN decisions have no scaffold template: a heading body is not a DMN
+      // document, so the kind is skipped until an authored template lands.
+      // BPMN receives a real XML template below.
+      if (kind === "DMN_DECISIONS") continue;
       const document = canonicalDocumentFilename(kind, spec);
       if (!document) continue;
-      const content = GHERKIN_DOCUMENT_KINDS.includes(kind)
-        ? `Feature: ${title.replace(/\s+/gu, " ")}\n`
-        : `# ${title}${kind === "SCHEMA" ? " Schema" : ""}\n\nStatus: DRAFT\n`;
+      const content = kind === "BPMN_PROCESS"
+        ? bpmnProcessTemplate(spec)
+        : GHERKIN_DOCUMENT_KINDS.includes(kind)
+          ? `Feature: ${title.replace(/\s+/gu, " ")}\n`
+          : `# ${title}${kind === "SCHEMA" ? " Schema" : ""}\n\nStatus: DRAFT\n`;
       docs.push({ kind: "replace_document", document, content });
     }
     return { spec, reason, operations: docs };

@@ -3,7 +3,7 @@
   "pluginVersion": "4.0.7",
   "files": {
     "adapters/document-service.js": {
-      "sha256": "6d3749522d355c6c0265a98f740af4d9575132ec70167ff6488efca466075697"
+      "sha256": "ea337c98b97fb527604d795afe75901199b713f31184a3f7da9e34385b7b03e4"
     },
     "adapters/marker-secret.js": {
       "sha256": "9fa0f9d8ce03fcf5b55aea18576227fd051aefda059e2d15b7843f9e785e41c8"
@@ -15,10 +15,10 @@
       "sha256": "6866c807ad1f2a05a53ae588ac6d9d843bd1c66d7a5f766f0c88495f1a7d3d3d"
     },
     "adapters/query-service.js": {
-      "sha256": "bbb1ea614b6fabf0cadb5ecc14466f26f253dc78927e8271b1595b9c12efa307"
+      "sha256": "f2de0ffeccf62965483a177355a74b6d8d8a83d34776d951f820cd40c96e3df4"
     },
     "adapters/tool-contracts.js": {
-      "sha256": "cfaa0a1f81d9ee757050e7bb624748341e92f5275593efdd6420f596861ed634"
+      "sha256": "bb291069b8c09a3cb50c1ed6151227532916174b72f178077952afd50c5a98eb"
     },
     "adapters/youtrack-links.js": {
       "sha256": "7974835d81b80da3ee129df08b17d91d3d527619ef3fbaeba5353a7112a7ee16"
@@ -38,6 +38,9 @@
     "authoring/bdd-coverage.js": {
       "sha256": "e50bac3dd9c1739d1a612869c5f48d25d8d14fcba85cfe4b4f1d55aba34dab57"
     },
+    "authoring/bpmn-template.js": {
+      "sha256": "0b72975daaf1cf3d5a3eb8b89c268451ddc254ff7758ab0b2e934eeca1db793f"
+    },
     "authoring/definition-integrity.js": {
       "sha256": "25f9ce4e447a6e738fad397f2d0226ae256eab7a9a947eb8b023bb7ee8b18910"
     },
@@ -51,7 +54,7 @@
       "sha256": "1d14d8bc4bd69f2ec01b67baccceac45b1c554fb05498508b6515cc29e8650c6"
     },
     "authoring/proposals.js": {
-      "sha256": "5aa3a7679292d1fa880098b804b811e5c984a8406946178ca94d1bb90c97dac7"
+      "sha256": "f00da328e9dd916a6b9ed5a943def1b92fed48a2801156d660c624e90961d761"
     },
     "authoring/secrets.js": {
       "sha256": "c51b9ba3279a4ea769229c644596bee67279c691ed495e3f3046f55aba7ef632"
@@ -99,7 +102,7 @@
       "sha256": "77f5eb01931425084dd76968a3428a7fee72d702a5af83e33a4de28c14fe3498"
     },
     "kernel/graph/build.js": {
-      "sha256": "80e920b1d58ef2326f4464fdd44273e02f7b7e05a4af41a9d2f9e069355ebb14"
+      "sha256": "0e5de8ee02411fac2cd2b38078fd242db37c5f9ebe775914d1acc5e8babc7394"
     },
     "kernel/graph/invariants.js": {
       "sha256": "bbcde11d9bad8c2d2a751a6a0c972d1aed4e9a64d028258181040d4cd03db04b"
@@ -108,7 +111,7 @@
       "sha256": "a55204d2f8646e5aa19ce63a935c2e514ee197fdd3f943bb98d087d3c8468d3e"
     },
     "kernel/identity.js": {
-      "sha256": "b1f0eafeb0648ac9f70c8acc04af6a7e4ed56823e57c6053031b608777f64285"
+      "sha256": "200b259400e5e89e41aadca8ad2cff9284d2edc5ae4fe6cf8cb2b0f2ec160985"
     },
     "kernel/index.js": {
       "sha256": "266b44e88d48bb282db75394e541b96f7e9ed9172cac814a6bfd5f599a989ac6"
@@ -122,6 +125,12 @@
     "kernel/parsers/attributes.js": {
       "sha256": "a6cf7e71326cf5601c922551dbbb88b236d69d06afd6ab1aa489dd4b533d579a"
     },
+    "kernel/parsers/bpmn.js": {
+      "sha256": "a09af7825643f1f7b519aae997b94e1e42822a9151162bd8e4b744680de161e4"
+    },
+    "kernel/parsers/dmn.js": {
+      "sha256": "409bbdbffb916bff4cb882b92ab58e29694fb7ebb49cdb433b8cae17b7aa53b2"
+    },
     "kernel/parsers/gherkin.js": {
       "sha256": "c8e2da65fb1c649abe52c48c7b9ea7f768c1efbec24e96d3acc8d6a220734dd9"
     },
@@ -134,6 +143,9 @@
     "kernel/parsers/md-inline.js": {
       "sha256": "5ed8c30c1d78e1390451fce76bbc1c7b4e2ead293d4f4c6b4e66660fc615c476"
     },
+    "kernel/parsers/xml-tree.js": {
+      "sha256": "b896090a26b2770d60d285077c6c0600642840fcb153307ddac443f418b53c89"
+    },
     "kernel/project-id.js": {
       "sha256": "9102317f6fa10936ee969647dc6f38dee2de71f0ea60521b3a9733942d0423c2"
     },
@@ -144,7 +156,7 @@
       "sha256": "6149e4ad947bc49544d59f78a04b55c410145245ba369b323ce221be29675942"
     },
     "kernel/query/extended.js": {
-      "sha256": "d66b16579583cadbc342d8ca6cc6fd9f96b5c0a483addfbd7e8870e2ee88e55c"
+      "sha256": "562de83a4343d3a59329a805a84af3b9610542342534d1eb567f805f662a45ee"
     },
     "kernel/query/layout.js": {
       "sha256": "9b25a1de4f1c18aa20f457e8d1d70f13e0a389b342dfec00ec6bc73754c77eb9"
@@ -162,13 +174,16 @@
       "sha256": "dd06b9b873b773d4c4af9762429f67cfdebfe44354c49f15bcaeb9903a59b980"
     },
     "kernel/types.js": {
-      "sha256": "c3c91a605030923d910b09638d5296acaa9f4b8a1eab15d7f4795cc5cb5f2fc8"
+      "sha256": "3c0109161b7eb69fbee2dd85726071b0ea42b3ff0f913f2875675b63ffb42789"
     },
     "kernel/vendor/gherkin.js": {
       "sha256": "66de0e711122980d067b1b2656864895ade1ab5a8f880549346d33c1669ebce0"
     },
     "kernel/vendor/markdown-it.js": {
       "sha256": "a2283e9347fcaaf3a61125b64531c85dcdfce9ac20937dc929e468b67054eb94"
+    },
+    "kernel/vendor/saxen.js": {
+      "sha256": "b0e1e315f0f12426c0164e72b6a6ed8ed2f362729bf24abab62553ad365ed5e7"
     },
     "mcp/server.js": {
       "sha256": "7f31f55584ae6a057fe3d9dea693867bce326a91b9b3efeebf3cf2e69b58b552"

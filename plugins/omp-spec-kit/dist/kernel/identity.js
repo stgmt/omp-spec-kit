@@ -27,6 +27,18 @@ export function isValidLocalId(localId) {
   return localIdRole(localId) !== null;
 }
 
+// Marksman-style heading slug shared by the document read path and the
+// proposal compiler, so anchors resolve identically on both sides.
+export function marksmanSlug(text) {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]+/gu, "")
+    .trim()
+    .replace(/\s+/gu, "-")
+    .replace(/-+/gu, "-")
+    .replace(/^-+|-+$/gu, "");
+}
+
 export function makeCanonicalId(specSlug, localId) {
   return `${specSlug}:${localId}`;
 }
