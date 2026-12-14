@@ -116,6 +116,6 @@
     "src/kernel/**",
     "tests/dsh/fixtures/probe.mjs",
     "tests/dsh/skills.test.mjs",
-    "tests/kernel-bpmn.test.mjs"
+    "tests/kernel-bpmn*.test.mjs"
   ]
 }
