@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="Definitions_spec-registry-service" name="Решения реестра спецификаций" targetNamespace="https://github.com/stgmt/omp-spec-kit/spec-registry-service">
+  <decision id="Decision_registry_access" name="Допуск к операции реестра">
+    <decisionTable id="Table_registry_access" hitPolicy="FIRST">
+      <input id="Input_token_valid" label="token_valid">
+        <inputExpression id="InputExpression_token_valid" typeRef="boolean"><text>token_valid</text></inputExpression>
+      </input>
+      <input id="Input_role_ok" label="role_ok">
+        <inputExpression id="InputExpression_role_ok" typeRef="boolean"><text>role_ok</text></inputExpression>
+      </input>
+      <input id="Input_scope_ok" label="scope_ok">
+        <inputExpression id="InputExpression_scope_ok" typeRef="boolean"><text>scope_ok</text></inputExpression>
+      </input>
+      <output id="Output_outcome" name="outcome" typeRef="string"/>
+      <rule id="Rule_1">
+        <inputEntry id="Rule_1_token"><text>false</text></inputEntry>
+        <inputEntry id="Rule_1_role"><text>-</text></inputEntry>
+        <inputEntry id="Rule_1_scope"><text>-</text></inputEntry>
+        <outputEntry id="Rule_1_outcome"><text>"unauthorized"</text></outputEntry>
+      </rule>
+      <rule id="Rule_2">
+        <inputEntry id="Rule_2_token"><text>true</text></inputEntry>
+        <inputEntry id="Rule_2_role"><text>false</text></inputEntry>
+        <inputEntry id="Rule_2_scope"><text>-</text></inputEntry>
+        <outputEntry id="Rule_2_outcome"><text>"forbidden"</text></outputEntry>
+      </rule>
+      <rule id="Rule_3">
+        <inputEntry id="Rule_3_token"><text>true</text></inputEntry>
+        <inputEntry id="Rule_3_role"><text>true</text></inputEntry>
+        <inputEntry id="Rule_3_scope"><text>false</text></inputEntry>
+        <outputEntry id="Rule_3_outcome"><text>"forbidden"</text></outputEntry>
+      </rule>
+      <rule id="Rule_4">
+        <inputEntry id="Rule_4_token"><text>true</text></inputEntry>
+        <inputEntry id="Rule_4_role"><text>true</text></inputEntry>
+        <inputEntry id="Rule_4_scope"><text>true</text></inputEntry>
+        <outputEntry id="Rule_4_outcome"><text>"admitted"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>

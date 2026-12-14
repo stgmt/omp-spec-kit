@@ -20,8 +20,7 @@ Single-writer serialization per project is acceptable: spec write volume is huma
 
 ## NFR-SECURITY-1 — Security baseline (v1)
 
-The endpoint is reachable beyond localhost (agents and third-party YouTrack instances) — TLS via the compose reverse proxy is required, not optional. **Authentication is YouTrack-backed; the service issues and stores no tokens of its own.** Two credential paths, both verified against the live YouTrack on every (uncached) request: (a) the app bridge — the YouTrack app backend authenticates with its own secret and asserts the user, and the service re-verifies that user via `GET /api/users/{login}`; (b) a user's YouTrack permanent token presented directly, verified via `GET /api/users/me`. Every request resolves `user → groups → tenant → allowed projects` plus a role (owner/writer/reader) before any operation runs. No anonymous access; no auth configuration → the service refuses to start. YouTrack unreachable → fail-closed (retryable `UNAVAILABLE`), never an unverified pass. `detectSecret` runs on every write (existing behavior, unchanged).
-
+The endpoint is reachable beyond localhost (agents and integrations) — TLS via the compose reverse proxy is required, not optional. **Authentication is registry-issued**: the service owns principals, roles and project scopes and stores only token hashes (FR-20); it does not depend on an external identity provider during a request. Every request resolves `token → active principal → role → allowed projects` before any operation runs. Unknown, expired or revoked tokens, missing grants or missing auth configuration fail closed (no anonymous access; no auth configuration → the service refuses to start); a valid token without the required role or scope is refused. Token values and grants are never logged. The YouTrack connector authenticates as an ordinary registry principal, so a YouTrack outage can neither disable nor bypass registry authentication; no YouTrack endpoint is called from the registry request path. `detectSecret` runs on every write (existing behavior, unchanged).
 ## NFR-OPERABILITY-1 — Operability
 
 `docker compose up` from a clean host yields a working registry given only: repo credentials for the bot, project config, and the service token. Recovery from a dirty worktree is automatic (existing transaction recovery).
@@ -29,3 +28,4 @@ The endpoint is reachable beyond localhost (agents and third-party YouTrack inst
 ## NFR-COMPATIBILITY-1 — Backward compatibility
 
 `spec-kernel@1` envelopes remain parseable; new `project` field is optional at the protocol level (server binds the caller's default project). Local stdio mode is kept for unmanaged checkouts.
+

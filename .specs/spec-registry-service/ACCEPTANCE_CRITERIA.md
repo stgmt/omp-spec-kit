@@ -22,10 +22,9 @@ Status: DRAFT
 
 **Given** an agent connected to the remote endpoint, **when** it invokes each of the nine read ops and `spec_patch`, **then** response schemas, field names, and error codes match the stdio contract exactly (same contract tests, transport swapped). Provenance fields legitimately differ: they disclose the service-side worktree root, not a local path.
 
-## AC-13.1 — YouTrack proposal flow
+## AC-13.1 — YouTrack app through the connector
 
-**Given** a human edits a requirement in the YouTrack app, **when** the app backend calls `POST /mcp` (`tools/call`) with a proposal intent, **then** the response contains the same `documents` previews and `proposalHash` an agent receives on the same call, and apply without that hash is refused.
-
+**Given** a human edits a requirement in the YouTrack app, **when** the connector, authenticated by its registry-issued principal token, calls `POST /mcp` (`tools/call`) with a proposal intent on the user's behalf, **then** the response contains the same `documents` previews and `proposalHash` an agent receives on the same call, and apply without that hash is refused; the registry performs no YouTrack verification or YouTrack-specific request handling for that call.
 ## AC-15.1 — Compose boot
 
 **Given** a host with per-project repository bindings + a service token, **when** `docker compose up` runs, **then** the service clones each bound project repository, discovers its `spec-<slug>` branches, rebuilds the index from their `.specs/<slug>/` trees, and reports ready; a read call against each project then succeeds. Boot duration is measured and recorded in the run evidence — the AC is the readiness outcome, not a latency bound.
@@ -49,3 +48,12 @@ Status: DRAFT
 ## AC-19.1 — Work-branch merge is path-limited and audited
 
 **Given** a canonical spec branch and its `spec-<slug>--<topic>` work branch, **when** the work branch changes a path outside `.specs/<slug>/**` or `.spec-kit.json`, **then** `spec_branch merge` returns `PATH_FORBIDDEN` and the canonical branch is unchanged; **when** it changes only allowed paths, **then** the merge lands on the canonical branch, the work branch is deleted, and the audit log carries the caller login.
+
+
+## AC-20.1 — Registry-issued tokens authenticate locally
+
+**Given** the registry has an owner principal and a principal with role `writer` scoped to one project, **when** a token is issued for the writer and used on `POST /mcp`, **then** the call is authorized from the stored token hash and the principal's role and scopes without any external identity-provider request, and the stored record contains only the token hash and metadata, never the clear token; **when** the token is revoked or expired, **then** a subsequent call is refused as unauthenticated; **when** the token's principal lacks the requested role or project scope, **then** the operation is refused as forbidden.
+
+## AC-21.1 — Stopping YouTrack does not stop the registry
+
+**Given** the default compose profile with YouTrack and the YouTrack connector stopped or removed, **when** `docker compose up -d` runs and a principal calls `initialize`, `tools/list` and a read or write tool on `POST /mcp` with a registry-issued token, **then** the registry starts healthy and serves the call successfully; the registry configuration contains no YouTrack URL, service token, bridge secret or group-to-role mapping, and no registry request path makes an outbound call to YouTrack; starting only the connector profile adds projection and onboarding without changing registry authentication or availability.

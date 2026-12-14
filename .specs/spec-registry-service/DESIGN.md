@@ -5,20 +5,23 @@ Status: DRAFT
 ## Architecture
 
 ```
- humans ──YouTrack app──┐  (the app lives inside YouTrack, outside the stack;
- (people + non-dev      │   it is an MCP client like any other)
-  agents)               │  calls POST /mcp (tools/call)
-                        v
- AI agents ──MCP/Streamable HTTP──> spec-registryd (node)   [compose service]
+ humans, agents ──registry token──> spec-registryd (node)   [compose service]
                                       ├─ same JSON-RPC envelope as the MCP server
                                       ├─ kernel: compile → validate → commitDocuments
                                       ├─ mirrors: repo -> bare mirror; spec -> worktree
                                       ├─ corpus: per-project materialised read root
-                                      ├─ store: claims, publish ledger, access log
-                                      └─ auth: YouTrack-verified principal
+                                      ├─ store: claims, publish ledger, access log, principals, token hashes
+                                      ├─ auth: registry-issued token → principal (resolved locally)
+                                      └─ only outbound network: git push (bot)
                                                  │ git push (bot)
                                                  v
-                              spec-<slug> branch — .spec-kit.json + .specs/<slug>/
+                               spec-<slug> branch — .spec-kit.json + .specs/<slug>/
+
+ optional separate process/profile:
+ YouTrack app ──> youtrack-connector ──MCP + registry token──> spec-registryd
+                        │
+                        v
+                    YouTrack (cards, schema, app bridge, user onboarding)
 ```
 
 ## Spec branch layout
@@ -49,8 +52,8 @@ Status: DRAFT
   serialization), kernel graph build/validation, `specificationDirectoryDigest`,
   `detectSecret`, the read ops and `spec_patch` tool contracts.
 - **New**: `src/service/` — HTTP transport, repository bindings, bare mirrors,
-  lazy per-spec worktrees, a materialised project corpus, auth verifier, claim
-  store, ledger store, drift reporter, `spec_branch`.
+  lazy per-spec worktrees, a materialised project corpus, registry access
+  (principals, token hashes, grants), claim store, ledger store, drift reporter, `spec_branch`.
 - **Storage**: one bare mirror per bound repository under `clones/<repoKey>/`;
   one worktree per canonical branch under `worktrees/<branch>/`; the kernel
   reads a project corpus assembled from each canonical branch's
@@ -86,7 +89,7 @@ Status: DRAFT
   project write lock → copy into the spec worktree → push. Stale base →
   `CONFLICT` (retryable — existing protocol).
 - `spec_claim(spec, ttl)` / `spec_release(spec)`: soft lease; expired lease
-  auto-releases. Claims name the verified YouTrack login (FR-7). Non-holder
+  auto-releases. Claims name the authenticated registry principal login (FR-7). Non-holder
   writes without `force` are hard-denied (`CLAIM_HELD`); `force` is owner-only —
   a non-owner `force` is hard-denied, an owner `force` proceeds and is logged.
 - `spec_branch` create/merge/delete and `spec_patch` share the same per-project
@@ -99,7 +102,7 @@ Status: DRAFT
   tool contracts and envelope. `tools/list` is filtered by role: readers see
   read tools plus `spec_registry`/`spec_drift`; writers add
   `spec_patch`/`spec_claim`/`spec_release`/`spec_branch`; owners additionally
-  may `force`. The YouTrack app is another MCP client.
+  may `force`. The YouTrack app reaches the registry through the YouTrack connector (below), which is itself an MCP client authenticated by a registry-issued token.
 - Local stdio MCP remains for unmanaged/offline checkouts; the shipped
   `.mcp.json` uses the remote endpoint for managed projects.
 
@@ -137,10 +140,67 @@ the tenant boundary).
 The registry is **operator-hosted**, but the canonical bytes live in each
 project's own repository. Consumers hold zero git credentials and never clone —
 the JSON-RPC envelope is the entire interface. An external tenant may bind its
-own repositories; its specs never land in the operator's repositories.
+own repositories; its specs never land in the operator's repositories. Access
+is granted to its principals by the registry owner, not derived from an
+external identity provider.
 
 | Consumer | Surface | Credential | When |
 |---|---|---|---|
-| Agent | `POST /mcp` | YouTrack permanent token (or app bridge assertion) | every read/write |
-| YouTrack app | `POST /mcp` through the app backend | minted service bridge secret + asserted user | widget calls |
+| Agent | `POST /mcp` | registry-issued bearer token | every read/write |
+| YouTrack connector | `POST /mcp` (as an MCP client) | registry-issued token for its principal | projection reads and writes, token exchange |
 | Git host | `git push` from the service | per-repository sealed token | write path, publish tags |
+
+## Access state
+
+The service store (SQLite) holds principals and grants — login, role, allowed
+project scopes — and token records: the SHA-256 hash of the bearer value, its
+principal, issuance time, optional expiry and revocation. The clear token is
+returned once at issuance and never stored. Authentication is a local lookup
+(hash → active principal → role and scopes); it never calls a network service.
+Owners issue and revoke tokens through the owner-authorized administration
+path; local bootstrap uses a locally supplied owner credential.
+
+## Boundary: optional YouTrack connector
+
+YouTrack is an optional integration in a separate process and compose profile.
+The connector owns the YouTrack URL, service token, app-bridge secret, group
+mapping, projection schema and external-tenant YouTrack bindings; none of these
+belong to the registry configuration, schema or code. The connector calls the
+registry only through the public MCP/HTTP contract with its own registry-issued
+principal, projects the corpus into YouTrack cards, serves the YouTrack app
+bridge, and obtains registry tokens for YouTrack-verified users through the
+owner-authorized administration contract after mapping them to a registry
+principal. Stopping the connector or YouTrack leaves registry startup, reads,
+writes, publication and already-issued registry tokens unaffected; there is no
+projection call, YouTrack environment variable, YouTrack table or YouTrack
+request path in `spec-registryd`.
+
+## Decisions
+
+## DEC-1: Registry owns its access credentials
+
+Authentication must survive any external identity system being stopped. The
+registry therefore owns principals, token hashes and grants, and resolves access
+locally; external identity is an optional integration that maps to a registry
+principal, never a dependency of the request path.
+
+## DEC-2: YouTrack is an external connector, not a registry module
+
+Projection, app bridge, YouTrack-group policy and external YouTrack bindings
+change for YouTrack reasons, not for specification reasons. Keeping them out of
+the registry image and process means YouTrack can be upgraded, disabled or
+removed without touching registry startup, tests or availability.
+
+## DEC-3: Integrations consume the public contract
+
+The connector is an ordinary MCP client with a registry-issued token. There is
+no internal call into registry modules, no projection hook in the write pipeline
+and no YouTrack-specific route; freshness and retry are connector concerns.
+
+## Retired
+
+- YouTrack-backed authentication and group-derived roles/scopes (FR-8, NFR-SECURITY-1): replaced by registry-issued tokens (FR-20).
+- App-bridge signature recognition and `X-Spec-User` handling in the registry: the app reaches the registry through the connector.
+- External YouTrack IdP bindings and their tables in the registry store: owned by the connector.
+- Tracker projection, schema provisioning and YouTrack environment in the registry: owned by the connector (`youtrack-visualization`, `youtrack-spec-delivery`).
+
