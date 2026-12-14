@@ -27,3 +27,8 @@ The MCP row does not fail the profile when the registry is unavailable (`failOnS
 ## Verification
 
 The verifier proves exact generated layout, byte equality, hashes, patch rows, exports, and dependency-free imports. The opt-in e2e packs and installs the tarball into a temporary headless DSH profile, connects to a stub Streamable HTTP registry, and asserts nine tools, bearer authentication, gate denials, `PROJECT_REQUIRED` with a legacy binding, a successful project-scoped call, and an unchanged workspace.
+
+
+## Boundary: registry credential, no YouTrack dependency
+
+DSH is an MCP client of the registry. It resolves one bearer credential through the DSH credential store: a registry-issued token for a registry principal. It holds no YouTrack credential and makes no YouTrack request; the access gate, project context, diagnostics and query/skill surface are independent of YouTrack and of the optional YouTrack connector. The registry checks the token locally, so a stopped connector or unreachable YouTrack cannot break an already-configured DSH session. Missing or rejected credentials are reported as such; the layer never mints, substitutes or falls back to another credential.

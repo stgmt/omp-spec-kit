@@ -72,3 +72,8 @@
 **Given** a headless DSH profile with an older installed plugin and existing user settings
 **When** a newer stable GitHub release is published
 **Then** the plugin updates itself without a manual installation and the existing user settings remain unchanged.
+
+
+## AC-10.1: Registry-issued credentials
+
+Given a DSH profile whose credential store resolves a registry-issued bearer token and no YouTrack credential, when the agent calls a specification tool, then the registry authenticates the token and the tool succeeds; when YouTrack and its connector are stopped, the same call still succeeds; when the token is missing, the MCP row does not connect and diagnostics name the missing credential reference; DSH makes no request to YouTrack.
