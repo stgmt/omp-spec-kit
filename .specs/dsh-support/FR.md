@@ -54,3 +54,10 @@ The repository SHALL generate the copied upstream classifier graph and the three
 After installation, the DSH plugin SHALL detect a newer stable GitHub release and install it automatically through the host plugin manager without requiring the user to download or install the release. Existing project bindings and user settings SHALL remain intact.
 
 **Acceptance:** [AC-9.1](ACCEPTANCE_CRITERIA.md#ac-91-automatic-release-update)
+
+
+## FR-10: Use a registry-issued credential without a YouTrack dependency
+
+The bundle SHALL resolve a registry-issued bearer credential (FR-2) and SHALL NOT require, read or verify a YouTrack token or contact YouTrack. Project resolution, the MCP client row, the access gate and diagnostics SHALL keep working with YouTrack and its connector stopped. A missing, expired or revoked token SHALL surface as a registry authentication failure in diagnostics without minting, substituting or falling back to another credential. Obtaining a registry token for a user is the optional YouTrack connector's responsibility, not the DSH layer's.
+
+**Acceptance:** [AC-10.1](ACCEPTANCE_CRITERIA.md#ac-101-registry-issued-credentials)
