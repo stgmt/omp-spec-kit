@@ -153,12 +153,25 @@ external identity provider.
 ## Access state
 
 The service store (SQLite) holds principals and grants — login, role, allowed
-project scopes — and token records: the SHA-256 hash of the bearer value, its
-principal, issuance time, optional expiry and revocation. The clear token is
-returned once at issuance and never stored. Authentication is a local lookup
-(hash → active principal → role and scopes); it never calls a network service.
-Owners issue and revoke tokens through the owner-authorized administration
-path; local bootstrap uses a locally supplied owner credential.
+project scopes, revocation — and token records: the SHA-256 hash of the bearer
+value, its principal, issuance time, optional expiry and revocation. The clear
+token is returned once at issuance and never stored, logged or audited.
+Authentication is a local lookup (hash → non-revoked/non-expired token → active
+principal → current role and scopes); it never calls a network service. A token
+has no independent grant, so changing a principal's grant applies immediately;
+revoking a principal revokes all of its tokens, and rotating a token issues a
+replacement and revokes the previous id atomically. Registry access requires
+SQLite and fails closed without it; the JSONL store is never used for auth.
+
+Owner-only HTTP administration (`POST/GET/DELETE /access/principals`,
+`POST/GET/DELETE /access/tokens`, `POST /access/tokens/:id/rotate`) performs all
+principal/token mutations and audits each mutation with actor, operation and
+result (target login/token id), never with the clear token. Local bootstrap uses
+a locally supplied owner credential and seeds an owner principal and token when
+present; it is not revived by the same value after revocation/expiry, rotates
+with a new value, and its removal revokes the bootstrap token while keeping the
+principal and normal tokens. Existing SQLite token rows are migrated by seeding
+one principal per login from the newest token.
 
 ## Boundary: optional YouTrack connector
 
@@ -203,4 +216,3 @@ and no YouTrack-specific route; freshness and retry are connector concerns.
 - App-bridge signature recognition and `X-Spec-User` handling in the registry: the app reaches the registry through the connector.
 - External YouTrack IdP bindings and their tables in the registry store: owned by the connector.
 - Tracker projection, schema provisioning and YouTrack environment in the registry: owned by the connector (`youtrack-visualization`, `youtrack-spec-delivery`).
-

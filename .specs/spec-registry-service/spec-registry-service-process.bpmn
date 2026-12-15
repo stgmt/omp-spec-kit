@@ -36,17 +36,19 @@
     <bpmn:startEvent id="Start_Need" name="Клиент готов работать со спецификацией">
       <bpmn:outgoing>Flow_1</bpmn:outgoing>
     </bpmn:startEvent>
-    <bpmn:task id="Task_Grants" name="Выдать принципалу роль и scopes">
+    <bpmn:task id="Task_Grants" name="Owner API: создать/изменить принципала и гранты (аудит)">
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-20" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:FR-21" kind="REFS"/>
     </bpmn:extensionElements>
       <bpmn:incoming>Flow_1</bpmn:incoming>
       <bpmn:outgoing>Flow_2</bpmn:outgoing>
     </bpmn:task>
-    <bpmn:task id="Task_Token" name="Выпустить registry-токен">
+    <bpmn:task id="Task_Token" name="Owner API: выпустить, ротировать или отозвать токен (аудит, SQLite)">
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-20" kind="COVERS"/>
         <omp:trace ref="spec-registry-service:AC-20.1" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:FR-21" kind="REFS"/>
     </bpmn:extensionElements>
       <bpmn:incoming>Flow_2</bpmn:incoming>
       <bpmn:outgoing>Flow_3</bpmn:outgoing>
@@ -58,23 +60,25 @@
       <bpmn:incoming>Flow_3</bpmn:incoming>
       <bpmn:outgoing>Flow_4</bpmn:outgoing>
     </bpmn:task>
-    <bpmn:task id="Task_VerifyToken" name="Проверить registry-токен">
+    <bpmn:task id="Task_VerifyToken" name="Проверить registry-токен: hash, срок и отзыв">
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-8" kind="COVERS"/>
-        <omp:trace ref="spec-registry-service:FR-20" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:FR-20" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:FR-21" kind="REFS"/>
         <omp:trace ref="spec-registry-service:AC-21.1" kind="REFS"/>
     </bpmn:extensionElements>
       <bpmn:incoming>Flow_4</bpmn:incoming>
       <bpmn:outgoing>Flow_5</bpmn:outgoing>
     </bpmn:task>
-    <bpmn:task id="Task_ResolveGrants" name="Определить роль и scopes принципала">
+    <bpmn:task id="Task_ResolveGrants" name="Прочитать активного принципала и его текущие роль/scopes из SQLite">
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-8" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:FR-20" kind="REFS"/>
     </bpmn:extensionElements>
       <bpmn:incoming>Flow_5</bpmn:incoming>
       <bpmn:outgoing>Flow_6</bpmn:outgoing>
     </bpmn:task>
-    <bpmn:exclusiveGateway id="Gateway_Access" name="Запрос допущен?">
+    <bpmn:exclusiveGateway id="Gateway_Access" name="Токен и принципал действительны, роль и scope покрывают запрос?">
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-8" kind="REFS"/>
         <omp:trace ref="spec-registry-service:DMN-1" kind="REFS"/>
@@ -181,7 +185,7 @@
     <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_Call" targetRef="Task_VerifyToken"/>
     <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_VerifyToken" targetRef="Task_ResolveGrants"/>
     <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_ResolveGrants" targetRef="Gateway_Access"/>
-    <bpmn:sequenceFlow id="Flow_7" name="токен недействителен" sourceRef="Gateway_Access" targetRef="End_Unauthorized">
+    <bpmn:sequenceFlow id="Flow_7" name="токен или принципал недействителен/отозван" sourceRef="Gateway_Access" targetRef="End_Unauthorized">
       <bpmn:extensionElements>
           <omp:trace ref="spec-registry-service:DMN-1#R1" kind="REFS"/>
       </bpmn:extensionElements>

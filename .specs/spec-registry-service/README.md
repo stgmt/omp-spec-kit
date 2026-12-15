@@ -15,9 +15,9 @@ It does not own: kernel document semantics (inherited), the plugin's OMP host-si
 ## Public states
 
 - **DONE (phase 1 + TASK-11):** service core (mount manager, `POST /mcp` on the official MCP SDK, write path with bot-pushed commits, `node:sqlite` store, `/registry` + `/drift`, coalescing sync), compose stack.
-- **SUPERSEDED:** YouTrack-backed authN/Z with group-derived roles (TASK-12) is replaced by registry-issued tokens and grants (FR-20) and the optional YouTrack connector (FR-21); the YouTrack integration moves behind a separate compose profile.
+- **DONE (4.1.0):** registry-issued principals, grants and tokens (FR-20) replace YouTrack-backed authN/Z with group-derived roles; tokens inherit their principal's role/scopes, principal revocation cascades to all tokens, and owner administration is audited. Registry auth requires SQLite and fails closed without it. The YouTrack provider, IdP/onboarding/projection code, tables, routes and configuration are removed from the registry core (FR-21); YouTrack is an external optional connector.
 - **DONE (TASK-7):** managed projects resolve `omp-spec-kit` to the stack endpoint (`type: "http"`) through an OMP-native definition that wins over the plugin's local declaration; the shipped payload keeps stdio for unmanaged checkouts (`config/omp-managed.mcp.json.example`, `scripts/probe-managed-remote.mjs`).
-- **NEXT:** decouple registry auth, onboarding and projection from YouTrack (FR-20, FR-21), then move the YouTrack connector out of the registry image.
+- **NEXT:** move the separate YouTrack connector to its own repository/process if it is still needed; the registry core keeps only its public MCP/HTTP contract with registry-issued credentials.
 - **DONE (3.0.0):** `spec_branch` creates orphan canonical/work branches and merges unmerged work under the project lock; `GET /status` and `mcp_preflight.setup` report setup-required per project.
 - **DONE (3.0.0 migration):** omp-spec-kit's 10 specs live on orphan `spec-<slug>` branches of `stgmt/omp-spec-kit`; `main` carries no `.specs/` — code gates run against the frozen fixture and the live corpus is checked through the registry (`npm run check:corpus:remote`).
 - **LATER:** external consumer pins (TASK-15), external-consumer spec packs (registry Option B/OCI).

@@ -68,17 +68,17 @@ Feature: User stories
       Then every envelope matches the stdio contract field-for-field
     @id:SCEN-verified-identity
     Scenario: Identity is verified, never asserted
-      Given a request arrives with a caller-supplied X-Spec-Author header
-      When the service authenticates the caller against the live YouTrack
-      Then the header value is ignored and logged as a warning
-      And the commit trailer and access log carry the verified YouTrack login
+      Given a request arrives with a caller-supplied X-Spec-Author header and a registry-issued bearer token
+      When the service authenticates the caller from its SQLite principal/token store
+      Then the header value is ignored
+      And the commit trailer and access log carry the verified registry principal login
     @id:SCEN-role-gates
     Scenario: Roles gate operations
-      Given a user whose role groups resolve to "reader"
-      When the user lists tools
+      Given a registry principal whose role is "reader"
+      When the caller lists tools
       Then no write tool is listed
       And a write attempt is refused as requiring the writer role
-      When an owner forces a write over another user's active claim
+      When an owner principal forces a write over another principal's active claim
       Then the write is applied and the forced override is logged
 
   @story:US-3
@@ -161,4 +161,3 @@ Feature: User stories
       Given the service is stopped
       When the operator reads the bound project repositories
       Then every spec-<slug> branch tree validates offline with the kernel rules
-
