@@ -37,3 +37,8 @@
 **WHEN** any specification tool is called for it
 **THEN** the call SHALL be refused with a registration requirement and the action from FR-2
 **AND** no tool SHALL serve that corpus locally
+
+
+## AC-6.1: Registration is independent of YouTrack
+
+Given the registry with YouTrack and the connector stopped and a principal holding a registry-issued owner or writer token, when the principal registers a project and creates its first specification, then registration succeeds and the response reports the binding and the single next action; when the token is missing or its role does not permit registration, then the refusal names the credential or role repair and no binding is written; no registry request makes an outbound call to YouTrack.
