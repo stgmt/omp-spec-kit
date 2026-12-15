@@ -196,7 +196,7 @@ export function createServiceApp({ mounts, authenticate, serviceOps = {}, servic
   // (writer/reader) must not reach them.
   const ownerGate = (req, res, next) => {
     if (req.ctx?.role !== "owner") {
-      res.status(403).json({ error: "FORBIDDEN_ROLE", message: `projection ops require the owner role (caller role: ${req.ctx?.role ?? "none"})` });
+      res.status(403).json({ error: "FORBIDDEN_ROLE", message: `owner role required (caller role: ${req.ctx?.role ?? "none"})` });
       return;
     }
     next();
@@ -221,6 +221,51 @@ export function createServiceApp({ mounts, authenticate, serviceOps = {}, servic
       res.json(await endpoints.projectionSync(req.ctx));
     } catch (error) {
       res.status(500).json({ error: "projection sync failed", message: String(error?.message ?? error) });
+    }
+  });
+
+  // Registry-issued access administration: owner-only. The issued token is
+  // returned once and never stored in clear text.
+  app.post("/access/tokens", authGate, ownerGate, async (req, res) => {
+    if (typeof endpoints.accessIssue !== "function") {
+      res.status(501).json({ error: "ACCESS_NOT_CONFIGURED", message: "registry-issued access is not enabled for this deployment" });
+      return;
+    }
+    try {
+      const issued = await endpoints.accessIssue({
+        login: req.body?.login,
+        role: req.body?.role,
+        projects: req.body?.projects,
+        ttlMinutes: req.body?.ttlMinutes,
+        createdBy: req.ctx?.identity?.login ?? null,
+      });
+      res.status(201).json(issued);
+    } catch (error) {
+      const status = Number.isSafeInteger(error?.status) ? error.status : 500;
+      res.status(status).json({ error: error?.code ?? "ACCESS_ISSUE_FAILED", message: String(error?.message ?? error) });
+    }
+  });
+  app.get("/access/tokens", authGate, ownerGate, async (_req, res) => {
+    if (typeof endpoints.accessList !== "function") {
+      res.status(501).json({ error: "ACCESS_NOT_CONFIGURED", message: "registry-issued access is not enabled for this deployment" });
+      return;
+    }
+    try {
+      res.json({ tokens: await endpoints.accessList() });
+    } catch (error) {
+      res.status(500).json({ error: "ACCESS_LIST_FAILED", message: String(error?.message ?? error) });
+    }
+  });
+  app.delete("/access/tokens/:id", authGate, ownerGate, async (req, res) => {
+    if (typeof endpoints.accessRevoke !== "function") {
+      res.status(501).json({ error: "ACCESS_NOT_CONFIGURED", message: "registry-issued access is not enabled for this deployment" });
+      return;
+    }
+    try {
+      res.json(await endpoints.accessRevoke({ id: req.params.id }));
+    } catch (error) {
+      const status = Number.isSafeInteger(error?.status) ? error.status : 500;
+      res.status(status).json({ error: error?.code ?? "ACCESS_REVOKE_FAILED", message: String(error?.message ?? error) });
     }
   });
 
@@ -261,6 +306,14 @@ export function createServiceApp({ mounts, authenticate, serviceOps = {}, servic
   // External IdP bindings (TASK-13): probe/bind/unbind a customer's own
   // YouTrack. The minted bridge secret is returned once on bind, wrapped in
   // the install instructions for their app settings.
+  app.use("/idp", (_req, res, next) => {
+    const wired = ["idpBindings", "idpBind", "idpProbe", "idpUnbind"].every((name) => typeof endpoints[name] === "function");
+    if (!wired) {
+      res.status(501).json({ error: "IDP_NOT_CONFIGURED", message: "external IdP bindings are not enabled for this registry" });
+      return;
+    }
+    next();
+  });
   app.get("/idp/bindings", authGate, async (req, res) => {
     try {
       res.json(await endpoints.idpBindings(req.ctx));

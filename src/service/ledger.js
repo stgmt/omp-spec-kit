@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 
@@ -115,6 +116,17 @@ CREATE TABLE IF NOT EXISTS idp_credentials (
   tenant TEXT PRIMARY KEY,
   service_token_enc TEXT NOT NULL,
   created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS access_tokens (
+  id TEXT PRIMARY KEY,
+  login TEXT NOT NULL,
+  role TEXT NOT NULL,
+  projects TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  issued_at TEXT NOT NULL,
+  expires_at TEXT,
+  revoked_at TEXT,
+  created_by TEXT
 );
 `;
 
@@ -419,6 +431,36 @@ class SqliteStore {
     this.db.prepare("DELETE FROM idp_credentials WHERE tenant = ?").run(tenant);
   }
 
+  putAccessToken(record) {
+    this.db.prepare(
+      "INSERT INTO access_tokens (id, login, role, projects, token_hash, issued_at, expires_at, revoked_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(id) DO UPDATE SET login = excluded.login, role = excluded.role, projects = excluded.projects, token_hash = excluded.token_hash, issued_at = excluded.issued_at, expires_at = excluded.expires_at, revoked_at = excluded.revoked_at, created_by = excluded.created_by",
+    ).run(record.id, record.login, record.role, JSON.stringify(record.projects), record.tokenHash, record.issuedAt, record.expiresAt ?? null, record.revokedAt ?? null, record.createdBy ?? null);
+  }
+
+  getAccessTokenByHash(tokenHash) {
+    const row = this.db.prepare("SELECT id, login, role, projects, token_hash, issued_at, expires_at, revoked_at, created_by FROM access_tokens WHERE token_hash = ?").get(tokenHash);
+    if (!row) return null;
+    return {
+      id: row.id, login: row.login, role: row.role, projects: JSON.parse(row.projects),
+      tokenHash: row.token_hash, issuedAt: row.issued_at, expiresAt: row.expires_at,
+      revokedAt: row.revoked_at, createdBy: row.created_by,
+    };
+  }
+
+  listAccessTokens() {
+    return this.db.prepare("SELECT id, login, role, projects, issued_at, expires_at, revoked_at, created_by FROM access_tokens ORDER BY issued_at DESC").all()
+      .map((row) => ({
+        id: row.id, login: row.login, role: row.role, projects: JSON.parse(row.projects),
+        issuedAt: row.issued_at, expiresAt: row.expires_at, revokedAt: row.revoked_at, createdBy: row.created_by,
+      }));
+  }
+
+  revokeAccessToken(id, revokedAt = new Date().toISOString()) {
+    const info = this.db.prepare("UPDATE access_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").run(revokedAt, id);
+    return Number(info.changes) > 0;
+  }
+
   logAccess(entry) {
     this.db.prepare("INSERT INTO access_log (ts, login, role, tenant, project, op, spec, request_id, result) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(entry.ts ?? new Date().toISOString(), entry.login ?? null, entry.role ?? null, entry.tenant ?? null, entry.project ?? null, entry.op ?? null, entry.spec ?? null, entry.requestId ?? null, entry.result ?? null);
@@ -435,7 +477,7 @@ class SqliteStore {
   }
 }
 
-class JsonlStore {
+export class JsonlStore {
   constructor(file, state) {
     this.file = file;
     this.state = state;
@@ -443,18 +485,23 @@ class JsonlStore {
   }
 
   static async open(file) {
-    let state = { claims: [], ledger: [], access_log: [], repo_bindings: [], repo_credentials: [], project_registrations: [], idp_bindings: [], idp_credentials: [] };
+    let state = { claims: [], ledger: [], access_log: [], repo_bindings: [], repo_credentials: [], project_registrations: [], idp_bindings: [], idp_credentials: [], access_tokens: [] };
     try {
       state = { ...state, ...JSON.parse(await readFile(file, "utf8")) };
     } catch {}
+    if (!Array.isArray(state.access_tokens)) state.access_tokens = [];
     return new JsonlStore(file, state);
   }
 
   async persist() {
+    this.persistSync();
+  }
+
+  persistSync() {
     const tmp = `${this.file}.tmp`;
-    await mkdir(path.dirname(this.file), { recursive: true });
-    await writeFile(tmp, JSON.stringify(this.state, null, 2));
-    await rename(tmp, this.file);
+    mkdirSync(path.dirname(this.file), { recursive: true });
+    writeFileSync(tmp, JSON.stringify(this.state, null, 2));
+    renameSync(tmp, this.file);
   }
 
   getClaim(key) {
@@ -604,6 +651,35 @@ class JsonlStore {
   deleteIdpCredential(tenant) {
     this.state.idp_credentials = this.state.idp_credentials.filter((c) => c.tenant !== tenant);
     return this.persist();
+  }
+
+  putAccessToken(record) {
+    const existing = this.state.access_tokens.find((token) => token.id === record.id);
+    const value = {
+      id: record.id, login: record.login, role: record.role, projects: [...record.projects],
+      tokenHash: record.tokenHash, issuedAt: record.issuedAt, expiresAt: record.expiresAt ?? null,
+      revokedAt: record.revokedAt ?? null, createdBy: record.createdBy ?? null,
+    };
+    if (existing) Object.assign(existing, value);
+    else this.state.access_tokens.push(value);
+    this.persistSync();
+    return true;
+  }
+
+  getAccessTokenByHash(tokenHash) {
+    return this.state.access_tokens.find((token) => token.tokenHash === tokenHash) ?? null;
+  }
+
+  listAccessTokens() {
+    return this.state.access_tokens.map(({ tokenHash, ...metadata }) => metadata);
+  }
+
+  revokeAccessToken(id, revokedAt = new Date().toISOString()) {
+    const token = this.state.access_tokens.find((entry) => entry.id === id);
+    if (!token || token.revokedAt !== null) return false;
+    token.revokedAt = revokedAt;
+    this.persistSync();
+    return true;
   }
 
   logAccess(entry) {

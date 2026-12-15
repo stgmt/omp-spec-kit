@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { GitClient, botIdentityFromEnv } from "./git.js";
 import { loadProjectsConfig, MountManager, ConfigError } from "./mounts.js";
 import { createYouTrackAuth } from "./auth.js";
+import { createRegistryAccess } from "./access.js";
 import { createServiceApp } from "./http.js";
 import { createClaimStore } from "./claims.js";
 import { createClaimOps, CLAIM_CONTRACTS } from "./ops/claim.js";
@@ -84,11 +85,14 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
   // deleting an existing field, and a refusal (no admin rights) is reported
   // through mcp_preflight instead of failing the start. The promise is the
   // projection's gate: the first pass waits for it instead of racing it.
-  const projectionEnabled = env.SPEC_REGISTRY_PROJECTION === "1" || env.SPEC_REGISTRY_PROJECTION === "true";
+  const youtrackAuth = config.auth.mode === "youtrack" ? config.auth : null;
+  const projectionRequested = env.SPEC_REGISTRY_PROJECTION === "1" || env.SPEC_REGISTRY_PROJECTION === "true";
+  if (projectionRequested && youtrackAuth === null) logger("projection requires auth.mode youtrack; disabled for registry-issued access");
+  const projectionEnabled = projectionRequested && youtrackAuth !== null;
   const trackerProvisioner = projectionEnabled
     ? createTrackerProvisioner({
-        baseUrl: env.SPEC_REGISTRY_YT_URL ?? config.auth.youtrack.baseUrl,
-        token: env.SPEC_REGISTRY_YT_SERVICE_TOKEN ?? config.auth.youtrack.serviceToken,
+        baseUrl: env.SPEC_REGISTRY_YT_URL ?? youtrackAuth.youtrack.baseUrl,
+        token: env.SPEC_REGISTRY_YT_SERVICE_TOKEN ?? youtrackAuth.youtrack.serviceToken,
         projectShortName: env.SPEC_REGISTRY_YT_PROJECT ?? "SPEC",
         enabled: env.SPEC_REGISTRY_TRACKER_PROVISION !== "0",
         log: logger,
@@ -100,18 +104,14 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
         return null;
       })
     : null;
-  // Tracker projection is opt-in: deployments without a YouTrack write target
-  // (pure MCP service) leave it off; the demo stack enables it via env.
-  // Created before repos: bind/unbind callbacks below trigger re-projection.
+  // Tracker projection is opt-in and requires the legacy YouTrack provider.
+  // Pure registry deployments leave it off and have no YouTrack dependency.
   const projection = projectionEnabled
     ? createProjection({
         mounts,
-        baseUrl: env.SPEC_REGISTRY_YT_URL ?? config.auth.youtrack.baseUrl,
-        serviceToken: env.SPEC_REGISTRY_YT_SERVICE_TOKEN ?? config.auth.youtrack.serviceToken,
+        baseUrl: env.SPEC_REGISTRY_YT_URL ?? youtrackAuth.youtrack.baseUrl,
+        serviceToken: env.SPEC_REGISTRY_YT_SERVICE_TOKEN ?? youtrackAuth.youtrack.serviceToken,
         projectShortName: env.SPEC_REGISTRY_YT_PROJECT ?? "SPEC",
-        // Shared with any manual spec-graph-sync/listener run: both sides must
-        // sign the committed marker with the same secret (env → key file →
-        // derived) or writeback ownership checks silently never verify.
         markerSecret: resolveMarkerSecret({ env, secretsKey, logger }),
         readyGate: trackerReady,
         logger,
@@ -121,7 +121,7 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
   // Registration clones in the background: the tool call queues it and reports
   // the phase, so nothing waits on a repository clone inside a request.
   const registrationJobs = createRegistrationJobs({ repos, store, logger });
-  const idpManager = createIdpManager({
+  const idpManager = youtrackAuth === null ? null : createIdpManager({
     store, config, secretsKey, logger,
     // The IdP binder provisions the tenant's specs repo in the same act — an
     // external project without a repo binding refuses all data operations.
@@ -132,19 +132,21 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
   // operator config. Self-service registrations are configured by the act of
   // registering: the project exists on this deployment from that moment, but it
   // only enters the scope of the login that registered it.
-  mounts.extraProjects = () => [...idpManager.projectScopes(), ...mounts.registeredProjects()];
-  const auth = createYouTrackAuth({
-    youtrack: {
-      baseUrl: env.SPEC_REGISTRY_YT_URL ?? config.auth.youtrack.baseUrl,
-      serviceToken: env.SPEC_REGISTRY_YT_SERVICE_TOKEN ?? config.auth.youtrack.serviceToken,
-    },
-    appBridgeToken: env.SPEC_REGISTRY_APP_BRIDGE_TOKEN ?? config.auth.appBridgeToken,
-    tenants: config.tenants,
-    roleGroups: config.auth.roleGroups,
-    idps: { list: () => idpManager.listActiveIdps() },
-    cacheTtlMs: Number(env.SPEC_REGISTRY_AUTH_CACHE_MS ?? 60_000),
-    logger,
-  });
+  mounts.extraProjects = () => [...(idpManager?.projectScopes() ?? []), ...mounts.registeredProjects()];
+  const auth = youtrackAuth === null
+    ? createRegistryAccess({ store, projects: config.projects, env, logger })
+    : createYouTrackAuth({
+        youtrack: {
+          baseUrl: env.SPEC_REGISTRY_YT_URL ?? youtrackAuth.youtrack.baseUrl,
+          serviceToken: env.SPEC_REGISTRY_YT_SERVICE_TOKEN ?? youtrackAuth.youtrack.serviceToken,
+        },
+        appBridgeToken: env.SPEC_REGISTRY_APP_BRIDGE_TOKEN ?? youtrackAuth.appBridgeToken,
+        tenants: config.tenants,
+        roleGroups: youtrackAuth.roleGroups,
+        idps: { list: () => idpManager.listActiveIdps() },
+        cacheTtlMs: Number(env.SPEC_REGISTRY_AUTH_CACHE_MS ?? 60_000),
+        logger,
+      });
   const claims = createClaimStore({ store });
   const claimOps = createClaimOps({ claims, mounts });
   const registryIndex = ({ scope }) => buildRegistryIndex({ mounts, claims, ledger: store ?? { getLedger: () => [] }, scope });
@@ -368,7 +370,9 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
     };
   };
   const writePath = createWritePipeline({ mounts, claims, identity, logger, publish: publisher, projection, branchManager });
-  const onboarding = createOnboarding({ config, audit: (entry) => store?.logAccess?.(entry), logger, idps: { list: () => idpManager.listActiveIdps() } });
+  const onboarding = youtrackAuth === null
+    ? null
+    : createOnboarding({ config, audit: (entry) => store?.logAccess?.(entry), logger, idps: { list: () => idpManager.listActiveIdps() } });
   const versionedReads = createVersionedReads({ mounts, store });
   let sync = null;
   if (syncIntervalMs > 0) {
@@ -408,35 +412,44 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
     wrappers: { specPatch: writePath.specPatch, documents: versionedReads, catalog: catalogBranches, mcpPreflight: preflightSetup },
     endpoints: {
       me: (ctx) => repos.me(ctx),
-      onboarding: async (input) => {
-        // Bring-your-own specs repo at onboarding: the caller's project is
-        // bound to their repository before the agent token is minted, so
-        // specs never land in the operator's shared repo by default.
-        if (input.repo && typeof input.repo === "object") {
-          const project = input.repo.project ?? input.project ?? input.ctx?.defaultScope ?? null;
-          if (typeof project !== "string" || project.length === 0) {
-            const error = new Error("repo.project or a caller default scope is required to bind a specs repo at onboarding");
-            error.status = 400;
-            error.code = "REPO_PROJECT_REQUIRED";
-            throw error;
+      ...(onboarding === null ? {} : {
+        onboarding: async (input) => {
+          // Bring-your-own specs repo at onboarding: the caller's project is
+          // bound to their repository before the agent token is minted, so
+          // specs never land in the operator's shared repo by default.
+          if (input.repo && typeof input.repo === "object") {
+            const project = input.repo.project ?? input.project ?? input.ctx?.defaultScope ?? null;
+            if (typeof project !== "string" || project.length === 0) {
+              const error = new Error("repo.project or a caller default scope is required to bind a specs repo at onboarding");
+              error.status = 400;
+              error.code = "REPO_PROJECT_REQUIRED";
+              throw error;
+            }
+            await repos.bind({ ctx: input.ctx, project, repoUrl: input.repo.url, branch: input.repo.branch, token: input.repo.token, username: input.repo.username, migrate: input.repo.migrate });
           }
-          await repos.bind({ ctx: input.ctx, project, repoUrl: input.repo.url, branch: input.repo.branch, token: input.repo.token, username: input.repo.username, migrate: input.repo.migrate });
-        }
-        return onboarding.issueToken(input);
-      },
-      idpBindings: (ctx) => idpManager.bindings(ctx),
-      // Loopback bootstrap: the route has already proven the caller is on this
-      // host and that the operator opted in. The login is resolved through the
-      // same IdP lookup an authenticated request uses, then the ordinary
-      // onboarding issuer mints that user's agent token.
-      localToken: async ({ login, serviceUrl }) => {
-        const ctx = await auth.resolveLogin(login);
-        const issued = await onboarding.issueToken({ ctx, serviceUrl });
-        return { token: issued.token, login: issued.login };
-      },
-      idpBind: (input) => idpManager.bind(input),
-      idpProbe: (input) => idpManager.probe(input),
-      idpUnbind: (input) => idpManager.unbind(input),
+          return onboarding.issueToken(input);
+        },
+        // Loopback bootstrap: the route has already proven the caller is on this
+        // host and that the operator opted in. The login is resolved through the
+        // same IdP lookup an authenticated request uses, then the ordinary
+        // onboarding issuer mints that user's agent token.
+        localToken: async ({ login, serviceUrl }) => {
+          const ctx = await auth.resolveLogin(login);
+          const issued = await onboarding.issueToken({ ctx, serviceUrl });
+          return { token: issued.token, login: issued.login };
+        },
+      }),
+      ...(idpManager === null ? {} : {
+        idpBindings: (ctx) => idpManager.bindings(ctx),
+        idpBind: (input) => idpManager.bind(input),
+        idpProbe: (input) => idpManager.probe(input),
+        idpUnbind: (input) => idpManager.unbind(input),
+      }),
+      ...(auth.mode === "registry" ? {
+        accessIssue: (input) => auth.issueToken(input),
+        accessList: () => auth.listTokens(),
+        accessRevoke: (input) => auth.revokeToken(input.id),
+      } : {}),
       // Ops surface for the tracker projection: sync on demand (reconcile a
       // manual tracker cleanup, force a v-bump rewrite) and inspect the loop.
       projectionSync: () => (projection ? projection.syncOnce().then(() => projection.status()) : Promise.resolve({ enabled: false })),

@@ -280,6 +280,15 @@ export function createYouTrackAuth({ youtrack, appBridgeToken, tenants, roleGrou
 /** Config validation for the auth block; throws AuthConfigError on any gap. */
 export function parseAuthConfig(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new AuthConfigError("auth configuration is required; the service never runs unauthenticated");
+  const mode = raw.mode ?? (raw.youtrack ? "youtrack" : null);
+  if (mode === null) throw new AuthConfigError('auth.mode is required ("registry" for registry-issued access, or "youtrack" for the legacy provider)');
+  if (mode === "registry") {
+    if (raw.youtrack !== undefined || raw.appBridge !== undefined || raw.roleGroups !== undefined) {
+      throw new AuthConfigError("auth.mode registry does not accept YouTrack fields; use auth.mode youtrack for the legacy provider");
+    }
+    return { mode: "registry" };
+  }
+  if (mode !== "youtrack") throw new AuthConfigError(`auth.mode must be "registry" or "youtrack" (got ${String(mode)})`);
   const { youtrack, appBridge, roleGroups } = raw;
   if (!youtrack || typeof youtrack.baseUrl !== "string" || youtrack.baseUrl.length === 0) throw new AuthConfigError("auth.youtrack.baseUrl is required");
   let baseUrl;
@@ -310,6 +319,7 @@ export function parseAuthConfig(raw) {
   }
   if (Object.values(normalizedRoles).every((groups) => groups.length === 0)) throw new AuthConfigError("auth.roleGroups must define at least one group across owner/writer/reader");
   return {
+    mode: "youtrack",
     youtrack: { baseUrl: baseUrl.toString().replace(/\/+$/, ""), serviceToken: youtrack.serviceToken },
     appBridgeToken: appBridge.token,
     roleGroups: normalizedRoles,
