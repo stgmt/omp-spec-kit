@@ -7,7 +7,16 @@ Feature: Project registration
     Actor: An authorized principal or agent
     Goal: Register an unregistered project and create its first specification
     Benefit: A project becomes usable through the registry without a manual tracker step
-
+    Outcome: unknown-project-diagnosis | An unknown project is diagnosed with one action
+    Outcome: registration | Registration is authorized, bound or reported unchanged
+    Outcome: first-spec-bootstrap | The first specification is bootstrapped
+    Outcome: credential-diagnosis | A rejected credential names the repair
+    Outcome: no-local-fallback | No registry-less fallback exists
+    ScenarioRef: unknown-project-diagnosis | SCEN-unknown-project-diagnosis
+    ScenarioRef: registration | SCEN-registration
+    ScenarioRef: first-spec-bootstrap | SCEN-first-spec-bootstrap
+    ScenarioRef: credential-diagnosis | SCEN-credential-diagnosis
+    ScenarioRef: no-local-fallback | SCEN-no-local-fallback
     @feature1 @FR-1 @AC-1.1 @id:SCEN-unknown-project-diagnosis
     Scenario: An unknown project is diagnosed
       Given a call targeting a project the registry does not know
@@ -41,3 +50,4 @@ Feature: Project registration
       When any specification tool is called for it
       Then the call SHALL be refused with a registration requirement and one action
       And no tool SHALL serve that corpus locally
+
