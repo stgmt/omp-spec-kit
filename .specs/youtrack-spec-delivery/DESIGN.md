@@ -34,3 +34,8 @@ The diagnostic runs at session start. It checks the project corpus, `omp-spec-ki
 ## Evidence
 
 A clean-host E2E covers install → settings → attach → dashboard → second-user view; a fresh/upgrade/delete matrix; package digest/validation; and warning redaction.
+
+
+## Boundary: optional connector and registry-issued credential
+
+The Spec Graph app, its setup wizard and the YouTrack app bridge belong to the optional YouTrack connector, not to the spec registry core. The connector holds the YouTrack URL, service token and bridge secret; the registry knows none of them and has no YouTrack-specific route. The connector verifies a YouTrack user and obtains a scoped registry token through the owner-authorized administration contract; the app then uses that registry token as an ordinary MCP client. Delivery, setup health and dashboard provisioning are integration concerns; a stopped connector or an unreachable YouTrack cannot fail a registry request or invalidate an already-issued registry token.

@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:omp="https://omp.dev/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_youtrack-spec-delivery" targetNamespace="https://github.com/stgmt/omp-spec-kit/youtrack-spec-delivery">
+  <bpmn:process id="Process_delivery" name="Установка и настройка приложения YouTrack через коннектор" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_delivery">
+      <bpmn:lane id="Lane_App" name="YouTrack (приложение и администратор)">
+        <bpmn:flowNodeRef>Start_Install</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Install</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Configure</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_OpenDashboard</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Ready</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Connector" name="youtrack-connector (опциональный процесс)">
+        <bpmn:flowNodeRef>Task_VerifyUser</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Access</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Denied</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Degraded</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_RequestToken</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Provision</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Registry" name="spec-registryd (ядро реестра)">
+        <bpmn:flowNodeRef>Task_RegistryToken</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start_Install" name="Администратор начинает установку приложения">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:task id="Task_Install" name="Установить релиз приложения (ZIP или CLI)">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-spec-delivery:FR-1" kind="COVERS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Task_Configure" name="Указать endpoint и bridge-секрет коннектора">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-spec-delivery:FR-4" kind="REFS"/>
+        <omp:trace ref="youtrack-spec-delivery:FR-10" kind="COVERS"/>
+        <omp:trace ref="youtrack-spec-delivery:AC-10.1" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Task_VerifyUser" name="Проверить пользователя YouTrack и его группы">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-spec-delivery:FR-10" kind="COVERS"/>
+        <omp:trace ref="youtrack-spec-delivery:AC-10.1" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:exclusiveGateway id="Gateway_Access" name="Выдать registry-токен пользователю?">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-spec-delivery:FR-10" kind="REFS"/>
+        <omp:trace ref="youtrack-spec-delivery:DMN-1" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_4</bpmn:incoming>
+      <bpmn:outgoing>Flow_5</bpmn:outgoing>
+      <bpmn:outgoing>Flow_6</bpmn:outgoing>
+      <bpmn:outgoing>Flow_7</bpmn:outgoing>
+      <bpmn:outgoing>Flow_8</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_Denied" name="Доступ не выдан: пользователь или роль не разрешены">
+      <bpmn:incoming>Flow_5</bpmn:incoming>
+      <bpmn:incoming>Flow_6</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="End_Degraded" name="Деградация: registry недоступен, ядро не затронуто">
+      <bpmn:incoming>Flow_7</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:task id="Task_RequestToken" name="Запросить выпуск registry-токена для принципала">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-spec-delivery:FR-10" kind="COVERS"/>
+        <omp:trace ref="youtrack-spec-delivery:AC-10.1" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_8</bpmn:incoming>
+      <bpmn:outgoing>Flow_9</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Task_RegistryToken" name="Выпустить registry-токен через админ-контракт">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-spec-delivery:FR-10" kind="COVERS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_9</bpmn:incoming>
+      <bpmn:outgoing>Flow_10</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Task_Provision" name="Провижнить Spec Stack и spec-board">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-spec-delivery:FR-4" kind="COVERS"/>
+        <omp:trace ref="youtrack-spec-delivery:AC-10.1" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_10</bpmn:incoming>
+      <bpmn:outgoing>Flow_11</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Task_OpenDashboard" name="Открыть общий дашборд от имени пользователя">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-spec-delivery:FR-4" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_11</bpmn:incoming>
+      <bpmn:outgoing>Flow_12</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:endEvent id="End_Ready" name="Дашборд открыт, настройка завершена">
+      <bpmn:incoming>Flow_12</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_Install" targetRef="Task_Install"/>
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Install" targetRef="Task_Configure"/>
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_Configure" targetRef="Task_VerifyUser"/>
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_VerifyUser" targetRef="Gateway_Access"/>
+    <bpmn:sequenceFlow id="Flow_5" name="пользователь не подтверждён" sourceRef="Gateway_Access" targetRef="End_Denied">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-spec-delivery:DMN-1#R1" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">пользователь YouTrack не подтверждён</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_6" name="роль не разрешена" sourceRef="Gateway_Access" targetRef="End_Denied">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-spec-delivery:DMN-1#R2" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">пользователь YouTrack подтверждён, роль не разрешена</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_7" name="registry недоступен" sourceRef="Gateway_Access" targetRef="End_Degraded">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-spec-delivery:DMN-1#R4" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">пользователь YouTrack подтверждён, роль разрешена, registry недоступен</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_8" name="выдать токен" sourceRef="Gateway_Access" targetRef="Task_RequestToken">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-spec-delivery:DMN-1#R3" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">пользователь YouTrack подтверждён, роль разрешена, registry доступен</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_9" sourceRef="Task_RequestToken" targetRef="Task_RegistryToken"/>
+    <bpmn:sequenceFlow id="Flow_10" sourceRef="Task_RegistryToken" targetRef="Task_Provision"/>
+    <bpmn:sequenceFlow id="Flow_11" sourceRef="Task_Provision" targetRef="Task_OpenDashboard"/>
+    <bpmn:sequenceFlow id="Flow_12" sourceRef="Task_OpenDashboard" targetRef="End_Ready"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_delivery">
+    <bpmndi:BPMNPlane id="Plane_delivery" bpmnElement="Process_delivery">
+      <bpmndi:BPMNShape id="Lane_App_di" bpmnElement="Lane_App" isHorizontal="true">
+        <dc:Bounds x="40" y="20" width="1650" height="240"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Connector_di" bpmnElement="Lane_Connector" isHorizontal="true">
+        <dc:Bounds x="40" y="260" width="1650" height="240"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Registry_di" bpmnElement="Lane_Registry" isHorizontal="true">
+        <dc:Bounds x="40" y="500" width="1650" height="220"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_Install_di" bpmnElement="Start_Install">
+        <dc:Bounds x="60" y="120" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Install_di" bpmnElement="Task_Install">
+        <dc:Bounds x="130" y="100" width="220" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Configure_di" bpmnElement="Task_Configure">
+        <dc:Bounds x="420" y="100" width="240" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_VerifyUser_di" bpmnElement="Task_VerifyUser">
+        <dc:Bounds x="420" y="300" width="240" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Access_di" bpmnElement="Gateway_Access">
+        <dc:Bounds x="720" y="315" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Denied_di" bpmnElement="End_Denied">
+        <dc:Bounds x="820" y="290" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Degraded_di" bpmnElement="End_Degraded">
+        <dc:Bounds x="820" y="410" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RequestToken_di" bpmnElement="Task_RequestToken">
+        <dc:Bounds x="930" y="300" width="240" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RegistryToken_di" bpmnElement="Task_RegistryToken">
+        <dc:Bounds x="930" y="560" width="240" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Provision_di" bpmnElement="Task_Provision">
+        <dc:Bounds x="1250" y="300" width="240" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_OpenDashboard_di" bpmnElement="Task_OpenDashboard">
+        <dc:Bounds x="1250" y="100" width="260" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Ready_di" bpmnElement="End_Ready">
+        <dc:Bounds x="1580" y="120" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
+        <di:waypoint x="78" y="138"/>
+        <di:waypoint x="130" y="140"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
+        <di:waypoint x="350" y="140"/>
+        <di:waypoint x="420" y="140"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">
+        <di:waypoint x="540" y="180"/>
+        <di:waypoint x="540" y="300"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_4_di" bpmnElement="Flow_4">
+        <di:waypoint x="660" y="340"/>
+        <di:waypoint x="720" y="340"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_5_di" bpmnElement="Flow_5">
+        <di:waypoint x="745" y="315"/>
+        <di:waypoint x="838" y="308"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_6_di" bpmnElement="Flow_6">
+        <di:waypoint x="745" y="340"/>
+        <di:waypoint x="820" y="326"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_7_di" bpmnElement="Flow_7">
+        <di:waypoint x="745" y="350"/>
+        <di:waypoint x="838" y="428"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_8_di" bpmnElement="Flow_8">
+        <di:waypoint x="770" y="340"/>
+        <di:waypoint x="930" y="340"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_9_di" bpmnElement="Flow_9">
+        <di:waypoint x="1050" y="380"/>
+        <di:waypoint x="1050" y="560"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_10_di" bpmnElement="Flow_10">
+        <di:waypoint x="1170" y="600"/>
+        <di:waypoint x="1250" y="340"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_11_di" bpmnElement="Flow_11">
+        <di:waypoint x="1370" y="300"/>
+        <di:waypoint x="1380" y="180"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_12_di" bpmnElement="Flow_12">
+        <di:waypoint x="1510" y="140"/>
+        <di:waypoint x="1580" y="140"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

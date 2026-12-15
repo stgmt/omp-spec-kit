@@ -53,3 +53,10 @@ The release SHALL record a clean-host install, a second-user dashboard check, a 
 The app SHALL NOT declare `MAIN_MENU_ITEM`, add any item to the main left navigation, or expose the Spec Service page from an issue widget. The setup page SHALL be reachable only through the YouTrack Administration → Integrations submenu (`ADMINISTRATION_MENU_ITEM`); the dashboard board SHALL stay a read-only visualization with no setup link. The issue view SHALL keep only the read-only traceability panel. A package that declares a main-menu item or a `spec-service-panel` SHALL be rejected by the installer and by the package contract test.
 
 **Acceptance:** [AC-9.1](ACCEPTANCE_CRITERIA.md#ac-91-integrations-only), [AC-9.3](ACCEPTANCE_CRITERIA.md#ac-93-no-issue-view-setup-door)
+
+
+## FR-10: Delivery and setup run through the optional YouTrack connector
+
+The Spec Graph app and its setup flow SHALL belong to the optional YouTrack connector outside the registry core. The connector SHALL authenticate to the registry with a registry-issued credential and use only the registry's public MCP/HTTP contract; the registry SHALL NOT verify a YouTrack app-bridge signature, read a YouTrack service token or depend on YouTrack for delivery or setup. Stopping YouTrack or the connector SHALL NOT affect registry startup, authentication of registry tokens, reads, writes or publication. The app SHALL obtain a registry token for a YouTrack-verified user only through the connector's owner-authorized token exchange; a failed setup SHALL report the missing setting or unavailable connector without substituting another credential.
+
+**Acceptance:** [AC-10.1](ACCEPTANCE_CRITERIA.md#ac-101-setup-and-delivery-are-connector-scoped)
