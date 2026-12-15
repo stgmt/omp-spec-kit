@@ -142,7 +142,7 @@ Behavior: internal-test
 
 Behavior: internal-test
 
-- Measured 2026-12-15 in a fresh worktree based on origin/main 0a22c9f4: node --test tests/unit/service/registry-access.test.mjs passed 9/9 (auth parser registry mode, bootstrap lookup, missing/unknown/expired/revoked tokens, issue/list/revoke scope and role validation, restart without bootstrap env, refusal to start without a usable token, bootstrap credential validation, default bootstrap scope, JSONL store normalization and token CRUD).
+- Measured 2026-12-15 in a fresh worktree based on origin/main 0a22c9f4: node --test tests/unit/service/registry-access.test.mjs passed 10/10 (auth parser registry mode and field guards, bootstrap lookup and defaults, bootstrap length/role/project validation, missing/unknown/expired/revoked tokens, issue/list/revoke scope/role/login/TTL boundaries, restart without bootstrap env, refusal to start without a usable token, JSONL store normalization, token CRUD and log interleaving, and 501 for unwired access admin routes).
 - Same worktree and date: node --test tests/service/registry-access.test.mjs passed 3/3. The service started with auth.mode registry and no YouTrack configuration or process; anonymous tools/list returned 401; the bootstrap owner token returned tools/list 200 and spec_catalog specs [spec-kernel]; POST /access/tokens issued a rooted rst_ token, GET /access/tokens returned metadata without token hashes, DELETE revoked it so the next request returned 401, and a non-owner token received 403 on the owner-only issue route.
 {"scenario":"createRegistryAccess with short bootstrap token","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"at least 16 characters"}}
 {"scenario":"createRegistryAccess with unsupported bootstrap role","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"owner, writer or reader"}}
@@ -207,6 +207,34 @@ Behavior: internal-test
 {"scenario":"JSONL token write after unawaited access log","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"id":"t2"}}
 {"scenario":"JSONL token write after unawaited access log","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"length":2}}
 
+{"scenario":"default bootstrap token authentication without login or projects","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"identity.login":"owner"}}
+{"scenario":"default bootstrap token authentication without login or projects","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"default bootstrap token authentication without login or projects","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"scopes":"stgmt/omp-spec-kit,acme/demo"}}
+{"scenario":"issue token with empty or overlong login","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"issue token with invalid ttlMinutes","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"revoked bootstrap record refreshed from environment token","unit":"1","test_name":"keeps existing access tokens when the bootstrap environment is absent","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"expired bootstrap record refreshed from environment token","unit":"1","test_name":"keeps existing access tokens when the bootstrap environment is absent","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"createRegistryAccess with only a revoked stored token","unit":"1","test_name":"refuses to start a token registry without any usable token","outcome":"PASS","assertions":{"error.message":"no usable token"}}
+{"scenario":"open legacy JSONL store without access_tokens key","unit":"1","test_name":"normalizes legacy JSONL stores without token arrays","outcome":"PASS","assertions":{"listAccessTokens":"[]"}}
+{"scenario":"open legacy JSONL store with null access_tokens","unit":"1","test_name":"normalizes legacy JSONL stores without token arrays","outcome":"PASS","assertions":{"listAccessTokens":"[]"}}
+{"scenario":"JSONL store persists updated token role","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"role":"writer"}}
+{"scenario":"JSONL store lookup missing hash","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"getAccessTokenByHash":"null"}}
+{"scenario":"JSONL store lists one token","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"length":1}}
+{"scenario":"JSONL store hides tokenHash","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"tokenHash":"undefined"}}
+{"scenario":"reopened JSONL store returns updated role","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"role":"writer"}}
+{"scenario":"reopened JSONL store lists one token","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"length":1}}
+{"scenario":"reopened JSONL store hides tokenHash","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"tokenHash":"undefined"}}
+{"scenario":"JSONL store revokes token first time","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"revoked":true}}
+{"scenario":"JSONL store revokes token second time","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"revoked":false}}
+{"scenario":"JSONL store revokes missing token","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"revoked":false}}
+{"scenario":"reopened JSONL store shows revokedAt","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"revokedAt":true}}
+{"scenario":"POST /access/tokens with invalid token input","unit":"1","test_name":"issues and revokes a token through the owner-only admin route","outcome":"PASS","assertions":{"status":400}}
+{"scenario":"parseAuthConfig registry mode rejects YouTrack fields","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"error.message":"does not accept YouTrack fields"}}
+{"scenario":"bootstrap token minimum length boundary","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"at least 16 characters"}}
+{"scenario":"bootstrap token minimum length boundary","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"issue token with maximum login and TTL","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"length":256}}
+{"scenario":"issue token with minimum TTL","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"role":"reader"}}
+
 Measured test source snapshot (following code change). The evidence-only base commit cannot contain the test files themselves, so the exact test sources measured by the rows above are reproduced here; the same files land in the immediately following code commit.
 
 > tests/unit/service/registry-access.test.mjs
@@ -219,6 +247,7 @@ Measured test source snapshot (following code change). The evidence-only base co
 > import { createStore, JsonlStore } from "../../../src/service/ledger.js";
 > import { createRegistryAccess } from "../../../src/service/access.js";
 > import { AuthError, parseAuthConfig } from "../../../src/service/auth.js";
+> import { createServiceApp } from "../../../src/service/http.js";
 > 
 > const request = (token) => ({ headers: token ? { authorization: `Bearer ${token}` } : {} });
 > const cleanups = [];
@@ -243,6 +272,8 @@ Measured test source snapshot (following code change). The evidence-only base co
 >     assert.deepEqual(parseAuthConfig({ mode: "registry" }), { mode: "registry" });
 >     assert.equal(parseAuthConfig({ youtrack: { baseUrl: "http://youtrack:8080", serviceToken: "service-token-1234567890" }, appBridge: { token: "bridge-token-1234567890" }, roleGroups: { reader: ["r"] } }).mode, "youtrack");
 >     assert.throws(() => parseAuthConfig({ mode: "registry", youtrack: {} }), /does not accept YouTrack fields/u);
+>     assert.throws(() => parseAuthConfig({ mode: "registry", appBridge: { token: "x" } }), /does not accept YouTrack fields/u);
+>     assert.throws(() => parseAuthConfig({ mode: "registry", roleGroups: { reader: ["r"] } }), /does not accept YouTrack fields/u);
 >     assert.throws(() => parseAuthConfig({}), /auth.mode is required/u);
 >     assert.throws(() => parseAuthConfig({ mode: "none" }), /auth.mode must be/u);
 >   });
@@ -303,6 +334,11 @@ Measured test source snapshot (following code change). The evidence-only base co
 >     for (const ttlMinutes of [0, -1, 1.5, 525601, "5", true]) {
 >       assert.throws(() => access.issueToken({ login: "ttl", role: "reader", projects: ["acme/demo"], ttlMinutes }), (error) => error instanceof AuthError && error.status === 400);
 >     }
+>     const boundary = access.issueToken({ login: "x".repeat(256), role: "reader", projects: ["acme/demo"], ttlMinutes: 525600 });
+>     assert.equal(boundary.login.length, 256);
+>     assert.equal(boundary.expiresAt !== null, true);
+>     const oneMinute = access.issueToken({ login: "one", role: "reader", projects: ["acme/demo"], ttlMinutes: 1 });
+>     assert.equal(access.authenticate(request(oneMinute.token)).role, "reader");
 >     assert.equal(access.revokeToken(issued.id).revoked, true);
 >     assert.equal(access.revokeToken(issued.id).revoked, false);
 >   });
@@ -347,7 +383,9 @@ Measured test source snapshot (following code change). The evidence-only base co
 >     const store = await createStore({ file: path.join(dir, "registry.db") });
 >     cleanups.push(async () => { store.close?.(); await rm(dir, { recursive: true, force: true }); });
 >     const projects = ["acme/demo"];
->     assert.throws(() => createRegistryAccess({ store, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "short" } }), /at least 16 characters/u);
+>     assert.throws(() => createRegistryAccess({ store, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "a".repeat(15) } }), /at least 16 characters/u);
+>     const minimum = createRegistryAccess({ store, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "a".repeat(16) } });
+>     assert.equal(minimum.authenticate(request("a".repeat(16))).role, "owner");
 >     assert.throws(() => createRegistryAccess({ store, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "bootstrap-token-1234567890", SPEC_REGISTRY_BOOTSTRAP_ROLE: "admin" } }), /owner, writer or reader/u);
 >     assert.throws(() => createRegistryAccess({ store, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "bootstrap-token-1234567890", SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "unknown/project" } }), /unconfigured project/u);
 >   });
@@ -391,6 +429,33 @@ Measured test source snapshot (following code change). The evidence-only base co
 >     const reopenedAfterLog = await JsonlStore.open(file);
 >     assert.equal(reopenedAfterLog.getAccessTokenByHash("c".repeat(64))?.id, "t2");
 >     assert.equal(reopenedAfterLog.listAccessTokens().length, 2);
+>   });
+> 
+>   it("returns 501 when access endpoints are not wired", async () => {
+>     const app = createServiceApp({
+>       mounts: {},
+>       authenticate: async (req) => {
+>         if (!req.headers.authorization) throw Object.assign(new Error("MISSING_TOKEN"), { status: 401 });
+>         return { role: req.headers["x-role"] ?? "owner", scopes: ["demo/stack"], identity: { login: "t" } };
+>       },
+>       endpoints: {},
+>     });
+>     const server = app.listen(0, "127.0.0.1");
+>     await new Promise((resolve) => server.once("listening", resolve));
+>     const base = `http://127.0.0.1:${server.address().port}`;
+>     try {
+>       for (const [method, path] of [["POST", "/access/tokens"], ["GET", "/access/tokens"], ["DELETE", "/access/tokens/t1"]]) {
+>         const response = await fetch(`${base}${path}`, {
+>           method,
+>           headers: { authorization: "Bearer tok", "content-type": "application/json" },
+>           ...(method === "POST" ? { body: "{}" } : {}),
+>         });
+>         assert.equal(response.status, 501);
+>         assert.equal((await response.json()).error, "ACCESS_NOT_CONFIGURED");
+>       }
+>     } finally {
+>       await new Promise((resolve) => server.close(resolve));
+>     }
 >   });
 > });
 > 
@@ -547,142 +612,6 @@ Measured test source snapshot (following code change). The evidence-only base co
 >       body: JSON.stringify({ login: "other", role: "reader", projects: [PROJECT] }),
 >     });
 >     assert.equal(denied.status, 403);
->   });
-> });
-> 
-
-> tests/unit/service/http-projection.test.mjs
-> import assert from "node:assert/strict";
-> import { describe, it } from "node:test";
-> import { createServiceApp } from "../../../src/service/http.js";
-> 
-> /** In-process app with a stubbed authenticate — no live fixture needed. */
-> async function setup(role) {
->   const calls = [];
->   const app = createServiceApp({
->     mounts: {},
->     authenticate: async (req) => {
->       if (!req.headers.authorization) throw Object.assign(new Error("MISSING_TOKEN"), { status: 401 });
->       return { role, scopes: ["demo/stack"], identity: { login: "tester" } };
->     },
->     endpoints: {
->       projectionStatus: async () => ({ running: false, dirty: false, last: null }),
->       projectionSync: async () => {
->         calls.push("sync");
->         return { outcome: "SKIPPED", writeCalls: 0 };
->       },
->     },
->   });
->   const server = app.listen(0, "127.0.0.1");
->   await new Promise((resolve) => server.once("listening", resolve));
->   const base = `http://127.0.0.1:${server.address().port}`;
->   return { base, calls, close: () => new Promise((resolve) => server.close(resolve)) };
-> }
-> 
-> async function post(base, path, token = "tok") {
->   return fetch(base + path, {
->     method: "POST",
->     headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
->     body: "{}",
->   });
-> }
-> 
-> describe("projection ops endpoints", () => {
->   it("POST /projection/sync requires the owner role", async () => {
->     for (const role of ["reader", "writer"]) {
->       const { base, calls, close } = await setup(role);
->       try {
->         const response = await post(base, "/projection/sync");
->         assert.equal(response.status, 403, `${role} must not trigger a cross-tenant tracker sync`);
->         assert.equal((await response.json()).error, "FORBIDDEN_ROLE");
->         assert.equal(calls.length, 0);
->       } finally {
->         await close();
->       }
->     }
->     const { base, calls, close } = await setup("owner");
->     try {
->       const response = await post(base, "/projection/sync");
->       assert.equal(response.status, 200);
->       assert.equal(calls.length, 1);
->     } finally {
->       await close();
->     }
->   });
-> 
->   it("returns 501 when the projection endpoints are not wired (and 403 for non-owners first)", async () => {
->     const calls = [];
->     const app = createServiceApp({
->       mounts: {},
->       authenticate: async (req) => {
->         if (!req.headers.authorization) throw Object.assign(new Error("MISSING_TOKEN"), { status: 401 });
->         return { role: req.headers["x-role"] ?? "owner", scopes: ["demo/stack"], identity: { login: "t" } };
->       },
->       endpoints: {},
->     });
->     const server = app.listen(0, "127.0.0.1");
->     await new Promise((resolve) => server.once("listening", resolve));
->     const base = `http://127.0.0.1:${server.address().port}`;
->     try {
->       const statusResponse = await fetch(`${base}/projection/status`, { headers: { authorization: "Bearer tok" } });
->       assert.equal(statusResponse.status, 501, "unwired status reports not-implemented, not a crash");
->       const syncResponse = await post(base, "/projection/sync");
->       assert.equal(syncResponse.status, 501);
->       // The role gate still runs before the wiring check: a reader on an
->       // unwired deployment gets 403, not 501.
->       const readerResponse = await fetch(`${base}/projection/status`, { headers: { authorization: "Bearer tok", "x-role": "reader" } });
->       assert.equal(readerResponse.status, 403);
->       void calls;
->     } finally {
->       await new Promise((resolve) => server.close(resolve));
->     }
->   });
-> 
->   it("GET /projection/status requires the owner role and authentication", async () => {
->     const { base, close } = await setup("reader");
->     try {
->       assert.equal((await fetch(`${base}/projection/status`, { headers: { authorization: "Bearer tok" } })).status, 403);
->       assert.equal((await fetch(`${base}/projection/status`)).status, 401);
->     } finally {
->       await close();
->     }
->     const owner = await setup("owner");
->     try {
->       const response = await fetch(`${owner.base}/projection/status`, { headers: { authorization: "Bearer tok" } });
->       assert.equal(response.status, 200);
->       assert.deepEqual(await response.json(), { running: false, dirty: false, last: null });
->     } finally {
->       await owner.close();
->     }
->   });
-> });
-> 
-> describe("registry access admin endpoints", () => {
->   it("returns 501 when access endpoints are not wired", async () => {
->     const app = createServiceApp({
->       mounts: {},
->       authenticate: async (req) => {
->         if (!req.headers.authorization) throw Object.assign(new Error("MISSING_TOKEN"), { status: 401 });
->         return { role: req.headers["x-role"] ?? "owner", scopes: ["demo/stack"], identity: { login: "t" } };
->       },
->       endpoints: {},
->     });
->     const server = app.listen(0, "127.0.0.1");
->     await new Promise((resolve) => server.once("listening", resolve));
->     const base = `http://127.0.0.1:${server.address().port}`;
->     try {
->       for (const [method, path] of [["POST", "/access/tokens"], ["GET", "/access/tokens"], ["DELETE", "/access/tokens/t1"]]) {
->         const response = await fetch(`${base}${path}`, {
->           method,
->           headers: { authorization: "Bearer tok", "content-type": "application/json" },
->           ...(method === "POST" ? { body: "{}" } : {}),
->         });
->         assert.equal(response.status, 501);
->         assert.equal((await response.json()).error, "ACCESS_NOT_CONFIGURED");
->       }
->     } finally {
->       await new Promise((resolve) => server.close(resolve));
->     }
 >   });
 > });
 > 
