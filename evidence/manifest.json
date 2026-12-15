@@ -2,7 +2,7 @@
   "schema": "review-evidence@1",
   "provider": "local release, service and DSH Docker E2E measurements",
   "records": "records.md",
-  "sha256": "3a6f31b5f8d9433488066669fad7bb6dab485c8c39a6a37ad2bdad55740ac388",
+  "sha256": "b076df14b65eec1799176426b85f8c3e36c9036602be7e2d0adbf38ba25e69b4",
   "scope": [
     ".claude-plugin/marketplace.json",
     ".github/workflows/release.yml",
@@ -121,6 +121,7 @@
     "config/projects.youtrack.example.json",
     "deploy/docker-compose.yml",
     "docs/registry-access.md",
-    "tests/unit/service/registry-access.test.mjs"
+    "tests/unit/service/registry-access.test.mjs",
+    "tests/unit/service/http-projection.test.mjs"
   ]
 }

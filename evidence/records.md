@@ -198,6 +198,15 @@ Behavior: internal-test
 {"scenario":"POST /onboarding/token in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":501}}
 {"scenario":"POST /local/token in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":501}}
 
+{"scenario":"POST /access/tokens when access endpoints are not wired","unit":"1","test_name":"returns 501 when access endpoints are not wired","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"POST /access/tokens when access endpoints are not wired","unit":"1","test_name":"returns 501 when access endpoints are not wired","outcome":"PASS","assertions":{"error":"ACCESS_NOT_CONFIGURED"}}
+{"scenario":"GET /access/tokens when access endpoints are not wired","unit":"1","test_name":"returns 501 when access endpoints are not wired","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"GET /access/tokens when access endpoints are not wired","unit":"1","test_name":"returns 501 when access endpoints are not wired","outcome":"PASS","assertions":{"error":"ACCESS_NOT_CONFIGURED"}}
+{"scenario":"DELETE /access/tokens/t1 when access endpoints are not wired","unit":"1","test_name":"returns 501 when access endpoints are not wired","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"DELETE /access/tokens/t1 when access endpoints are not wired","unit":"1","test_name":"returns 501 when access endpoints are not wired","outcome":"PASS","assertions":{"error":"ACCESS_NOT_CONFIGURED"}}
+{"scenario":"JSONL token write after unawaited access log","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"id":"t2"}}
+{"scenario":"JSONL token write after unawaited access log","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"length":2}}
+
 Measured test source snapshot (following code change). The evidence-only base commit cannot contain the test files themselves, so the exact test sources measured by the rows above are reproduced here; the same files land in the immediately following code commit.
 
 > tests/unit/service/registry-access.test.mjs
@@ -377,6 +386,11 @@ Measured test source snapshot (following code change). The evidence-only base co
 >     assert.equal(await store.revokeAccessToken("missing"), false);
 >     const reopenedRevoked = await JsonlStore.open(file);
 >     assert.equal(Boolean(reopenedRevoked.getAccessTokenByHash(hash)?.revokedAt), true);
+>     void store.logAccess({ login: "alice", result: "ok" });
+>     await store.putAccessToken({ id: "t2", login: "bob", role: "reader", projects: ["acme/demo"], tokenHash: "c".repeat(64), issuedAt: "2026-01-01T00:00:00.000Z", expiresAt: null, revokedAt: null, createdBy: "owner" });
+>     const reopenedAfterLog = await JsonlStore.open(file);
+>     assert.equal(reopenedAfterLog.getAccessTokenByHash("c".repeat(64))?.id, "t2");
+>     assert.equal(reopenedAfterLog.listAccessTokens().length, 2);
 >   });
 > });
 > 
@@ -533,6 +547,142 @@ Measured test source snapshot (following code change). The evidence-only base co
 >       body: JSON.stringify({ login: "other", role: "reader", projects: [PROJECT] }),
 >     });
 >     assert.equal(denied.status, 403);
+>   });
+> });
+> 
+
+> tests/unit/service/http-projection.test.mjs
+> import assert from "node:assert/strict";
+> import { describe, it } from "node:test";
+> import { createServiceApp } from "../../../src/service/http.js";
+> 
+> /** In-process app with a stubbed authenticate — no live fixture needed. */
+> async function setup(role) {
+>   const calls = [];
+>   const app = createServiceApp({
+>     mounts: {},
+>     authenticate: async (req) => {
+>       if (!req.headers.authorization) throw Object.assign(new Error("MISSING_TOKEN"), { status: 401 });
+>       return { role, scopes: ["demo/stack"], identity: { login: "tester" } };
+>     },
+>     endpoints: {
+>       projectionStatus: async () => ({ running: false, dirty: false, last: null }),
+>       projectionSync: async () => {
+>         calls.push("sync");
+>         return { outcome: "SKIPPED", writeCalls: 0 };
+>       },
+>     },
+>   });
+>   const server = app.listen(0, "127.0.0.1");
+>   await new Promise((resolve) => server.once("listening", resolve));
+>   const base = `http://127.0.0.1:${server.address().port}`;
+>   return { base, calls, close: () => new Promise((resolve) => server.close(resolve)) };
+> }
+> 
+> async function post(base, path, token = "tok") {
+>   return fetch(base + path, {
+>     method: "POST",
+>     headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+>     body: "{}",
+>   });
+> }
+> 
+> describe("projection ops endpoints", () => {
+>   it("POST /projection/sync requires the owner role", async () => {
+>     for (const role of ["reader", "writer"]) {
+>       const { base, calls, close } = await setup(role);
+>       try {
+>         const response = await post(base, "/projection/sync");
+>         assert.equal(response.status, 403, `${role} must not trigger a cross-tenant tracker sync`);
+>         assert.equal((await response.json()).error, "FORBIDDEN_ROLE");
+>         assert.equal(calls.length, 0);
+>       } finally {
+>         await close();
+>       }
+>     }
+>     const { base, calls, close } = await setup("owner");
+>     try {
+>       const response = await post(base, "/projection/sync");
+>       assert.equal(response.status, 200);
+>       assert.equal(calls.length, 1);
+>     } finally {
+>       await close();
+>     }
+>   });
+> 
+>   it("returns 501 when the projection endpoints are not wired (and 403 for non-owners first)", async () => {
+>     const calls = [];
+>     const app = createServiceApp({
+>       mounts: {},
+>       authenticate: async (req) => {
+>         if (!req.headers.authorization) throw Object.assign(new Error("MISSING_TOKEN"), { status: 401 });
+>         return { role: req.headers["x-role"] ?? "owner", scopes: ["demo/stack"], identity: { login: "t" } };
+>       },
+>       endpoints: {},
+>     });
+>     const server = app.listen(0, "127.0.0.1");
+>     await new Promise((resolve) => server.once("listening", resolve));
+>     const base = `http://127.0.0.1:${server.address().port}`;
+>     try {
+>       const statusResponse = await fetch(`${base}/projection/status`, { headers: { authorization: "Bearer tok" } });
+>       assert.equal(statusResponse.status, 501, "unwired status reports not-implemented, not a crash");
+>       const syncResponse = await post(base, "/projection/sync");
+>       assert.equal(syncResponse.status, 501);
+>       // The role gate still runs before the wiring check: a reader on an
+>       // unwired deployment gets 403, not 501.
+>       const readerResponse = await fetch(`${base}/projection/status`, { headers: { authorization: "Bearer tok", "x-role": "reader" } });
+>       assert.equal(readerResponse.status, 403);
+>       void calls;
+>     } finally {
+>       await new Promise((resolve) => server.close(resolve));
+>     }
+>   });
+> 
+>   it("GET /projection/status requires the owner role and authentication", async () => {
+>     const { base, close } = await setup("reader");
+>     try {
+>       assert.equal((await fetch(`${base}/projection/status`, { headers: { authorization: "Bearer tok" } })).status, 403);
+>       assert.equal((await fetch(`${base}/projection/status`)).status, 401);
+>     } finally {
+>       await close();
+>     }
+>     const owner = await setup("owner");
+>     try {
+>       const response = await fetch(`${owner.base}/projection/status`, { headers: { authorization: "Bearer tok" } });
+>       assert.equal(response.status, 200);
+>       assert.deepEqual(await response.json(), { running: false, dirty: false, last: null });
+>     } finally {
+>       await owner.close();
+>     }
+>   });
+> });
+> 
+> describe("registry access admin endpoints", () => {
+>   it("returns 501 when access endpoints are not wired", async () => {
+>     const app = createServiceApp({
+>       mounts: {},
+>       authenticate: async (req) => {
+>         if (!req.headers.authorization) throw Object.assign(new Error("MISSING_TOKEN"), { status: 401 });
+>         return { role: req.headers["x-role"] ?? "owner", scopes: ["demo/stack"], identity: { login: "t" } };
+>       },
+>       endpoints: {},
+>     });
+>     const server = app.listen(0, "127.0.0.1");
+>     await new Promise((resolve) => server.once("listening", resolve));
+>     const base = `http://127.0.0.1:${server.address().port}`;
+>     try {
+>       for (const [method, path] of [["POST", "/access/tokens"], ["GET", "/access/tokens"], ["DELETE", "/access/tokens/t1"]]) {
+>         const response = await fetch(`${base}${path}`, {
+>           method,
+>           headers: { authorization: "Bearer tok", "content-type": "application/json" },
+>           ...(method === "POST" ? { body: "{}" } : {}),
+>         });
+>         assert.equal(response.status, 501);
+>         assert.equal((await response.json()).error, "ACCESS_NOT_CONFIGURED");
+>       }
+>     } finally {
+>       await new Promise((resolve) => server.close(resolve));
+>     }
 >   });
 > });
 > 
