@@ -2,7 +2,7 @@
   "schema": "review-evidence@1",
   "provider": "local release, service and DSH Docker E2E measurements",
   "records": "records.md",
-  "sha256": "1205b8b14fe48b299dad34ff4c72ec92e081953f63973be5e129dc9c62692f30",
+  "sha256": "de7e1f19610a64a4f85ba692557c4a09a549f1b78ba6192e27a46927a4dea3ee",
   "scope": [
     ".claude-plugin/marketplace.json",
     ".github/workflows/release.yml",
@@ -122,6 +122,14 @@
     "deploy/docker-compose.yml",
     "docs/registry-access.md",
     "tests/unit/service/registry-access.test.mjs",
-    "tests/unit/service/http-projection.test.mjs"
+    "tests/unit/service/http-projection.test.mjs",
+    "docs/specs-repo-operations.md",
+    "docs/validation/tool-surface-blast-v4.*.json",
+    "scripts/check-corpus-via-mcp.mjs",
+    "scripts/tool-e2e-live.mjs",
+    "skills/spec-stack-setup/**",
+    "tests/e2e/lib/live-fixture.mjs",
+    "tests/readiness-surface.test.mjs",
+    "tests/unit/service/**"
   ]
 }
