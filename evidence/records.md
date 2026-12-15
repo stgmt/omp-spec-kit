@@ -142,9 +142,8 @@ Behavior: internal-test
 
 Behavior: internal-test
 
-- Measured 2026-12-15 in a fresh worktree based on origin/main 0a22c9f4: node --test tests/unit/service/registry-access.test.mjs passed 7/7 (auth parser registry mode, bootstrap lookup, missing/unknown/expired/revoked tokens, issue/list/revoke scope and role validation, restart without bootstrap env, refusal to start without a usable token, bootstrap credential validation).
+- Measured 2026-12-15 in a fresh worktree based on origin/main 0a22c9f4: node --test tests/unit/service/registry-access.test.mjs passed 9/9 (auth parser registry mode, bootstrap lookup, missing/unknown/expired/revoked tokens, issue/list/revoke scope and role validation, restart without bootstrap env, refusal to start without a usable token, bootstrap credential validation, default bootstrap scope, JSONL store normalization and token CRUD).
 - Same worktree and date: node --test tests/service/registry-access.test.mjs passed 3/3. The service started with auth.mode registry and no YouTrack configuration or process; anonymous tools/list returned 401; the bootstrap owner token returned tools/list 200 and spec_catalog specs [spec-kernel]; POST /access/tokens issued a rooted rst_ token, GET /access/tokens returned metadata without token hashes, DELETE revoked it so the next request returned 401, and a non-owner token received 403 on the owner-only issue route.
-- Same worktree and date: node --test tests/unit/service/tenants-claims.test.mjs tests/unit/service/local-token.test.mjs tests/readiness-surface.test.mjs tests/service/registry-access.test.mjs passed 34/34; the full tests/unit/service/*.test.mjs directory passed 213/213 with the isolated git and user environment imports.
 {"scenario":"createRegistryAccess with short bootstrap token","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"at least 16 characters"}}
 {"scenario":"createRegistryAccess with unsupported bootstrap role","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"owner, writer or reader"}}
 {"scenario":"createRegistryAccess with only an expired stored token","unit":"1","test_name":"refuses to start a token registry without any usable token","outcome":"PASS","assertions":{"error.message":"no usable token"}}
@@ -188,3 +187,353 @@ Behavior: internal-test
 {"scenario":"DELETE /access/tokens/<id> with owner bootstrap token","unit":"1","test_name":"issues and revokes a token through the owner-only admin route","outcome":"PASS","assertions":{"status":200}}
 {"scenario":"tools/list with revoked token","unit":"1","test_name":"issues and revokes a token through the owner-only admin route","outcome":"PASS","assertions":{"status":401}}
 {"scenario":"POST /access/tokens with non-owner writer token","unit":"1","test_name":"refuses admin routes to a non-owner token","outcome":"PASS","assertions":{"status":403}}
+{"scenario":"bootstrap scope follows comma-separated configured project list","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"scopes":"acme/demo,stgmt/omp-spec-kit"}}
+{"scenario":"revoked bootstrap record refreshed from environment token","unit":"1","test_name":"keeps existing access tokens when the bootstrap environment is absent","outcome":"PASS","assertions":{"revokedAt":"null"}}
+{"scenario":"expired bootstrap record refreshed from environment token","unit":"1","test_name":"keeps existing access tokens when the bootstrap environment is absent","outcome":"PASS","assertions":{"expiresAt":"null"}}
+{"scenario":"unconfigured bootstrap project is refused","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"unconfigured project"}}
+{"scenario":"unconfigured bootstrap project is refused","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"refused":true}}
+{"scenario":"GET /idp/bindings in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"GET /idp/bindings in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"error":"IDP_NOT_CONFIGURED"}}
+{"scenario":"POST /idp/probe in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"POST /onboarding/token in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"POST /local/token in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":501}}
+
+Measured test source snapshot (following code change). The evidence-only base commit cannot contain the test files themselves, so the exact test sources measured by the rows above are reproduced here; the same files land in the immediately following code commit.
+
+> tests/unit/service/registry-access.test.mjs
+> import assert from "node:assert/strict";
+> import { createHash } from "node:crypto";
+> import { mkdtemp, rm, writeFile } from "node:fs/promises";
+> import { tmpdir } from "node:os";
+> import path from "node:path";
+> import { afterEach, describe, it } from "node:test";
+> import { createStore, JsonlStore } from "../../../src/service/ledger.js";
+> import { createRegistryAccess } from "../../../src/service/access.js";
+> import { AuthError, parseAuthConfig } from "../../../src/service/auth.js";
+> 
+> const request = (token) => ({ headers: token ? { authorization: `Bearer ${token}` } : {} });
+> const cleanups = [];
+> afterEach(async () => {
+>   while (cleanups.length) await cleanups.pop()();
+> });
+> 
+> async function fixture({ bootstrap = "bootstrap-token-1234567890", env = {} } = {}) {
+>   const dir = await mkdtemp(path.join(tmpdir(), "omp-registry-access-"));
+>   const store = await createStore({ file: path.join(dir, "registry.db") });
+>   cleanups.push(async () => { store.close?.(); await rm(dir, { recursive: true, force: true }); });
+>   const access = createRegistryAccess({
+>     store,
+>     projects: ["stgmt/omp-spec-kit", "acme/demo"],
+>     env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: bootstrap, SPEC_REGISTRY_BOOTSTRAP_LOGIN: "operator", SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "stgmt/omp-spec-kit", ...env },
+>   });
+>   return { store, access, dir };
+> }
+> 
+> describe("registry-issued access", () => {
+>   it("parses a registry auth mode without YouTrack fields", () => {
+>     assert.deepEqual(parseAuthConfig({ mode: "registry" }), { mode: "registry" });
+>     assert.equal(parseAuthConfig({ youtrack: { baseUrl: "http://youtrack:8080", serviceToken: "service-token-1234567890" }, appBridge: { token: "bridge-token-1234567890" }, roleGroups: { reader: ["r"] } }).mode, "youtrack");
+>     assert.throws(() => parseAuthConfig({ mode: "registry", youtrack: {} }), /does not accept YouTrack fields/u);
+>     assert.throws(() => parseAuthConfig({}), /auth.mode is required/u);
+>     assert.throws(() => parseAuthConfig({ mode: "none" }), /auth.mode must be/u);
+>   });
+> 
+>   it("authenticates the bootstrap principal locally and reports its scope", async () => {
+>     const { access } = await fixture();
+>     const ctx = access.authenticate(request("bootstrap-token-1234567890"));
+>     assert.equal(ctx.identity.login, "operator");
+>     assert.equal(ctx.role, "owner");
+>     assert.deepEqual(ctx.scopes, ["stgmt/omp-spec-kit"]);
+>     assert.equal(ctx.defaultScope, "stgmt/omp-spec-kit");
+>     assert.equal(ctx.idp, null);
+>     const narrow = await fixture({ env: { SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "acme/demo,stgmt/omp-spec-kit" } });
+>     assert.equal(narrow.access.authenticate(request("bootstrap-token-1234567890")).scopes.join(","), "acme/demo,stgmt/omp-spec-kit");
+>     const defaultDir = await mkdtemp(path.join(tmpdir(), "omp-registry-access-default-"));
+>     const defaultStore = await createStore({ file: path.join(defaultDir, "registry.db") });
+>     cleanups.push(async () => { defaultStore.close?.(); await rm(defaultDir, { recursive: true, force: true }); });
+>     const defaults = createRegistryAccess({
+>       store: defaultStore,
+>       projects: ["stgmt/omp-spec-kit", "acme/demo"],
+>       env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "bootstrap-token-1234567890" },
+>     });
+>     const defaultCtx = defaults.authenticate(request("bootstrap-token-1234567890"));
+>     assert.equal(defaultCtx.identity.login, "owner");
+>     assert.equal(defaultCtx.role, "owner");
+>     assert.equal(defaultCtx.scopes.join(","), "stgmt/omp-spec-kit,acme/demo");
+>   });
+> 
+>   it("refuses missing, unknown, expired and revoked tokens", async () => {
+>     const { access, store } = await fixture();
+>     for (const token of [null, "not-a-token"]) {
+>       assert.throws(() => access.authenticate(request(token)), (error) => error instanceof AuthError && error.status === 401);
+>     }
+>     const issued = access.issueToken({ login: "writer", role: "writer", projects: ["acme/demo"] });
+>     assert.equal(access.authenticate(request(issued.token)).role, "writer");
+>     assert.equal(access.authenticate(request(issued.token)).tokenId, issued.id);
+>     const tokenHash = createHash("sha256").update(issued.token).digest("hex");
+>     const record = store.getAccessTokenByHash(tokenHash);
+>     assert.equal(record.id, issued.id);
+>     store.putAccessToken({ ...record, expiresAt: new Date(Date.now() - 1_000).toISOString() });
+>     assert.throws(() => access.authenticate(request(issued.token)), (error) => error instanceof AuthError && error.status === 401);
+>     store.putAccessToken({ ...record, expiresAt: null });
+>     assert.equal(access.authenticate(request(issued.token)).role, "writer");
+>     access.revokeToken(issued.id);
+>     assert.throws(() => access.authenticate(request(issued.token)), (error) => error instanceof AuthError && error.status === 401);
+>   });
+> 
+>   it("issues owner/writer/reader tokens only for configured projects", async () => {
+>     const { access } = await fixture();
+>     const issued = access.issueToken({ login: "reader", role: "reader", projects: ["acme/demo"], ttlMinutes: 5 });
+>     assert.match(issued.token, /^rst_/u);
+>     assert.equal(access.authenticate(request(issued.token)).role, "reader");
+>     assert.throws(() => access.issueToken({ login: "x", role: "writer", projects: ["unknown/project"] }), (error) => error instanceof AuthError && error.status === 400);
+>     assert.throws(() => access.issueToken({ login: "x", role: "admin", projects: ["acme/demo"] }), (error) => error instanceof AuthError && error.status === 400);
+>     for (const login of ["", "x".repeat(257)]) {
+>       assert.throws(() => access.issueToken({ login, role: "reader", projects: ["acme/demo"] }), (error) => error instanceof AuthError && error.status === 400);
+>     }
+>     for (const ttlMinutes of [0, -1, 1.5, 525601, "5", true]) {
+>       assert.throws(() => access.issueToken({ login: "ttl", role: "reader", projects: ["acme/demo"], ttlMinutes }), (error) => error instanceof AuthError && error.status === 400);
+>     }
+>     assert.equal(access.revokeToken(issued.id).revoked, true);
+>     assert.equal(access.revokeToken(issued.id).revoked, false);
+>   });
+> 
+>   it("keeps existing access tokens when the bootstrap environment is absent", async () => {
+>     const { store, dir } = await fixture();
+>     const second = createRegistryAccess({ store, projects: ["stgmt/omp-spec-kit", "acme/demo"], env: {} });
+>     assert.equal(second.authenticate(request("bootstrap-token-1234567890")).role, "owner");
+>     const token = "bootstrap-token-1234567890";
+>     const hash = createHash("sha256").update(token).digest("hex");
+>     const projects = ["stgmt/omp-spec-kit", "acme/demo"];
+>     const env = { SPEC_REGISTRY_BOOTSTRAP_TOKEN: token, SPEC_REGISTRY_BOOTSTRAP_LOGIN: "operator", SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "stgmt/omp-spec-kit" };
+>     store.putAccessToken({ ...store.getAccessTokenByHash(hash), revokedAt: new Date().toISOString() });
+>     const revived = createRegistryAccess({ store, projects, env });
+>     assert.equal(revived.authenticate(request(token)).role, "owner");
+>     assert.equal(store.getAccessTokenByHash(hash).revokedAt, null);
+>     store.putAccessToken({ ...store.getAccessTokenByHash(hash), expiresAt: new Date(Date.now() - 1_000).toISOString() });
+>     const refreshed = createRegistryAccess({ store, projects, env });
+>     assert.equal(refreshed.authenticate(request(token)).role, "owner");
+>     assert.equal(store.getAccessTokenByHash(hash).expiresAt, null);
+>   });
+> 
+>   it("refuses to start a token registry without any usable token", async () => {
+>     const dir = await mkdtemp(path.join(tmpdir(), "omp-registry-access-empty-"));
+>     const store = await createStore({ file: path.join(dir, "registry.db") });
+>     cleanups.push(async () => { store.close?.(); await rm(dir, { recursive: true, force: true }); });
+>     assert.throws(() => createRegistryAccess({ store, projects: ["acme/demo"], env: {} }), /no usable token/u);
+>     store.putAccessToken({
+>       id: "expired-only", login: "owner", role: "owner", projects: ["acme/demo"], tokenHash: "a".repeat(64),
+>       issuedAt: new Date(Date.now() - 5_000).toISOString(), expiresAt: new Date(Date.now() - 1_000).toISOString(), revokedAt: null,
+>     });
+>     assert.throws(() => createRegistryAccess({ store, projects: ["acme/demo"], env: {} }), /no usable token/u);
+>     store.putAccessToken({
+>       id: "revoked-only", login: "owner", role: "owner", projects: ["acme/demo"], tokenHash: "b".repeat(64),
+>       issuedAt: new Date(Date.now() - 5_000).toISOString(), expiresAt: null, revokedAt: new Date().toISOString(),
+>     });
+>     assert.throws(() => createRegistryAccess({ store, projects: ["acme/demo"], env: {} }), /no usable token/u);
+>   });
+> 
+>   it("validates bootstrap credentials before storing a principal", async () => {
+>     const dir = await mkdtemp(path.join(tmpdir(), "omp-registry-access-bootstrap-"));
+>     const store = await createStore({ file: path.join(dir, "registry.db") });
+>     cleanups.push(async () => { store.close?.(); await rm(dir, { recursive: true, force: true }); });
+>     const projects = ["acme/demo"];
+>     assert.throws(() => createRegistryAccess({ store, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "short" } }), /at least 16 characters/u);
+>     assert.throws(() => createRegistryAccess({ store, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "bootstrap-token-1234567890", SPEC_REGISTRY_BOOTSTRAP_ROLE: "admin" } }), /owner, writer or reader/u);
+>     assert.throws(() => createRegistryAccess({ store, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "bootstrap-token-1234567890", SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "unknown/project" } }), /unconfigured project/u);
+>   });
+> 
+>   it("normalizes legacy JSONL stores without token arrays", async () => {
+>     const dir = await mkdtemp(path.join(tmpdir(), "omp-registry-access-jsonl-"));
+>     cleanups.push(() => rm(dir, { recursive: true, force: true }));
+>     const legacy = path.join(dir, "legacy.json");
+>     await writeFile(legacy, JSON.stringify({ claims: [] }));
+>     const missing = await JsonlStore.open(legacy);
+>     assert.deepEqual(missing.listAccessTokens(), []);
+>     const nulled = path.join(dir, "null.json");
+>     await writeFile(nulled, JSON.stringify({ access_tokens: null }));
+>     const normalized = await JsonlStore.open(nulled);
+>     assert.deepEqual(normalized.listAccessTokens(), []);
+>   });
+> 
+>   it("stores, lists and revokes access tokens in the JSONL driver", async () => {
+>     const dir = await mkdtemp(path.join(tmpdir(), "omp-registry-access-jsonl-"));
+>     cleanups.push(() => rm(dir, { recursive: true, force: true }));
+>     const file = path.join(dir, "store.json");
+>     const store = await JsonlStore.open(file);
+>     const hash = "a".repeat(64);
+>     await store.putAccessToken({ id: "t1", login: "alice", role: "reader", projects: ["acme/demo"], tokenHash: hash, issuedAt: "2026-01-01T00:00:00.000Z", expiresAt: null, revokedAt: null, createdBy: "owner" });
+>     await store.putAccessToken({ id: "t1", login: "alice", role: "writer", projects: ["acme/demo"], tokenHash: hash, issuedAt: "2026-01-01T00:00:00.000Z", expiresAt: null, revokedAt: null, createdBy: "owner" });
+>     assert.equal(store.getAccessTokenByHash(hash).role, "writer");
+>     assert.equal(store.getAccessTokenByHash("b".repeat(64)), null);
+>     assert.equal(store.listAccessTokens().length, 1);
+>     assert.equal(store.listAccessTokens()[0].tokenHash, undefined);
+>     const reopened = await JsonlStore.open(file);
+>     assert.equal(reopened.getAccessTokenByHash(hash)?.role, "writer");
+>     assert.equal(reopened.listAccessTokens().length, 1);
+>     assert.equal(reopened.listAccessTokens()[0].tokenHash, undefined);
+>     assert.equal(await store.revokeAccessToken("t1"), true);
+>     assert.equal(await store.revokeAccessToken("t1"), false);
+>     assert.equal(await store.revokeAccessToken("missing"), false);
+>     const reopenedRevoked = await JsonlStore.open(file);
+>     assert.equal(Boolean(reopenedRevoked.getAccessTokenByHash(hash)?.revokedAt), true);
+>   });
+> });
+> 
+
+> tests/service/registry-access.test.mjs
+> import assert from "node:assert/strict";
+> import { execFile } from "node:child_process";
+> import { mkdtemp, rm, writeFile } from "node:fs/promises";
+> import { tmpdir } from "node:os";
+> import path from "node:path";
+> import { promisify } from "node:util";
+> import { after, describe, it } from "node:test";
+> import { startService } from "../../src/service/index.js";
+> import { initBare, seedSpecBranch } from "./lib/spec-repo.mjs";
+> import { serviceKernelFixture } from "./lib/service-kernel-fixture.mjs";
+> 
+> const execFileAsync = promisify(execFile);
+> const BOOTSTRAP = "bootstrap-token-registry-mode-123456";
+> const PROJECT = "stgmt/alpha";
+> const IDENTITY = { name: "spec-bot", email: "bot@example.invalid" };
+> const cleanups = [];
+> 
+> after(async () => {
+>   while (cleanups.length) await cleanups.pop()();
+> });
+> 
+> async function rpc(url, body, token) {
+>   const response = await fetch(url, {
+>     method: "POST",
+>     headers: {
+>       "content-type": "application/json",
+>       accept: "application/json, text/event-stream",
+>       ...(token ? { authorization: `Bearer ${token}` } : {}),
+>     },
+>     body: JSON.stringify(body),
+>   });
+>   const text = await response.text();
+>   let json = null;
+>   try { json = JSON.parse(text); } catch {}
+>   return { status: response.status, json, text };
+> }
+> 
+> async function callTool(url, token, name, args) {
+>   const response = await rpc(url, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, token);
+>   assert.equal(response.status, 200, response.text.slice(0, 500));
+>   return response.json.result;
+> }
+> 
+> async function setup() {
+>   const base = await mkdtemp(path.join(tmpdir(), "omp-registry-access-e2e-"));
+>   const bare = path.join(base, "specs.git");
+>   await execFileAsync("git", ["init", "--bare", "--initial-branch=main", bare]);
+>   await seedSpecBranch(bare, { project: PROJECT, spec: "spec-kernel", files: await serviceKernelFixture() });
+>   const configPath = path.join(base, "projects.json");
+>   await writeFile(configPath, JSON.stringify({
+>     projects: [{ id: PROJECT }],
+>     bindings: [{ project: PROJECT, repoUrl: bare }],
+>     auth: { mode: "registry" },
+>   }, null, 2));
+>   const service = await startService({
+>     configPath,
+>     storePath: path.join(base, "registry.db"),
+>     cloneDir: path.join(base, "clone"),
+>     port: 0,
+>     identity: IDENTITY,
+>     logger: () => {},
+>     env: {
+>       SPEC_REGISTRY_PROJECTION: "1",
+>       SPEC_REGISTRY_LOCAL_BOOTSTRAP_LOGIN: "operator",
+>       SPEC_REGISTRY_BOOTSTRAP_TOKEN: BOOTSTRAP,
+>       SPEC_REGISTRY_BOOTSTRAP_LOGIN: "operator",
+>       SPEC_REGISTRY_BOOTSTRAP_PROJECTS: PROJECT,
+>     },
+>   });
+>   cleanups.push(async () => {
+>     service.sync?.stop();
+>     service.store?.close?.();
+>     await new Promise((resolve) => {
+>       service.server.close(resolve);
+>       service.server.closeAllConnections?.();
+>     });
+>     await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
+>   });
+>   return { url: `http://127.0.0.1:${service.server.address().port}/mcp`, base: `http://127.0.0.1:${service.server.address().port}` };
+> }
+> 
+> describe("registry-issued access over HTTP", () => {
+>   it("serves MCP with a registry token and no YouTrack", async () => {
+>     const { url, base } = await setup();
+>     const listed = await rpc(url, { jsonrpc: "2.0", id: 1, method: "tools/list" }, BOOTSTRAP);
+>     assert.equal(listed.status, 200, listed.text.slice(0, 300));
+>     assert.ok(listed.json.result.tools.some((tool) => tool.name === "spec_catalog"));
+>     const catalog = await callTool(url, BOOTSTRAP, "spec_catalog", { view: "specs", requestId: "registry-access-1" });
+>     assert.equal(catalog.isError, false, JSON.stringify(catalog.structuredContent?.error ?? {}));
+>     assert.deepEqual(catalog.structuredContent.data.specs, ["spec-kernel"]);
+>     const anonymous = await rpc(url, { jsonrpc: "2.0", id: 2, method: "tools/list" });
+>     assert.equal(anonymous.status, 401);
+>     assert.match(anonymous.json.error, /MISSING_TOKEN/u);
+>     const headers = { "content-type": "application/json", authorization: `Bearer ${BOOTSTRAP}` };
+>     const idp = await fetch(`${base}/idp/bindings`, { headers });
+>     if (idp.status !== 501 || (await idp.json()).error !== "IDP_NOT_CONFIGURED") throw new Error("registry mode must refuse /idp with 501");
+>     const probe = await fetch(`${base}/idp/probe`, { method: "POST", headers, body: "{}" });
+>     if (probe.status !== 501) throw new Error("registry mode must refuse /idp/probe with 501");
+>     const onboarding = await fetch(`${base}/onboarding/token`, { method: "POST", headers, body: JSON.stringify({ project: PROJECT }) });
+>     if (onboarding.status !== 501) throw new Error("registry mode must refuse /onboarding/token with 501");
+>     const local = await fetch(`${base}/local/token`, { method: "POST", headers, body: JSON.stringify({ login: "operator" }) });
+>     if (local.status !== 501) throw new Error("registry mode must refuse /local/token with 501");
+>   });
+> 
+>   it("issues and revokes a token through the owner-only admin route", async () => {
+>     const { url, base } = await setup();
+>     for (const invalid of [
+>       { login: "", role: "reader", projects: [PROJECT] },
+>       { login: "x".repeat(257), role: "reader", projects: [PROJECT] },
+>       { login: "ok", role: "reader", projects: [PROJECT], ttlMinutes: 0 },
+>     ]) {
+>       const response = await fetch(`${base}/access/tokens`, {
+>         method: "POST",
+>         headers: { "content-type": "application/json", authorization: `Bearer ${BOOTSTRAP}` },
+>         body: JSON.stringify(invalid),
+>       });
+>       assert.equal(response.status, 400);
+>     }
+>     const issuedResponse = await fetch(`${base}/access/tokens`, {
+>       method: "POST",
+>       headers: { "content-type": "application/json", authorization: `Bearer ${BOOTSTRAP}` },
+>       body: JSON.stringify({ login: "reader", role: "reader", projects: [PROJECT] }),
+>     });
+>     assert.equal(issuedResponse.status, 201);
+>     const issued = await issuedResponse.json();
+>     assert.match(issued.token, /^rst_/u);
+>     const listed = await rpc(url, { jsonrpc: "2.0", id: 3, method: "tools/list" }, issued.token);
+>     assert.equal(listed.status, 200, listed.text.slice(0, 300));
+>     const listedTokens = await fetch(`${base}/access/tokens`, { headers: { authorization: `Bearer ${BOOTSTRAP}` } });
+>     const metadata = await listedTokens.json();
+>     assert.equal(metadata.tokens.find((token) => token.id === issued.id).role, "reader");
+>     assert.equal(metadata.tokens.find((token) => token.id === issued.id).tokenHash, undefined, "token hashes are never listed");
+>     const revoked = await fetch(`${base}/access/tokens/${issued.id}`, { method: "DELETE", headers: { authorization: `Bearer ${BOOTSTRAP}` } });
+>     assert.equal(revoked.status, 200);
+>     const afterRevoke = await rpc(url, { jsonrpc: "2.0", id: 4, method: "tools/list" }, issued.token);
+>     assert.equal(afterRevoke.status, 401);
+>   });
+> 
+>   it("refuses admin routes to a non-owner token", async () => {
+>     const { base } = await setup();
+>     const issued = await fetch(`${base}/access/tokens`, {
+>       method: "POST",
+>       headers: { "content-type": "application/json", authorization: `Bearer ${BOOTSTRAP}` },
+>       body: JSON.stringify({ login: "writer", role: "writer", projects: [PROJECT] }),
+>     }).then((response) => response.json());
+>     const denied = await fetch(`${base}/access/tokens`, {
+>       method: "POST",
+>       headers: { "content-type": "application/json", authorization: `Bearer ${issued.token}` },
+>       body: JSON.stringify({ login: "other", role: "reader", projects: [PROJECT] }),
+>     });
+>     assert.equal(denied.status, 403);
+>   });
+> });
+> 
+
