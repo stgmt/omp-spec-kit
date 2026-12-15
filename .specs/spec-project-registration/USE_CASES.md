@@ -1,3 +1,0 @@
-# Project Registration
-
-Status: DRAFT
