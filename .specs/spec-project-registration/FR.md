@@ -49,3 +49,10 @@ An unregistered project SHALL NOT be served from a local working tree as a fallb
 **Scenario:** `@feature5` / `SCEN-no-local-fallback`
 
 **Task:** [TASK-4](TASKS.md#task-4-remove-any-local-fallback)
+
+
+## FR-6: Registration is registry-principal authorized and independent of YouTrack
+
+The registration action, credential diagnosis and first-specification bootstrap SHALL be authorized by the caller's registry-issued principal role and project grants (FR-2). The service SHALL NOT require a YouTrack token, YouTrack group membership or a YouTrack app-bridge assertion to register, diagnose or bootstrap a project. Registration and bootstrap SHALL keep working when YouTrack and the YouTrack connector are stopped; a missing, expired or revoked registry token SHALL be named as the credential repair without falling back to another credential. Identity issuance and YouTrack integration remain the registry's access model and the optional connector's responsibility, not part of this capability.
+
+**Acceptance:** [AC-6.1](ACCEPTANCE_CRITERIA.md#ac-61-registration-is-independent-of-youtrack)
