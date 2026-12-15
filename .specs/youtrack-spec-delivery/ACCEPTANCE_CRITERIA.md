@@ -47,3 +47,8 @@ Given the app package and a rendered issue page, when the package is inspected a
 ## AC-4.2: Health and dashboard in the page
 
 Given the Spec Service page with any combination of missing settings, unbound repository, absent dashboard, or absent snapshot, when it renders, then it shows each check with ok/warn/error, names the one next action, and offers Provision dashboard; provisioning creates or updates the single Spec Stack dashboard with `spec-board` and `All Users`, never creates a duplicate, and still renders the health view before service settings exist.
+
+
+## AC-10.1: Setup and delivery are connector-scoped
+
+Given the registry with YouTrack and the connector stopped, when an agent with a registry token calls specification tools, then they succeed; given YouTrack and the connector running, when an administrator installs the app and completes setup, then the connector verifies the YouTrack user, obtains a scoped registry token through the owner-authorized exchange, and the dashboard opens for a non-admin user; when YouTrack is unreachable, then the connector reports a degraded state and registry calls with existing tokens still succeed.

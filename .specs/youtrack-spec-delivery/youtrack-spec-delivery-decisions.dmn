@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="Definitions_youtrack-spec-delivery" name="Решения выдачи registry-токена из YouTrack" targetNamespace="https://github.com/stgmt/omp-spec-kit/youtrack-spec-delivery">
+  <decision id="Decision_delivery_token" name="Выдать registry-токен пользователю из YouTrack">
+    <decisionTable id="Table_delivery_token" hitPolicy="FIRST">
+      <input id="Input_user_verified" label="youtrack_user_verified">
+        <inputExpression id="InputExpression_user_verified" typeRef="boolean"><text>youtrack_user_verified</text></inputExpression>
+      </input>
+      <input id="Input_role_allowed" label="role_allowed">
+        <inputExpression id="InputExpression_role_allowed" typeRef="boolean"><text>role_allowed</text></inputExpression>
+      </input>
+      <input id="Input_registry_reachable" label="registry_reachable">
+        <inputExpression id="InputExpression_registry_reachable" typeRef="boolean"><text>registry_reachable</text></inputExpression>
+      </input>
+      <output id="Output_outcome" name="outcome" typeRef="string"/>
+      <rule id="Rule_1">
+        <inputEntry id="Rule_1_user"><text>false</text></inputEntry>
+        <inputEntry id="Rule_1_role"><text>-</text></inputEntry>
+        <inputEntry id="Rule_1_registry"><text>-</text></inputEntry>
+        <outputEntry id="Rule_1_out"><text>"denied"</text></outputEntry>
+      </rule>
+      <rule id="Rule_2">
+        <inputEntry id="Rule_2_user"><text>true</text></inputEntry>
+        <inputEntry id="Rule_2_role"><text>false</text></inputEntry>
+        <inputEntry id="Rule_2_registry"><text>-</text></inputEntry>
+        <outputEntry id="Rule_2_out"><text>"denied"</text></outputEntry>
+      </rule>
+      <rule id="Rule_3">
+        <inputEntry id="Rule_3_user"><text>true</text></inputEntry>
+        <inputEntry id="Rule_3_role"><text>true</text></inputEntry>
+        <inputEntry id="Rule_3_registry"><text>true</text></inputEntry>
+        <outputEntry id="Rule_3_out"><text>"token"</text></outputEntry>
+      </rule>
+      <rule id="Rule_4">
+        <inputEntry id="Rule_4_user"><text>true</text></inputEntry>
+        <inputEntry id="Rule_4_role"><text>true</text></inputEntry>
+        <inputEntry id="Rule_4_registry"><text>false</text></inputEntry>
+        <outputEntry id="Rule_4_out"><text>"degraded"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>
