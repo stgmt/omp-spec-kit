@@ -142,7 +142,7 @@ Behavior: internal-test
 
 Behavior: internal-test
 
-- Measured 2026-12-15 in a fresh worktree based on origin/main 0a22c9f4: node --test tests/unit/service/registry-access.test.mjs passed 10/10 (auth parser registry mode and field guards, bootstrap lookup and defaults, bootstrap length/role/project validation, missing/unknown/expired/revoked tokens, issue/list/revoke scope/role/login/TTL boundaries, restart without bootstrap env, refusal to start without a usable token, JSONL store normalization, token CRUD and log interleaving, and 501 for unwired access admin routes).
+- Measured 2026-12-15 in a fresh worktree based on origin/main 0a22c9f4: node --test tests/unit/service/registry-access.test.mjs passed 11/11 (auth parser registry mode and field guards, bootstrap lookup and defaults, bootstrap length/role/project validation, missing/unknown/expired/revoked tokens, issue/list/revoke scope/role/login/TTL boundaries, bootstrap revocation when env is absent, bootstrap non-revival and rotation, refusal to start without a usable token, JSONL store normalization, token CRUD and log interleaving, and 501 for unwired access admin routes).
 - Same worktree and date: node --test tests/service/registry-access.test.mjs passed 3/3. The service started with auth.mode registry and no YouTrack configuration or process; anonymous tools/list returned 401; the bootstrap owner token returned tools/list 200 and spec_catalog specs [spec-kernel]; POST /access/tokens issued a rooted rst_ token, GET /access/tokens returned metadata without token hashes, DELETE revoked it so the next request returned 401, and a non-owner token received 403 on the owner-only issue route.
 {"scenario":"createRegistryAccess with short bootstrap token","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"at least 16 characters"}}
 {"scenario":"createRegistryAccess with unsupported bootstrap role","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"owner, writer or reader"}}
@@ -188,8 +188,6 @@ Behavior: internal-test
 {"scenario":"tools/list with revoked token","unit":"1","test_name":"issues and revokes a token through the owner-only admin route","outcome":"PASS","assertions":{"status":401}}
 {"scenario":"POST /access/tokens with non-owner writer token","unit":"1","test_name":"refuses admin routes to a non-owner token","outcome":"PASS","assertions":{"status":403}}
 {"scenario":"bootstrap scope follows comma-separated configured project list","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"scopes":"acme/demo,stgmt/omp-spec-kit"}}
-{"scenario":"revoked bootstrap record refreshed from environment token","unit":"1","test_name":"keeps existing access tokens when the bootstrap environment is absent","outcome":"PASS","assertions":{"revokedAt":"null"}}
-{"scenario":"expired bootstrap record refreshed from environment token","unit":"1","test_name":"keeps existing access tokens when the bootstrap environment is absent","outcome":"PASS","assertions":{"expiresAt":"null"}}
 {"scenario":"unconfigured bootstrap project is refused","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"unconfigured project"}}
 {"scenario":"unconfigured bootstrap project is refused","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"refused":true}}
 {"scenario":"GET /idp/bindings in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":501}}
@@ -212,8 +210,6 @@ Behavior: internal-test
 {"scenario":"default bootstrap token authentication without login or projects","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"scopes":"stgmt/omp-spec-kit,acme/demo"}}
 {"scenario":"issue token with empty or overlong login","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"error.status":400}}
 {"scenario":"issue token with invalid ttlMinutes","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"error.status":400}}
-{"scenario":"revoked bootstrap record refreshed from environment token","unit":"1","test_name":"keeps existing access tokens when the bootstrap environment is absent","outcome":"PASS","assertions":{"role":"owner"}}
-{"scenario":"expired bootstrap record refreshed from environment token","unit":"1","test_name":"keeps existing access tokens when the bootstrap environment is absent","outcome":"PASS","assertions":{"role":"owner"}}
 {"scenario":"createRegistryAccess with only a revoked stored token","unit":"1","test_name":"refuses to start a token registry without any usable token","outcome":"PASS","assertions":{"error.message":"no usable token"}}
 {"scenario":"open legacy JSONL store without access_tokens key","unit":"1","test_name":"normalizes legacy JSONL stores without token arrays","outcome":"PASS","assertions":{"listAccessTokens":"[]"}}
 {"scenario":"open legacy JSONL store with null access_tokens","unit":"1","test_name":"normalizes legacy JSONL stores without token arrays","outcome":"PASS","assertions":{"listAccessTokens":"[]"}}
@@ -235,7 +231,32 @@ Behavior: internal-test
 {"scenario":"issue token with maximum login and TTL","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"length":256}}
 {"scenario":"issue token with minimum TTL","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"role":"reader"}}
 
-Measured test source snapshot (following code change). The evidence-only base commit cannot contain the test files themselves, so the exact test sources measured by the rows above are reproduced here; the same files land in the immediately following code commit.
+{"scenario":"parseAuthConfig({mode:'registry', appBridge:{token:'x'}})","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"error.message":"does not accept YouTrack fields"}}
+{"scenario":"parseAuthConfig({mode:'registry', roleGroups:{reader:['r']}})","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"error.message":"does not accept YouTrack fields"}}
+{"scenario":"issue token with maximum login and TTL","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"expiresAt":true}}
+{"scenario":"POST /projection/sync by reader/writer role","unit":"1","test_name":"POST /projection/sync requires the owner role","outcome":"PASS","assertions":{"status":403}}
+{"scenario":"POST /projection/sync by reader/writer role","unit":"1","test_name":"POST /projection/sync requires the owner role","outcome":"PASS","assertions":{"error":"FORBIDDEN_ROLE"}}
+{"scenario":"POST /projection/sync by reader/writer role","unit":"1","test_name":"POST /projection/sync requires the owner role","outcome":"PASS","assertions":{"calls.length":0}}
+{"scenario":"POST /projection/sync by owner","unit":"1","test_name":"POST /projection/sync requires the owner role","outcome":"PASS","assertions":{"status":200}}
+{"scenario":"POST /projection/sync by owner","unit":"1","test_name":"POST /projection/sync requires the owner role","outcome":"PASS","assertions":{"calls.length":1}}
+{"scenario":"GET /projection/status when endpoints are not wired","unit":"1","test_name":"returns 501 when the projection endpoints are not wired (and 403 for non-owners first)","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"POST /projection/sync when endpoints are not wired","unit":"1","test_name":"returns 501 when the projection endpoints are not wired (and 403 for non-owners first)","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"GET /projection/status for reader when endpoints are not wired","unit":"1","test_name":"returns 501 when the projection endpoints are not wired (and 403 for non-owners first)","outcome":"PASS","assertions":{"status":403}}
+{"scenario":"GET /projection/status for reader","unit":"1","test_name":"GET /projection/status requires the owner role and authentication","outcome":"PASS","assertions":{"status":403}}
+{"scenario":"GET /projection/status without authentication","unit":"1","test_name":"GET /projection/status requires the owner role and authentication","outcome":"PASS","assertions":{"status":401}}
+{"scenario":"GET /projection/status for owner","unit":"1","test_name":"GET /projection/status requires the owner role and authentication","outcome":"PASS","assertions":{"status":200}}
+{"scenario":"GET /projection/status for owner","unit":"1","test_name":"GET /projection/status requires the owner role and authentication","outcome":"PASS","assertions":{"body":"{\"running\":false,\"dirty\":false,\"last\":null}"}}
+{"scenario":"revoked bootstrap token is not revived on restart","unit":"1","test_name":"does not revive a revoked or expired bootstrap record and accepts a rotated token","outcome":"PASS","assertions":{"error.message":"no usable token"}}
+{"scenario":"rotated bootstrap token authenticates","unit":"1","test_name":"does not revive a revoked or expired bootstrap record and accepts a rotated token","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"rotated bootstrap token replaces the revoked token","unit":"1","test_name":"does not revive a revoked or expired bootstrap record and accepts a rotated token","outcome":"PASS","assertions":{"error.status":401}}
+{"scenario":"expired bootstrap token is not revived on restart","unit":"1","test_name":"does not revive a revoked or expired bootstrap record and accepts a rotated token","outcome":"PASS","assertions":{"error.message":"no usable token"}}
+{"scenario":"second rotated bootstrap token authenticates","unit":"1","test_name":"does not revive a revoked or expired bootstrap record and accepts a rotated token","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"restart without bootstrap env keeps issued token","unit":"1","test_name":"keeps existing access tokens when the bootstrap environment is absent","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"bootstrap token stops authenticating when environment is absent","unit":"1","test_name":"keeps existing access tokens when the bootstrap environment is absent","outcome":"PASS","assertions":{"error.status":401}}
+{"scenario":"bootstrap record revoked when environment is absent","unit":"1","test_name":"keeps existing access tokens when the bootstrap environment is absent","outcome":"PASS","assertions":{"revokedAt":true}}
+
+
+Measured test source snapshot (following code change). The evidence-only base commit cannot contain the new test files, so the exact sources of tests/unit/service/registry-access.test.mjs and tests/service/registry-access.test.mjs measured by the rows above are reproduced here; those files land in the immediately following code commit. Rows for tests/unit/service/http-projection.test.mjs are measured from that existing file at HEAD, so its unchanged source is not repeated.
 
 > tests/unit/service/registry-access.test.mjs
 > import assert from "node:assert/strict";
@@ -344,21 +365,43 @@ Measured test source snapshot (following code change). The evidence-only base co
 >   });
 > 
 >   it("keeps existing access tokens when the bootstrap environment is absent", async () => {
->     const { store, dir } = await fixture();
+>     const { access, store, dir } = await fixture();
+>     const issued = access.issueToken({ login: "issued", role: "owner", projects: ["stgmt/omp-spec-kit", "acme/demo"] });
 >     const second = createRegistryAccess({ store, projects: ["stgmt/omp-spec-kit", "acme/demo"], env: {} });
->     assert.equal(second.authenticate(request("bootstrap-token-1234567890")).role, "owner");
+>     assert.equal(second.authenticate(request(issued.token)).role, "owner");
+>     assert.throws(() => second.authenticate(request("bootstrap-token-1234567890")), (error) => error instanceof AuthError && error.status === 401);
+>     const bootstrapHash = createHash("sha256").update("bootstrap-token-1234567890").digest("hex");
+>     assert.equal(store.getAccessTokenByHash(bootstrapHash).revokedAt !== null, true);
+>   });
+> 
+>   it("does not revive a revoked or expired bootstrap record and accepts a rotated token", async () => {
+>     const { access, store } = await fixture();
 >     const token = "bootstrap-token-1234567890";
->     const hash = createHash("sha256").update(token).digest("hex");
 >     const projects = ["stgmt/omp-spec-kit", "acme/demo"];
->     const env = { SPEC_REGISTRY_BOOTSTRAP_TOKEN: token, SPEC_REGISTRY_BOOTSTRAP_LOGIN: "operator", SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "stgmt/omp-spec-kit" };
->     store.putAccessToken({ ...store.getAccessTokenByHash(hash), revokedAt: new Date().toISOString() });
->     const revived = createRegistryAccess({ store, projects, env });
->     assert.equal(revived.authenticate(request(token)).role, "owner");
->     assert.equal(store.getAccessTokenByHash(hash).revokedAt, null);
->     store.putAccessToken({ ...store.getAccessTokenByHash(hash), expiresAt: new Date(Date.now() - 1_000).toISOString() });
->     const refreshed = createRegistryAccess({ store, projects, env });
->     assert.equal(refreshed.authenticate(request(token)).role, "owner");
->     assert.equal(store.getAccessTokenByHash(hash).expiresAt, null);
+>     access.revokeToken("bootstrap");
+>     assert.throws(() => createRegistryAccess({
+>       store, projects,
+>       env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: token, SPEC_REGISTRY_BOOTSTRAP_LOGIN: "operator", SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "stgmt/omp-spec-kit" },
+>     }), /no usable token/u);
+>     const rotatedToken = "rotated-bootstrap-token-123456";
+>     const rotated = createRegistryAccess({
+>       store, projects,
+>       env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: rotatedToken, SPEC_REGISTRY_BOOTSTRAP_LOGIN: "operator", SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "stgmt/omp-spec-kit" },
+>     });
+>     assert.equal(rotated.authenticate(request(rotatedToken)).role, "owner");
+>     assert.throws(() => rotated.authenticate(request(token)), (error) => error instanceof AuthError && error.status === 401);
+>     const rotatedHash = createHash("sha256").update(rotatedToken).digest("hex");
+>     store.putAccessToken({ ...store.getAccessTokenByHash(rotatedHash), expiresAt: new Date(Date.now() - 1_000).toISOString() });
+>     assert.throws(() => createRegistryAccess({
+>       store, projects,
+>       env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: rotatedToken, SPEC_REGISTRY_BOOTSTRAP_LOGIN: "operator", SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "stgmt/omp-spec-kit" },
+>     }), /no usable token/u);
+>     const thirdToken = "third-bootstrap-token-123456";
+>     const rotatedAgain = createRegistryAccess({
+>       store, projects,
+>       env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: thirdToken, SPEC_REGISTRY_BOOTSTRAP_LOGIN: "operator", SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "stgmt/omp-spec-kit" },
+>     });
+>     assert.equal(rotatedAgain.authenticate(request(thirdToken)).role, "owner");
 >   });
 > 
 >   it("refuses to start a token registry without any usable token", async () => {
