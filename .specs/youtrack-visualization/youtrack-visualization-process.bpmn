@@ -1,0 +1,236 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:omp="https://omp.dev/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_youtrack-visualization" targetNamespace="https://github.com/stgmt/omp-spec-kit/youtrack-visualization">
+  <bpmn:process id="Process_projection" name="Проекция спецификаций в YouTrack через коннектор" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_projection">
+      <bpmn:lane id="Lane_Connector" name="youtrack-connector (опциональный процесс)">
+        <bpmn:flowNodeRef>Start_Sync</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_RequestBoard</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Compare</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Projection</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Degraded</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Noop</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Schema</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Sync</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_WritePointer</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Synced</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Registry" name="spec-registryd (ядро реестра)">
+        <bpmn:flowNodeRef>Task_ReadBoard</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Tracker" name="YouTrack">
+        <bpmn:flowNodeRef>Task_ApplyCards</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start_Sync" name="Возникла очередь синхронизации проекции">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:task id="Task_RequestBoard" name="Запросить проекцию корпуса через MCP">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-visualization:FR-15" kind="COVERS"/>
+        <omp:trace ref="youtrack-visualization:FR-4" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Task_ReadBoard" name="Отдать spec_graph(board) по публичному MCP">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-visualization:FR-4" kind="COVERS"/>
+        <omp:trace ref="youtrack-visualization:FR-15" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Task_Compare" name="Сравнить отпечаток корпуса с указателем">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-visualization:FR-5" kind="REFS"/>
+        <omp:trace ref="youtrack-visualization:AC-15.1" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:exclusiveGateway id="Gateway_Projection" name="Нужна синхронизация проекции?">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-visualization:FR-5" kind="REFS"/>
+        <omp:trace ref="youtrack-visualization:DMN-1" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_4</bpmn:incoming>
+      <bpmn:outgoing>Flow_5</bpmn:outgoing>
+      <bpmn:outgoing>Flow_6</bpmn:outgoing>
+      <bpmn:outgoing>Flow_7</bpmn:outgoing>
+      <bpmn:outgoing>Flow_8</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_Degraded" name="YouTrack недоступен: проекция отложена, реестр не затронут">
+      <bpmn:incoming>Flow_5</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="End_Noop" name="Проекция совпадает: запись не нужна">
+      <bpmn:incoming>Flow_6</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:task id="Task_Schema" name="Провижнить схему и типы связей YouTrack">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-visualization:FR-2" kind="REFS"/>
+        <omp:trace ref="youtrack-visualization:FR-3" kind="REFS"/>
+        <omp:trace ref="youtrack-visualization:FR-15" kind="COVERS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_7</bpmn:incoming>
+      <bpmn:outgoing>Flow_9</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Task_Sync" name="Подготовить карточки, связи и маркер">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-visualization:FR-13" kind="COVERS"/>
+        <omp:trace ref="youtrack-visualization:FR-15" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_8</bpmn:incoming>
+      <bpmn:incoming>Flow_9</bpmn:incoming>
+      <bpmn:outgoing>Flow_10</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Task_ApplyCards" name="Принять карточки и связи в YouTrack">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-visualization:FR-8" kind="REFS"/>
+        <omp:trace ref="youtrack-visualization:FR-2" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_10</bpmn:incoming>
+      <bpmn:outgoing>Flow_11</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Task_WritePointer" name="Записать подписанный указатель проекции">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-visualization:FR-14" kind="COVERS"/>
+        <omp:trace ref="youtrack-visualization:FR-8" kind="REFS"/>
+        <omp:trace ref="youtrack-visualization:FR-15" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_11</bpmn:incoming>
+      <bpmn:outgoing>Flow_12</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:endEvent id="End_Synced" name="Проекция опубликована">
+      <bpmn:incoming>Flow_12</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_Sync" targetRef="Task_RequestBoard"/>
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_RequestBoard" targetRef="Task_ReadBoard"/>
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_ReadBoard" targetRef="Task_Compare"/>
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_Compare" targetRef="Gateway_Projection"/>
+    <bpmn:sequenceFlow id="Flow_5" name="YouTrack недоступен" sourceRef="Gateway_Projection" targetRef="End_Degraded">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-visualization:DMN-1#R1" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">YouTrack недоступен</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_6" name="проекция актуальна" sourceRef="Gateway_Projection" targetRef="End_Noop">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-visualization:DMN-1#R2" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">YouTrack доступен, отпечаток корпуса совпадает с указателем</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_7" name="схема не готова" sourceRef="Gateway_Projection" targetRef="Task_Schema">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-visualization:DMN-1#R3" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">YouTrack доступен, корпус изменился, схема полей не готова</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_8" name="синхронизировать" sourceRef="Gateway_Projection" targetRef="Task_Sync">
+      <bpmn:extensionElements>
+        <omp:trace ref="youtrack-visualization:DMN-1#R4" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">YouTrack доступен, корпус изменился, схема готова</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_9" sourceRef="Task_Schema" targetRef="Task_Sync"/>
+    <bpmn:sequenceFlow id="Flow_10" sourceRef="Task_Sync" targetRef="Task_ApplyCards"/>
+    <bpmn:sequenceFlow id="Flow_11" sourceRef="Task_ApplyCards" targetRef="Task_WritePointer"/>
+    <bpmn:sequenceFlow id="Flow_12" sourceRef="Task_WritePointer" targetRef="End_Synced"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_projection">
+    <bpmndi:BPMNPlane id="Plane_projection" bpmnElement="Process_projection">
+      <bpmndi:BPMNShape id="Lane_Connector_di" bpmnElement="Lane_Connector" isHorizontal="true">
+        <dc:Bounds x="40" y="20" width="2200" height="240"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Registry_di" bpmnElement="Lane_Registry" isHorizontal="true">
+        <dc:Bounds x="40" y="260" width="2200" height="180"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Tracker_di" bpmnElement="Lane_Tracker" isHorizontal="true">
+        <dc:Bounds x="40" y="440" width="2200" height="180"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_Sync_di" bpmnElement="Start_Sync">
+        <dc:Bounds x="60" y="100" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RequestBoard_di" bpmnElement="Task_RequestBoard">
+        <dc:Bounds x="160" y="80" width="200" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_ReadBoard_di" bpmnElement="Task_ReadBoard">
+        <dc:Bounds x="430" y="290" width="220" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Compare_di" bpmnElement="Task_Compare">
+        <dc:Bounds x="710" y="80" width="200" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Projection_di" bpmnElement="Gateway_Projection">
+        <dc:Bounds x="970" y="95" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Degraded_di" bpmnElement="End_Degraded">
+        <dc:Bounds x="1090" y="20" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Noop_di" bpmnElement="End_Noop">
+        <dc:Bounds x="1090" y="105" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Schema_di" bpmnElement="Task_Schema">
+        <dc:Bounds x="1090" y="180" width="200" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Sync_di" bpmnElement="Task_Sync">
+        <dc:Bounds x="1350" y="80" width="200" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_ApplyCards_di" bpmnElement="Task_ApplyCards">
+        <dc:Bounds x="1610" y="450" width="200" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_WritePointer_di" bpmnElement="Task_WritePointer">
+        <dc:Bounds x="1870" y="80" width="220" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Synced_di" bpmnElement="End_Synced">
+        <dc:Bounds x="2150" y="100" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
+        <di:waypoint x="96" y="118"/>
+        <di:waypoint x="160" y="120"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
+        <di:waypoint x="360" y="120"/>
+        <di:waypoint x="540" y="290"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">
+        <di:waypoint x="650" y="330"/>
+        <di:waypoint x="810" y="160"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_4_di" bpmnElement="Flow_4">
+        <di:waypoint x="910" y="120"/>
+        <di:waypoint x="970" y="120"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_5_di" bpmnElement="Flow_5">
+        <di:waypoint x="995" y="95"/>
+        <di:waypoint x="1108" y="38"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_6_di" bpmnElement="Flow_6">
+        <di:waypoint x="1020" y="120"/>
+        <di:waypoint x="1090" y="123"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_7_di" bpmnElement="Flow_7">
+        <di:waypoint x="1020" y="140"/>
+        <di:waypoint x="1190" y="180"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_8_di" bpmnElement="Flow_8">
+        <di:waypoint x="1020" y="120"/>
+        <di:waypoint x="1350" y="120"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_9_di" bpmnElement="Flow_9">
+        <di:waypoint x="1290" y="200"/>
+        <di:waypoint x="1450" y="160"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_10_di" bpmnElement="Flow_10">
+        <di:waypoint x="1450" y="160"/>
+        <di:waypoint x="1710" y="450"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_11_di" bpmnElement="Flow_11">
+        <di:waypoint x="1810" y="490"/>
+        <di:waypoint x="1980" y="160"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_12_di" bpmnElement="Flow_12">
+        <di:waypoint x="2090" y="120"/>
+        <di:waypoint x="2150" y="118"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -91,3 +91,8 @@ Scenario: SCEN-project-pointers
 Given the board, when the user selects a project, then V1, V2, and V3 show only that project and the spec pills and counts match; `All projects` restores the aggregate; an unknown `?project=` value opens Unassigned, and an empty unassigned bucket shows an honest empty state; the selection survives a reload through the host cache; a marker without a valid v7 index shows a named fail-closed error instead of the aggregate.
 
 Scenario: SCEN-board-project-selector
+
+
+## AC-15.1: Projection continues without coupling the registry
+
+Given registryd running with YouTrack and the connector stopped, when a principal performs read, patch and publish calls through MCP, then they succeed; when the connector starts with a registry token and YouTrack is reachable, then it catches up projection through the public MCP board read and writes the signed pointer; when YouTrack is unreachable, then the connector records a degraded result and the registry remains healthy and unchanged.

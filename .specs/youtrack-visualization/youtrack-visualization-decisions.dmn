@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="Definitions_youtrack-visualization" name="Решения проекции в YouTrack" targetNamespace="https://github.com/stgmt/omp-spec-kit/youtrack-visualization">
+  <decision id="Decision_projection" name="Нужна синхронизация проекции">
+    <decisionTable id="Table_projection" hitPolicy="FIRST">
+      <input id="Input_youtrack_available" label="youtrack_available">
+        <inputExpression id="InputExpression_youtrack_available" typeRef="boolean"><text>youtrack_available</text></inputExpression>
+      </input>
+      <input id="Input_source_changed" label="source_changed">
+        <inputExpression id="InputExpression_source_changed" typeRef="boolean"><text>source_changed</text></inputExpression>
+      </input>
+      <input id="Input_schema_ready" label="schema_ready">
+        <inputExpression id="InputExpression_schema_ready" typeRef="boolean"><text>schema_ready</text></inputExpression>
+      </input>
+      <output id="Output_outcome" name="outcome" typeRef="string"/>
+      <rule id="Rule_1">
+        <inputEntry id="Rule_1_yt"><text>false</text></inputEntry>
+        <inputEntry id="Rule_1_src"><text>-</text></inputEntry>
+        <inputEntry id="Rule_1_schema"><text>-</text></inputEntry>
+        <outputEntry id="Rule_1_out"><text>"degraded"</text></outputEntry>
+      </rule>
+      <rule id="Rule_2">
+        <inputEntry id="Rule_2_yt"><text>true</text></inputEntry>
+        <inputEntry id="Rule_2_src"><text>false</text></inputEntry>
+        <inputEntry id="Rule_2_schema"><text>-</text></inputEntry>
+        <outputEntry id="Rule_2_out"><text>"noop"</text></outputEntry>
+      </rule>
+      <rule id="Rule_3">
+        <inputEntry id="Rule_3_yt"><text>true</text></inputEntry>
+        <inputEntry id="Rule_3_src"><text>true</text></inputEntry>
+        <inputEntry id="Rule_3_schema"><text>false</text></inputEntry>
+        <outputEntry id="Rule_3_out"><text>"provision"</text></outputEntry>
+      </rule>
+      <rule id="Rule_4">
+        <inputEntry id="Rule_4_yt"><text>true</text></inputEntry>
+        <inputEntry id="Rule_4_src"><text>true</text></inputEntry>
+        <inputEntry id="Rule_4_schema"><text>true</text></inputEntry>
+        <outputEntry id="Rule_4_out"><text>"sync"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>

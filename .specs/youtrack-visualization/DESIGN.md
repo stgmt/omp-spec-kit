@@ -95,3 +95,8 @@ V1 Flow uses lanes TASK, FR, AC, SCENARIO, and NFR; edges are rendered as Bezier
 ## Verification matrix
 
 Contract tests cover complete MCP reads, scope, mapping, deterministic card output, parity skip, same-fingerprint drift, commit ordering, failure retention, duplicate identity, and size errors. Browser tests cover the panel and V1/V2/V3 interactions. A fresh-process integration test proves the MCP JSON-RPC call and sync composition root use the ports.
+
+
+## Boundary: optional external connector
+
+Projection belongs to the YouTrack connector, not to the spec registry core. The connector is a separate optional process in its own compose profile; it holds the YouTrack URL, service token, app-bridge secret, group mapping and marker signing key, and it calls the registry only through its public MCP/HTTP contract with a registry-issued principal token. The registry provides no projection hook in its write path, no YouTrack environment variable, no YouTrack table and no YouTrack-specific route; a stopped connector or an unreachable YouTrack cannot delay or fail a registry request. The connector may run periodically or on its own trigger; after downtime it re-reads the public board projection, compares fingerprints, repairs same-fingerprint drift and republishes the signed pointer. Freshness, retry and failure reporting are connector concerns; the registry does not observe them.
