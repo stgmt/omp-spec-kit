@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -111,6 +112,8 @@ describe("registry-issued access over HTTP", () => {
     const anonymous = await rpc(url, { jsonrpc: "2.0", id: 2, method: "tools/list" });
     assert.equal(anonymous.status, 401);
     assert.match(anonymous.json.error, /MISSING_TOKEN/u);
+    assert.match(anonymous.json.nextAction, /registry owner/u);
+    assert.match(anonymous.json.nextAction, /\/access\/tokens/u);
     const headers = { "content-type": "application/json", authorization: `Bearer ${BOOTSTRAP}` };
     for (const [method, route, body] of [
       ["GET", "/idp/bindings", undefined],
@@ -163,7 +166,7 @@ describe("registry-issued access over HTTP", () => {
     assert.equal(revokedPrincipal.status, 200);
     const revoked = await revokedPrincipal.json();
     assert.equal(revoked.revoked, true);
-    assert.ok(revoked.tokensRevoked >= 2);
+    assert.equal(revoked.tokensRevoked, 2);
     for (const token of [rotated.token, second.body.token]) {
       assert.equal((await rpc(url, { jsonrpc: "2.0", id: 6, method: "tools/list" }, token)).status, 401);
     }
@@ -195,6 +198,57 @@ describe("registry-issued access over HTTP", () => {
     }
     const stillAuthenticated = await rpc(url, { jsonrpc: "2.0", id: 7, method: "tools/list" }, targetToken);
     assert.equal(stillAuthenticated.status, 200, "a refused principal delete must not revoke the target");
+  });
+
+  it("attaches owner nextAction to unknown, revoked, expired and orphaned tokens", async () => {
+    const { url, base, service } = await setup();
+    const expectOwnerAction = (response) => {
+      assert.equal(response.status, 401);
+      assert.match(response.json.nextAction, /registry owner/u);
+      assert.match(response.json.nextAction, /\/access\/tokens/u);
+    };
+    expectOwnerAction(await rpc(url, { jsonrpc: "2.0", id: 9, method: "tools/list" }, "rst_unknown_token"));
+    assert.equal((await createPrincipal(base, { login: "branch-reader", role: "reader", projects: [PROJECT] })).status, 201);
+    const issued = await issueToken(base, "branch-reader");
+    await fetch(`${base}/access/tokens/${issued.body.id}`, { method: "DELETE", headers: adminHeaders() });
+    expectOwnerAction(await rpc(url, { jsonrpc: "2.0", id: 10, method: "tools/list" }, issued.body.token));
+    const seed = (id, login, token, fields = {}) => service.store.putAccessToken({
+      id, login, role: "reader", projects: [PROJECT],
+      tokenHash: createHash("sha256").update(token).digest("hex"),
+      issuedAt: new Date().toISOString(), expiresAt: null, revokedAt: null, createdBy: "test",
+      ...fields,
+    });
+    const expired = "rst_expired_token";
+    seed("expired-token", "branch-reader", expired, {
+      issuedAt: new Date(Date.now() - 120_000).toISOString(),
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    expectOwnerAction(await rpc(url, { jsonrpc: "2.0", id: 11, method: "tools/list" }, expired));
+    const orphan = "rst_orphan_token";
+    seed("orphan-token", "missing-principal", orphan);
+    expectOwnerAction(await rpc(url, { jsonrpc: "2.0", id: 12, method: "tools/list" }, orphan));
+  });
+
+  it("attaches grant nextAction to unrecognized roles and empty project scopes", async () => {
+    const { url, service } = await setup();
+    const seed = (login, role, projects, token) => {
+      const now = new Date().toISOString();
+      service.store.putAccessPrincipal({ login, role, projects, createdAt: now, updatedAt: now, revokedAt: null });
+      service.store.putAccessToken({
+        id: `token-${login}`, login, role, projects,
+        tokenHash: createHash("sha256").update(token).digest("hex"),
+        issuedAt: now, expiresAt: null, revokedAt: null, createdBy: "test",
+      });
+    };
+    seed("bad-role", "admin", [PROJECT], "rst_bad_role");
+    seed("no-projects", "reader", [], "rst_no_projects");
+    for (const token of ["rst_bad_role", "rst_no_projects"]) {
+      const response = await rpc(url, { jsonrpc: "2.0", id: 13, method: "tools/list" }, token);
+      assert.equal(response.status, 403);
+      assert.equal(response.json.error, "FORBIDDEN");
+      assert.match(response.json.nextAction, /role and project scopes/u);
+      assert.match(response.json.nextAction, /\/access\/principals/u);
+    }
   });
 
   it("allows grants for a self-registered project", async () => {

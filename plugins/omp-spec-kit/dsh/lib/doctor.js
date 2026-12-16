@@ -95,7 +95,7 @@ export function formatDoctorReport(report) {
     next.push("install/enable the omp-spec-kit-dsh bundle and check the mcp-omp-spec-kit row (serverName omp-spec-kit)");
   }
   if (report.credentials.url === "missing" || report.credentials.token === "missing") {
-    next.push("set OMP_SPEC_REGISTRY_URL and OMP_SPEC_REGISTRY_TOKEN in the credential store or the host environment");
+    next.push("set OMP_SPEC_REGISTRY_URL and OMP_SPEC_REGISTRY_TOKEN in the credential store or the host environment; if you do not have a registry token, ask the registry owner to issue one for your principal (POST /access/principals, POST /access/tokens; docs/registry-access.md#owner-administration-api)");
   }
   if (binding.project === null && binding.repository === null) {
     next.push(projectRequiredText(binding));

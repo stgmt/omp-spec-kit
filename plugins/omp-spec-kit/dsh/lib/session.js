@@ -55,7 +55,7 @@ async function diagnose(ctx, agent, binding) {
       problems.push(`MCP tools ${registered.length}/${SPEC_TOOLS.length}; check row mcp-omp-spec-kit (serverName omp-spec-kit)`);
     }
     if (url === "missing") problems.push("OMP_SPEC_REGISTRY_URL is not configured");
-    if (token === "missing") problems.push("OMP_SPEC_REGISTRY_TOKEN is not configured");
+    if (token === "missing") problems.push("OMP_SPEC_REGISTRY_TOKEN is not configured (ask the registry owner for a registry token; docs/registry-access.md#owner-administration-api)");
     if (binding.project === null && binding.repository === null) {
       problems.push(`PROJECT_REQUIRED for ${binding.root}; run /spec-kit-bind owner/project`);
     }

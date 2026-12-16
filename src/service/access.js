@@ -3,6 +3,8 @@ import { AuthError, bearerToken } from "./auth.js";
 
 export const ACCESS_ROLES = Object.freeze(["owner", "writer", "reader"]);
 export const ACCESS_TOKEN_PREFIX = "rst_";
+const TOKEN_NEXT_ACTION = "Ask the registry owner to create or update your principal grant and issue a registry token (POST /access/principals, POST /access/tokens), set OMP_SPEC_REGISTRY_TOKEN in the host environment or credential store, then restart the host. Guide: docs/registry-access.md#owner-administration-api.";
+const GRANT_NEXT_ACTION = "Ask the registry owner to update your principal's role and project scopes (POST /access/principals); existing tokens inherit the new grant immediately. Guide: docs/registry-access.md#owner-administration-api.";
 
 export class AccessConfigError extends Error {}
 
@@ -177,15 +179,15 @@ export function createRegistryAccess({ store, projects, env = process.env, logge
 
   function authenticate(req) {
     const token = bearerToken(req);
-    if (token === null) throw new AuthError(401, "MISSING_TOKEN", "missing bearer token");
+    if (token === null) throw new AuthError(401, "MISSING_TOKEN", "missing bearer token", { nextAction: TOKEN_NEXT_ACTION });
     const record = store.getAccessTokenByHash(sha256(token));
-    if (!record) throw new AuthError(401, "INVALID_TOKEN", "unknown access token");
-    if (record.revokedAt) throw new AuthError(401, "UNAUTHORIZED", "access token is revoked");
-    if (record.expiresAt && Date.parse(record.expiresAt) <= Date.now()) throw new AuthError(401, "UNAUTHORIZED", "access token has expired");
+    if (!record) throw new AuthError(401, "INVALID_TOKEN", "unknown access token", { nextAction: TOKEN_NEXT_ACTION });
+    if (record.revokedAt) throw new AuthError(401, "UNAUTHORIZED", "access token is revoked", { nextAction: TOKEN_NEXT_ACTION });
+    if (record.expiresAt && Date.parse(record.expiresAt) <= Date.now()) throw new AuthError(401, "UNAUTHORIZED", "access token has expired", { nextAction: TOKEN_NEXT_ACTION });
     const principal = store.getAccessPrincipal(record.login);
-    if (!principal || principal.revokedAt) throw new AuthError(401, "UNAUTHORIZED", "principal is missing or revoked");
-    if (!ACCESS_ROLES.includes(principal.role)) throw new AuthError(403, "FORBIDDEN", "principal role is not recognized");
-    if (!Array.isArray(principal.projects) || principal.projects.length === 0) throw new AuthError(403, "FORBIDDEN", "principal has no project scope");
+    if (!principal || principal.revokedAt) throw new AuthError(401, "UNAUTHORIZED", "principal is missing or revoked", { nextAction: TOKEN_NEXT_ACTION });
+    if (!ACCESS_ROLES.includes(principal.role)) throw new AuthError(403, "FORBIDDEN", "principal role is not recognized", { nextAction: GRANT_NEXT_ACTION });
+    if (!Array.isArray(principal.projects) || principal.projects.length === 0) throw new AuthError(403, "FORBIDDEN", "principal has no project scope", { nextAction: GRANT_NEXT_ACTION });
     return {
       identity: { login: principal.login, userId: principal.login, name: principal.login },
       role: principal.role,

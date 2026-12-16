@@ -46,6 +46,8 @@ describe("setup warning", () => {
     const warning = setupWarning({ root: tempDir("spec-setup-workspace-"), env: userEnv(base) });
     assert.match(warning, /SPEC_SETUP_REQUIRED/u);
     assert.match(warning, /user configuration/u);
+    assert.match(warning, /registry owner/u);
+    assert.match(warning, /docs\/registry-access\.md#owner-administration-api/u);
     assert.doesNotMatch(warning, /Bearer|token-value/u);
   });
 
@@ -83,9 +85,24 @@ describe("setup warning", () => {
   it("honours a host-specific endpoint verdict but still needs the user binding", () => {
     const base = tempDir("spec-setup-host-");
     const root = gitRepo("spec-setup-host-git-");
-    assert.match(setupWarning({ root, env: userEnv(base), configured: true }), /SPEC_SETUP_REQUIRED/u);
+    assert.match(setupWarning({ root, env: userEnv(base), configured: false }), /SPEC_SETUP_REQUIRED/u);
+  });
+
+  it("still asks for a token when the endpoint is configured", () => {
+    const base = tempDir("spec-setup-token-");
+    const root = gitRepo("spec-setup-token-git-");
+    const missingToken = setupWarning({
+      root,
+      env: userEnv(base, { OMP_SPEC_REGISTRY_URL: "http://127.0.0.1:8650/mcp" }),
+      configured: true,
+    });
+    assert.match(missingToken, /OMP_SPEC_REGISTRY_TOKEN is not set/u);
+    assert.match(missingToken, /registry owner/u);
+    assert.match(missingToken, /docs\/registry-access\.md#owner-administration-api/u);
+    const env = userEnv(base, { OMP_SPEC_REGISTRY_URL: "http://127.0.0.1:8650/mcp", OMP_SPEC_REGISTRY_TOKEN: "t" });
+    assert.match(setupWarning({ root, env, configured: true }), /SPEC_SETUP_REQUIRED/u);
     bind(base, "github.com/stgmt/tokenplan", "stgmt/tokenplan");
-    assert.equal(setupWarning({ root, env: userEnv(base), configured: true }), "");
+    assert.equal(setupWarning({ root, env, configured: true }), "");
     assert.match(setupWarning({ root, env: userEnv(base), configured: false }), /not configured for this host/u);
   });
 

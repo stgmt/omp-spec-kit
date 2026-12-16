@@ -163,7 +163,7 @@ async function main() {
     const target = parsed.config ?? path.join(parsed.workspace, ".mcp.json");
     mergeClaudeMcpConfig({ configPath: target, url: parsed.url });
     console.log(`Claude MCP config written: ${path.resolve(target)}`);
-    console.log("Set OMP_SPEC_REGISTRY_TOKEN in the environment; the config references it and contains no secret.");
+    console.log("Set OMP_SPEC_REGISTRY_TOKEN in the environment; the config references it and contains no secret. If you do not have a registry token, ask the registry owner to issue one for your principal (POST /access/principals, POST /access/tokens; docs/registry-access.md#owner-administration-api).");
     console.log(`Project config written: ${record.configPath} (${record.repository} -> ${record.project})`);
     return;
   }
@@ -183,7 +183,7 @@ async function main() {
     );
     mergeOmpMcpConfig({ configPath: target, url: parsed.url ?? process.env.OMP_SPEC_REGISTRY_URL });
     console.log(`OMP MCP config written: ${path.resolve(target)}`);
-    console.log("Set OMP_SPEC_REGISTRY_TOKEN in the environment; the config references it and contains no secret.");
+    console.log("Set OMP_SPEC_REGISTRY_TOKEN in the environment; the config references it and contains no secret. If you do not have a registry token, ask the registry owner to issue one for your principal (POST /access/principals, POST /access/tokens; docs/registry-access.md#owner-administration-api).");
     console.log(`Project config written: ${record.configPath} (${record.repository} -> ${record.project})`);
     console.log("The packaged plugin still needs linking through OMP's PluginManager for the spec access gate.");
     return;

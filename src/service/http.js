@@ -88,6 +88,7 @@ export function createServiceApp({ mounts, authenticate, serviceOps = {}, servic
         res.status(status).json({
           error: error?.code ?? "UNAUTHORIZED",
           message: error?.message ?? "authentication failed",
+          ...(typeof error?.nextAction === "string" ? { nextAction: error.nextAction } : {}),
           ...(error?.retryable === true ? { retryable: true } : {}),
         });
       });

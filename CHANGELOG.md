@@ -2,6 +2,11 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## 4.1.1 — 2026-12-16
+
+### Changed
+- **Actionable missing-token guidance for agents and hosts.** Registry authentication failures now include a structured `nextAction` pointing the caller to the registry owner's principal/token administration API and the host environment variable; session warnings, DSH `/spec-kit-doctor` and the host installers name the missing variable and the same procedure. Stale instructions to obtain a token from the removed YouTrack Spec Service onboarding page were replaced with the registry-issued token flow.
+
 ## 4.1.0 — 2026-12-16
 
 ### Added

@@ -87,9 +87,12 @@ Existing SQLite databases created while registry tokens still carried role/proje
 
 ## Errors
 
-- anonymous request: `401 MISSING_TOKEN`
-- unknown, revoked, expired token or revoked principal: `401 INVALID_TOKEN` / `401 UNAUTHORIZED`
+- anonymous request: `401 MISSING_TOKEN` with `nextAction` telling the caller to ask the registry owner for a principal grant and token, then set `OMP_SPEC_REGISTRY_TOKEN` and restart the host
+- unknown, revoked, expired token or revoked principal: `401 INVALID_TOKEN` / `401 UNAUTHORIZED` with the same owner-directed `nextAction`
+- missing token in host/session setup: the plugin session warning, DSH `/spec-kit-doctor` and the host installers name the missing environment variable and point to this guide's owner administration procedure
 - insufficient role or scope: `403 FORBIDDEN` / `403 FORBIDDEN_ROLE`
 - owner-only `/access/*`: non-owner gets `403 FORBIDDEN_ROLE`
 - missing/invalid principal or grant: `400 INVALID_REQUEST`
 - registry access on JSONL or without a usable token: startup fails with an access configuration error
+
+Agents and hosts never self-issue registry tokens. When `OMP_SPEC_REGISTRY_TOKEN` is absent or rejected, the caller must ask the registry owner/operator to create or update the principal grant (`POST /access/principals`) and issue or rotate a token (`POST /access/tokens` or `POST /access/tokens/:id/rotate`). The current owner administration contract has no browser UI; it is the owner-only JSON API above (for example, via curl or an operator CLI). YouTrack's old Spec Service onboarding page and the registry `/onboarding/token`, `/local/token` and `/idp/*` routes are gone in 4.1.0 and must not be used as token-acquisition instructions.

@@ -334,7 +334,7 @@ export async function probeRegistry(url, token) {
       signal: AbortSignal.timeout(15000),
     });
     if (response.status === 401 || response.status === 403) {
-      return { ok: false, detail: `HTTP ${response.status}: the registry rejects this token` };
+      return { ok: false, detail: `HTTP ${response.status}: the registry rejects this token — ask the registry owner to issue or rotate a token for your principal (POST /access/tokens; docs/registry-access.md#owner-administration-api)` };
     }
     if (!response.ok) return { ok: false, detail: `HTTP ${response.status}` };
     const text = await response.text();
@@ -381,7 +381,7 @@ export function resolveTokens(env = process.env, platform = process.platform) {
 }
 
 async function probeWithFallback(url, candidates) {
-  if (candidates.length === 0) return { ok: false, detail: "no token in the environment" };
+  if (candidates.length === 0) return { ok: false, detail: "no token in the environment — ask the registry owner for a registry token and set OMP_SPEC_REGISTRY_TOKEN (docs/registry-access.md#owner-administration-api)" };
   let last = null;
   for (const candidate of candidates) {
     const result = await probeRegistry(url, candidate.token);
