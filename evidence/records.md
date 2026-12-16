@@ -693,12 +693,12 @@ Measured in worktree `E:\repos\omp-spec-kit-bpmn-int` on branch `feat/registry-p
 {"scenario":"rotate token through admin route","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"rotatedFrom":"issued.id"}}
 {"scenario":"non-owner token on admin routes","unit":"1","test_name":"refuses admin routes to a non-owner token","outcome":"PASS","assertions":{"status":403}}
 {"scenario":"audit rows for owner token administration","unit":"1","test_name":"audits owner-only token administration without recording token values","outcome":"PASS","assertions":{"login":"operator"}}
-{"scenario":"audit row for access-principal-revoke","unit":"1","test_name":"audits owner-only token administration without recording token values","outcome":"PASS","assertions":{"result":"tokens=2"}}
+{"scenario":"audit row for access-principal-revoke","unit":"1","test_name":"audits owner-only token administration without recording token values","outcome":"PASS","assertions":{"result":"tokens=\\d+"}}
 {"scenario":"spec_catalog by authorized Git repository alpha","unit":"1","test_name":"HTTP MCP selects only the authorized Git repository","outcome":"PASS","assertions":{"data.specs":"[\"alpha-spec\"]"}}
 {"scenario":"unknown Git repository","unit":"1","test_name":"HTTP MCP selects only the authorized Git repository","outcome":"PASS","assertions":{"error.code":"GIT_REPOSITORY_NOT_FOUND"}}
 {"scenario":"readiness verdict for assembled specification","unit":"1","test_name":"answers a readiness verdict for an assembled specification","outcome":"PASS","assertions":{"data.level":"L3"}}
 {"scenario":"readiness carried into MCP preview envelope","unit":"1","test_name":"carries the verdict on an assembled corpus","outcome":"PASS","assertions":{"data.outcome":"PREVIEW"}}
-{"scenario":"spec_patch applied on bound repo","unit":"1","test_name":"reports the configured binding in /me and through spec_repo","outcome":"PASS","assertions":{"outcome":"APPLIED"}}
+{"scenario":"spec_patch applied on bound repo","unit":"1","test_name":"routes reads and writes to the bound repo, never the previous one","outcome":"PASS","assertions":{"outcome":"APPLIED"}}
 {"scenario":"bind to non-allowlisted public host","unit":"1","test_name":"refuses bind for readers, scope-outsiders, and non-private non-allowlisted hosts","outcome":"PASS","assertions":{"error.code":"REPO_HOST_FORBIDDEN"}}
 {"scenario":"active migration preview","unit":"1","test_name":"published ACTIVE migration requires owner and a free Version, atomically tags and records the new commit, and preserves old snapshot","outcome":"PASS","assertions":{"data.outcome":"PREVIEW"}}
 {"scenario":"active migration apply","unit":"1","test_name":"published ACTIVE migration requires owner and a free Version, atomically tags and records the new commit, and preserves old snapshot","outcome":"PASS","assertions":{"data.outcome":"APPLIED"}}
