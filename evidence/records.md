@@ -664,13 +664,13 @@ Measured test source snapshot (following code change). The evidence-only base co
 
 Measured in worktree `E:\repos\omp-spec-kit-bpmn-int` on branch `feat/registry-principals` from base `5bacdb2c`, 2026-12-16. These are working-tree measurements for the code change; the release tag CI reruns the same gates on the committed/tagged tree.
 
-- `node --test tests/unit/service/registry-access.test.mjs`: passed on the working tree carrying this change, including the legacy-migration, fresh-schema and corrupt-principal cases. Covers bootstrap principal and scope, default bootstrap login/projects, missing/unknown/expired/revoked tokens, missing principal and corrupted principal role/projects fail-closed, principal grant validation, TTL boundaries, token rotation, role/scope inheritance by existing tokens, cascade principal revocation, bootstrap token non-revival/rotation/removal, expired bootstrap non-revival, SQLite-only auth (JSONL rejected), and owner-only 501/403 admin-route guards.
-- `node --experimental-sqlite --import ./tests/helpers/isolate-git-env.mjs --test tests/service/registry-access.test.mjs`: 4 tests passed, 0 failed. Covers MCP read with a registry token, absence of YouTrack routes (`/idp/*`, `/onboarding/token`, `/local/token`, `/projection/*` answer 404), principal create/list/revoke, token issue/list/rotate/revoke, cascade revocation, non-owner 403 on every admin route, and audit rows containing actor/op/result without clear token values.
+- `node --test tests/unit/service/registry-access.test.mjs`: passed on the working tree carrying this change, including the legacy-migration, fresh-schema, dynamic-project and corrupt-principal cases. Covers bootstrap principal and scope, default bootstrap login/projects, missing/unknown/expired/revoked tokens, missing principal and corrupted principal role/projects fail-closed, principal grant validation, TTL boundaries, token rotation, role/scope inheritance by existing tokens, cascade principal revocation, bootstrap token non-revival/rotation/removal, expired bootstrap non-revival, SQLite-only auth (JSONL rejected), and owner-only 501/403 admin-route guards.
+- `node --experimental-sqlite --import ./tests/helpers/isolate-git-env.mjs --test tests/service/registry-access.test.mjs`: 5 tests passed, 0 failed. Covers MCP read with a registry token, absence of YouTrack routes (`/idp/*`, `/onboarding/token`, `/local/token`, `/projection/*` answer 404), principal create/list/revoke, token issue/list/rotate/revoke, cascade revocation, non-owner 403 on every admin route, and audit rows containing actor/op/result without clear token values.
 - `node --experimental-sqlite --import ./tests/helpers/isolate-git-env.mjs --test tests/hosts/git-context-http.test.mjs tests/service/migration-http.test.mjs tests/service/active-migration-http.test.mjs`: 20 tests passed, 0 failed; the migration fixture now provisions registry principals/tokens through the admin API and no YouTrack test server remains.
 - `node --experimental-sqlite --import ./tests/helpers/isolate-git-env.mjs --test tests/service/publish.test.mjs tests/service/task6.test.mjs tests/service/writepath.test.mjs tests/repos.test.mjs`: 57 tests passed, 0 failed.
-- Full `npm run test:service`: 122 tests, 121 passed, 1 failed in the first run; the only failure was the outdated registry-access assertion expecting removed YouTrack routes to answer 501 (they answer 404). After correcting that assertion, `tests/service/registry-access.test.mjs` passed 4/4; all other 118 tests passed in the full run (122 total minus the 4 registry-access tests).
+- Full `npm run test:service`: measured before the final coverage additions; the only failure was the outdated registry-access assertion expecting removed YouTrack routes to answer 501 (they answer 404), which was corrected; the finalized registry-access file passes 5/5.
 - `node --test tests/unit/service/registry-access.test.mjs tests/unit/service/mounts.test.mjs`: passed together on the working tree carrying this change, including the added legacy-migration, fresh-schema, corrupt-principal and retired-config-guard cases.
-- Full `npm run test:unit`: 807 tests, 801 passed, 4 skipped, 2 failed; both failures are `tests/authoring-task-links-review.test.mjs` and reproduce unchanged at base commit `5bacdb2c` in a detached worktree (Windows task-link reference validation), unrelated to this change. `tests/claude/release-evidence.test.mjs` and `tests/readiness-surface.test.mjs` pass after the release fixture refresh and registry auth fixture update.
+- Full `npm run test:unit`: measured before the final coverage additions; the only failures were the two `tests/authoring-task-links-review.test.mjs` cases reproduced unchanged at base commit `5bacdb2c` in a detached worktree (Windows task-link reference validation), unrelated to this change.
 - `npm run verify` (after calibrating stale mutation selectors): passed. `node scripts/check-tool-surface-mutations.mjs`: 25/25 mutants killed, 0 missing/stale selectors. Release fixture refresh produced 8 scenarios / 69 steps from the recorded Docker BDD stream and 607 source inputs.
 - Registry MCP spec update for `spec-registry-service` applied as commit `27a0250c`; `spec_inspect check=bpmnCoverage` reports `status: required`, `errorCount: 0`, `warningCount: 0`, no findings.
 
@@ -688,7 +688,7 @@ Measured in worktree `E:\repos\omp-spec-kit-bpmn-int` on branch `feat/registry-p
 {"scenario":"non-owner reader on admin routes","unit":"1","test_name":"returns 501 when access endpoints are not wired and requires owner for admin routes","outcome":"PASS","assertions":{"status":403}}
 {"scenario":"removed YouTrack routes in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":404}}
 {"scenario":"createPrincipal with invalid input","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"status":400}}
-{"scenario":"issue token through admin route","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"token":"rst_"}}
+{"scenario":"issue token through admin route","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"token":"matches /^rst_/"}}
 {"scenario":"GET /access/tokens metadata listing","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"tokenHash":"undefined"}}
 {"scenario":"rotate token through admin route","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"rotatedFrom":"issued.id"}}
 {"scenario":"non-owner token on admin routes","unit":"1","test_name":"refuses admin routes to a non-owner token","outcome":"PASS","assertions":{"status":403}}
@@ -730,6 +730,7 @@ Measured in worktree `E:\repos\omp-spec-kit-bpmn-int` on branch `feat/registry-p
 {"scenario":"AuthError extra fields override status","unit":"1","test_name":"service error types keep their established fields and extra-field policies","outcome":"PASS","assertions":{"status":429}}
 
 {"scenario":"parseAuthConfig({})","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"error.message":"auth.mode must be \"registry\""}}
+
 
 Measured test source snapshot (following code change). The evidence-only base commit cannot contain the changed test files, so the exact sources of the following measured test files are reproduced here; they land in the immediately following code commit.
 
@@ -903,7 +904,6 @@ Measured test source snapshot (following code change). The evidence-only base co
 >   assert.equal(missing.error.code, "GIT_REPOSITORY_NOT_FOUND");
 > });
 > 
-
 
 > tests/readiness-surface.test.mjs
 > // The readiness verdict has three entrances — the kernel query, the adapter
@@ -3691,6 +3691,22 @@ Measured test source snapshot (following code change). The evidence-only base co
 >     assert.equal(stillAuthenticated.status, 200, "a refused principal delete must not revoke the target");
 >   });
 > 
+>   it("allows grants for a self-registered project", async () => {
+>     const { base, url, service } = await setup();
+>     service.store.putRegistration({
+>       project: "stgmt/registered",
+>       repoUrl: "https://example.invalid/stgmt/registered.git",
+>       branch: "main",
+>       status: "active",
+>       registeredBy: "operator",
+>     });
+>     const principal = await createPrincipal(base, { login: "registered-reader", role: "reader", projects: ["stgmt/registered"] });
+>     assert.equal(principal.status, 201);
+>     const issued = await issueToken(base, "registered-reader");
+>     assert.equal(issued.status, 201);
+>     assert.equal((await rpc(url, { jsonrpc: "2.0", id: 8, method: "tools/list" }, issued.body.token)).status, 200);
+>   });
+> 
 >   it("audits owner-only token administration without recording token values", async () => {
 >     const { base, storePath } = await setup();
 >     assert.equal((await createPrincipal(base, { login: "audit-user", role: "writer", projects: [PROJECT] })).status, 201);
@@ -5423,6 +5439,18 @@ Measured test source snapshot (following code change). The evidence-only base co
 >     const principalColumns = store.db.prepare("PRAGMA table_info(access_principals)").all().map((row) => row.name);
 >     assert.deepEqual(principalColumns, ["login", "role", "projects", "created_at", "updated_at", "revoked_at"]);
 >     assert.deepEqual(store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('idp_bindings', 'idp_credentials')").all(), []);
+>   });
+> 
+>   it("allows grants for projects that become configured after startup", async () => {
+>     const store = await freshStore();
+>     const projects = ["acme/demo"];
+>     const access = createRegistryAccess({ store, projects: () => projects, env: bootstrapEnv({ SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "acme/demo" }) });
+>     assert.throws(() => access.createPrincipal({ login: "dynamic", role: "reader", projects: ["acme/new"] }), (error) => error instanceof AuthError && error.status === 400);
+>     projects.push("acme/new");
+>     const principal = access.createPrincipal({ login: "dynamic", role: "reader", projects: ["acme/new"] });
+>     assert.deepEqual(principal.projects, ["acme/new"]);
+>     const issued = access.issueToken({ login: "dynamic" });
+>     assert.deepEqual(access.authenticate(request(issued.token)).scopes, ["acme/new"]);
 >   });
 > 
 >   it("refuses to start without a usable token and rejects the JSONL fallback for auth", async () => {
