@@ -2,7 +2,7 @@
   "schema": "review-evidence@1",
   "provider": "local release, service and DSH Docker E2E measurements",
   "records": "records.md",
-  "sha256": "de7e1f19610a64a4f85ba692557c4a09a549f1b78ba6192e27a46927a4dea3ee",
+  "sha256": "97b6966babce41f2862b67a5468d82e9d0f003c3f4944b28d4483a3af3df5e3b",
   "scope": [
     ".claude-plugin/marketplace.json",
     ".github/workflows/release.yml",
@@ -130,6 +130,7 @@
     "skills/spec-stack-setup/**",
     "tests/e2e/lib/live-fixture.mjs",
     "tests/readiness-surface.test.mjs",
-    "tests/unit/service/**"
+    "tests/unit/service/**",
+    "tests/project-registration.test.mjs"
   ]
 }

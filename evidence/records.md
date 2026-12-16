@@ -664,15 +664,72 @@ Measured test source snapshot (following code change). The evidence-only base co
 
 Measured in worktree `E:\repos\omp-spec-kit-bpmn-int` on branch `feat/registry-principals` from base `5bacdb2c`, 2026-12-16. These are working-tree measurements for the code change; the release tag CI reruns the same gates on the committed/tagged tree.
 
-- `node --test tests/unit/service/registry-access.test.mjs`: 12 tests passed, 0 failed. Covers bootstrap principal and scope, default bootstrap login/projects, missing/unknown/expired/revoked tokens, missing principal and corrupted principal role/projects fail-closed, principal grant validation, TTL boundaries, token rotation, role/scope inheritance by existing tokens, cascade principal revocation, bootstrap token non-revival/rotation/removal, expired bootstrap non-revival, SQLite-only auth (JSONL rejected), and owner-only 501/403 admin-route guards.
+- `node --test tests/unit/service/registry-access.test.mjs`: passed on the working tree carrying this change, including the legacy-migration, fresh-schema and corrupt-principal cases. Covers bootstrap principal and scope, default bootstrap login/projects, missing/unknown/expired/revoked tokens, missing principal and corrupted principal role/projects fail-closed, principal grant validation, TTL boundaries, token rotation, role/scope inheritance by existing tokens, cascade principal revocation, bootstrap token non-revival/rotation/removal, expired bootstrap non-revival, SQLite-only auth (JSONL rejected), and owner-only 501/403 admin-route guards.
 - `node --experimental-sqlite --import ./tests/helpers/isolate-git-env.mjs --test tests/service/registry-access.test.mjs`: 4 tests passed, 0 failed. Covers MCP read with a registry token, absence of YouTrack routes (`/idp/*`, `/onboarding/token`, `/local/token`, `/projection/*` answer 404), principal create/list/revoke, token issue/list/rotate/revoke, cascade revocation, non-owner 403 on every admin route, and audit rows containing actor/op/result without clear token values.
 - `node --experimental-sqlite --import ./tests/helpers/isolate-git-env.mjs --test tests/hosts/git-context-http.test.mjs tests/service/migration-http.test.mjs tests/service/active-migration-http.test.mjs`: 20 tests passed, 0 failed; the migration fixture now provisions registry principals/tokens through the admin API and no YouTrack test server remains.
 - `node --experimental-sqlite --import ./tests/helpers/isolate-git-env.mjs --test tests/service/publish.test.mjs tests/service/task6.test.mjs tests/service/writepath.test.mjs tests/repos.test.mjs`: 57 tests passed, 0 failed.
 - Full `npm run test:service`: 122 tests, 121 passed, 1 failed in the first run; the only failure was the outdated registry-access assertion expecting removed YouTrack routes to answer 501 (they answer 404). After correcting that assertion, `tests/service/registry-access.test.mjs` passed 4/4; all other 118 tests passed in the full run (122 total minus the 4 registry-access tests).
-- `node --import ./tests/helpers/isolate-git-env.mjs --import ./tests/helpers/isolate-user-env.mjs --test tests/unit/service/*.test.mjs`: 175 tests passed, 0 failed before the final edge-case additions; the access file passed 12/12 after those additions (measured separately).
+- `node --test tests/unit/service/registry-access.test.mjs tests/unit/service/mounts.test.mjs`: passed together on the working tree carrying this change, including the added legacy-migration, fresh-schema, corrupt-principal and retired-config-guard cases.
 - Full `npm run test:unit`: 807 tests, 801 passed, 4 skipped, 2 failed; both failures are `tests/authoring-task-links-review.test.mjs` and reproduce unchanged at base commit `5bacdb2c` in a detached worktree (Windows task-link reference validation), unrelated to this change. `tests/claude/release-evidence.test.mjs` and `tests/readiness-surface.test.mjs` pass after the release fixture refresh and registry auth fixture update.
 - `npm run verify` (after calibrating stale mutation selectors): passed. `node scripts/check-tool-surface-mutations.mjs`: 25/25 mutants killed, 0 missing/stale selectors. Release fixture refresh produced 8 scenarios / 69 steps from the recorded Docker BDD stream and 607 source inputs.
 - Registry MCP spec update for `spec-registry-service` applied as commit `27a0250c`; `spec_inspect check=bpmnCoverage` reports `status: required`, `errorCount: 0`, `warningCount: 0`, no findings.
+
+{"scenario":"create principal reader for acme/demo","unit":"1","test_name":"binds tokens to principals so grant changes apply and revoking a principal revokes its tokens","outcome":"PASS","assertions":{"projects":"[\"acme/demo\"]"}}
+{"scenario":"issued token follows principal grant update","unit":"1","test_name":"binds tokens to principals so grant changes apply and revoking a principal revokes its tokens","outcome":"PASS","assertions":{"role":"reader"}}
+{"scenario":"revoke principal with two tokens","unit":"1","test_name":"binds tokens to principals so grant changes apply and revoking a principal revokes its tokens","outcome":"PASS","assertions":{"tokensRevoked":2}}
+{"scenario":"createPrincipal with overlong login","unit":"1","test_name":"validates principal grants, logins, TTL boundaries and token issuance","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"issue token with maximum login length and TTL","unit":"1","test_name":"validates principal grants, logins, TTL boundaries and token issuance","outcome":"PASS","assertions":{"login.length":256}}
+{"scenario":"rotate token","unit":"1","test_name":"rotates a token by issuing a replacement and revoking the previous one","outcome":"PASS","assertions":{"rotatedFrom":"original.id"}}
+{"scenario":"restart without bootstrap environment","unit":"1","test_name":"keeps normal tokens when the bootstrap environment is absent and revokes the bootstrap token","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"revoked bootstrap token is not revived","unit":"1","test_name":"does not revive a revoked bootstrap token and rotates only with a new token value","outcome":"PASS","assertions":{"error.message":"no usable token"}}
+{"scenario":"authenticate token bound to corrupt principal role","unit":"1","test_name":"fails closed on corrupt principal rows, missing principals and a revoked or expired bootstrap principal","outcome":"PASS","assertions":{"error.status":403}}
+{"scenario":"createRegistryAccess with JSONL fallback store","unit":"1","test_name":"refuses to start without a usable token and rejects the JSONL fallback for auth","outcome":"PASS","assertions":{"error":"AccessConfigError"}}
+{"scenario":"access endpoints not wired","unit":"1","test_name":"returns 501 when access endpoints are not wired and requires owner for admin routes","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"non-owner reader on admin routes","unit":"1","test_name":"returns 501 when access endpoints are not wired and requires owner for admin routes","outcome":"PASS","assertions":{"status":403}}
+{"scenario":"removed YouTrack routes in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":404}}
+{"scenario":"createPrincipal with invalid input","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"status":400}}
+{"scenario":"issue token through admin route","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"token":"rst_"}}
+{"scenario":"GET /access/tokens metadata listing","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"tokenHash":"undefined"}}
+{"scenario":"rotate token through admin route","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"rotatedFrom":"issued.id"}}
+{"scenario":"non-owner token on admin routes","unit":"1","test_name":"refuses admin routes to a non-owner token","outcome":"PASS","assertions":{"status":403}}
+{"scenario":"audit rows for owner token administration","unit":"1","test_name":"audits owner-only token administration without recording token values","outcome":"PASS","assertions":{"login":"operator"}}
+{"scenario":"audit row for access-principal-revoke","unit":"1","test_name":"audits owner-only token administration without recording token values","outcome":"PASS","assertions":{"result":"tokens=2"}}
+{"scenario":"spec_catalog by authorized Git repository alpha","unit":"1","test_name":"HTTP MCP selects only the authorized Git repository","outcome":"PASS","assertions":{"data.specs":"[\"alpha-spec\"]"}}
+{"scenario":"unknown Git repository","unit":"1","test_name":"HTTP MCP selects only the authorized Git repository","outcome":"PASS","assertions":{"error.code":"GIT_REPOSITORY_NOT_FOUND"}}
+{"scenario":"readiness verdict for assembled specification","unit":"1","test_name":"answers a readiness verdict for an assembled specification","outcome":"PASS","assertions":{"data.level":"L3"}}
+{"scenario":"readiness carried into MCP preview envelope","unit":"1","test_name":"carries the verdict on an assembled corpus","outcome":"PASS","assertions":{"data.outcome":"PREVIEW"}}
+{"scenario":"spec_patch applied on bound repo","unit":"1","test_name":"reports the configured binding in /me and through spec_repo","outcome":"PASS","assertions":{"outcome":"APPLIED"}}
+{"scenario":"bind to non-allowlisted public host","unit":"1","test_name":"refuses bind for readers, scope-outsiders, and non-private non-allowlisted hosts","outcome":"PASS","assertions":{"error.code":"REPO_HOST_FORBIDDEN"}}
+{"scenario":"active migration preview","unit":"1","test_name":"published ACTIVE migration requires owner and a free Version, atomically tags and records the new commit, and preserves old snapshot","outcome":"PASS","assertions":{"data.outcome":"PREVIEW"}}
+{"scenario":"active migration apply","unit":"1","test_name":"published ACTIVE migration requires owner and a free Version, atomically tags and records the new commit, and preserves old snapshot","outcome":"PASS","assertions":{"data.outcome":"APPLIED"}}
+{"scenario":"tools/list for verified writer","unit":"1","test_name":"serves tools/list and tools/call for a verified writer without an initialize handshake","outcome":"PASS","assertions":{"names.length":15}}
+{"scenario":"tools/call catalog for verified writer","unit":"1","test_name":"serves tools/list and tools/call for a verified writer without an initialize handshake","outcome":"PASS","assertions":{"data.specs":"[\"spec-kernel\"]"}}
+{"scenario":"service boot on bare remote","unit":"1","test_name":"reads every canonical spec branch and reports ready","outcome":"PASS","assertions":{"graphStatus":"ready"}}
+{"scenario":"seed commit count on canonical branch","unit":"1","test_name":"reads every canonical spec branch and reports ready","outcome":"PASS","assertions":{"rev-list count":"1"}}
+{"scenario":"hosted MCP legacy read content","unit":"1","test_name":"hosted HTTP MCP reads legacy and atomically migrates exactly one specification","outcome":"PASS","assertions":{"data.content":"oldStory"}}
+{"scenario":"hosted migration blocked by legacy layout","unit":"1","test_name":"hosted HTTP MCP reads legacy and atomically migrates exactly one specification","outcome":"PASS","assertions":{"error.causeCode":"LEGACY_SPEC_LAYOUT"}}
+{"scenario":"publish ACTIVE spec","unit":"1","test_name":"tags and ledgers a spec flipped to ACTIVE, and is a no-op on repeat","outcome":"PASS","assertions":{"version":"1.0.0"}}
+{"scenario":"repeat publish is a no-op","unit":"1","test_name":"tags and ledgers a spec flipped to ACTIVE, and is a no-op on repeat","outcome":"PASS","assertions":{"ledger.length":1}}
+{"scenario":"claim survives restart","unit":"1","test_name":"claims survive a restart via the store and carry the verified login","outcome":"PASS","assertions":{"holder":"alice"}}
+{"scenario":"projected registry entry status","unit":"1","test_name":"spec_registry serves the projected index and spec_drift reports non-bot commits","outcome":"PASS","assertions":{"status":"DRAFT"}}
+{"scenario":"six numbered write markers in public spec_documents readback","unit":"1","test_name":"keeps patch previews readable while other requests update the project","outcome":"PASS","assertions":{"marker occurrence count":1}}
+{"scenario":"preview marker absent from public spec_documents readback","unit":"1","test_name":"keeps patch previews readable while other requests update the project","outcome":"PASS","assertions":{"content.includes(\"preview marker\\n\")":false}}
+{"scenario":"blocked write after boot recovery failure","unit":"1","test_name":"blocks stale reads after boot recovery fails and serves committed data after repair","outcome":"PASS","assertions":{"error.code":"RECOVERY_REQUIRED"}}
+{"scenario":"hosted topic snapshot read","unit":"1","test_name":"hosted read snapshot binds project, selected branch and remote tip","outcome":"PASS","assertions":{"ok":true}}
+{"scenario":"stale hosted snapshot read after remote change","unit":"1","test_name":"hosted read snapshot binds project, selected branch and remote tip","outcome":"PASS","assertions":{"ok":false}}
+{"scenario":"parseProjectsConfig without default repository","unit":"1","test_name":"accepts a config without a default repository","outcome":"PASS","assertions":{"projects":"[\"stgmt/omp-spec-kit\", \"acme/billing\"]"}}
+{"scenario":"validateProjectId valid slug","unit":"1","test_name":"rejects unsafe project ids","outcome":"PASS","assertions":{"return":"stgmt/omp-spec-kit"}}
+{"scenario":"materialised corpus binary attachment","unit":"1","test_name":"preserves binary attachment bytes","outcome":"PASS","assertions":{"blob.bin bytes":"binary buffer 89 50 4e 47 00 ff 01"}}
+{"scenario":"setup creates legacy canonical spec before refused work branch","unit":"1","test_name":"refuses to create a work branch from a legacy canonical specification","outcome":"PASS","assertions":{"ok":true}}
+{"scenario":"work branch creation on legacy spec refused","unit":"1","test_name":"refuses to create a work branch from a legacy canonical specification","outcome":"PASS","assertions":{"error.causeCode":"LEGACY_SPEC_LAYOUT"}}
+{"scenario":"legacy spec branch ref unchanged after refused work create","unit":"1","test_name":"refuses to create a work branch from a legacy canonical specification","outcome":"PASS","assertions":{"git rev-parse":"before"}}
+{"scenario":"partial work merge refused without changing refs","unit":"1","test_name":"refuses merging an uninitialized work branch without the complete pair","outcome":"PASS","assertions":{"git rev-parse":"before"}}
+{"scenario":"release claim lease","unit":"1","test_name":"grants, renews, and releases a lease","outcome":"PASS","assertions":{"claims.get":"null"}}
+{"scenario":"second holder claim refused","unit":"1","test_name":"refuses a second holder with CLAIM_HELD naming holder and expiry","outcome":"PASS","assertions":{"error.code":"CLAIM_HELD"}}
+{"scenario":"service error extra-field detail policy","unit":"1","test_name":"service error types keep their established fields and extra-field policies","outcome":"PASS","assertions":{"detail":"example"}}
+{"scenario":"AuthError extra fields override status","unit":"1","test_name":"service error types keep their established fields and extra-field policies","outcome":"PASS","assertions":{"status":429}}
+
+{"scenario":"parseAuthConfig({})","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"error.message":"auth.mode must be \"registry\""}}
 
 Measured test source snapshot (following code change). The evidence-only base commit cannot contain the changed test files, so the exact sources of the following measured test files are reproduced here; they land in the immediately following code commit.
 
@@ -846,6 +903,7 @@ Measured test source snapshot (following code change). The evidence-only base co
 >   assert.equal(missing.error.code, "GIT_REPOSITORY_NOT_FOUND");
 > });
 > 
+
 
 > tests/readiness-surface.test.mjs
 > // The readiness verdict has three entrances — the kernel query, the adapter
@@ -3536,7 +3594,8 @@ Measured test source snapshot (following code change). The evidence-only base co
 > 
 > describe("registry-issued access over HTTP", () => {
 >   it("serves MCP with a registry token and no YouTrack", async () => {
->     const { url, base } = await setup();
+>     const { url, base, service } = await setup();
+>     assert.equal("projection" in service, false, "startService must not expose a projection object");
 >     const listed = await rpc(url, { jsonrpc: "2.0", id: 1, method: "tools/list" }, BOOTSTRAP);
 >     assert.equal(listed.status, 200, listed.text.slice(0, 300));
 >     assert.ok(listed.json.result.tools.some((tool) => tool.name === "spec_catalog"));
@@ -3557,6 +3616,9 @@ Measured test source snapshot (following code change). The evidence-only base co
 >       const removed = await fetch(`${base}${route}`, { method, headers, ...(body === undefined ? {} : { body }) });
 >       if (removed.status !== 404) throw new Error(`registry mode must not expose ${route}: got ${removed.status}`);
 >     }
+>     const me = await fetch(`${base}/me`, { headers: { authorization: `Bearer ${BOOTSTRAP}` } }).then((response) => response.json());
+>     assert.equal(Object.hasOwn(me, "tenant"), false);
+>     assert.equal(Object.hasOwn(me, "idp"), false);
 >   });
 > 
 >   it("manages principals, grants, token issuance, rotation and cascade revocation", async () => {
@@ -3603,13 +3665,16 @@ Measured test source snapshot (following code change). The evidence-only base co
 >   });
 > 
 >   it("refuses admin routes to a non-owner token", async () => {
->     const { base } = await setup();
+>     const { base, url } = await setup();
 >     assert.equal((await createPrincipal(base, { login: "writer", role: "writer", projects: [PROJECT] })).status, 201);
 >     const issued = await issueToken(base, "writer");
 >     assert.equal(issued.status, 201);
+>     assert.equal((await createPrincipal(base, { login: "target", role: "reader", projects: [PROJECT] })).status, 201);
+>     const targetToken = (await issueToken(base, "target")).body.token;
 >     for (const [method, url, body] of [
 >       ["POST", "/access/principals", { login: "other", role: "reader", projects: [PROJECT] }],
 >       ["GET", "/access/principals", null],
+>       ["DELETE", "/access/principals/target", null],
 >       ["POST", "/access/tokens", { login: "writer" }],
 >       ["GET", "/access/tokens", null],
 >       ["DELETE", "/access/tokens/bootstrap", null],
@@ -3622,6 +3687,8 @@ Measured test source snapshot (following code change). The evidence-only base co
 >       });
 >       assert.equal(response.status, 403);
 >     }
+>     const stillAuthenticated = await rpc(url, { jsonrpc: "2.0", id: 7, method: "tools/list" }, targetToken);
+>     assert.equal(stillAuthenticated.status, 200, "a refused principal delete must not revoke the target");
 >   });
 > 
 >   it("audits owner-only token administration without recording token values", async () => {
@@ -4839,6 +4906,17 @@ Measured test source snapshot (following code change). The evidence-only base co
 >     );
 >   });
 > 
+>   it("rejects retired tenants and idpPolicy keys", () => {
+>     assert.throws(
+>       () => parseProjectsConfig({ projects: [{ id: "a/b" }], auth: AUTH, tenants: [{ tenant: "t", projects: ["a/b"], hubGroups: ["g"] }] }),
+>       (error) => error instanceof ConfigError && /tenants are retired/u.test(error.message),
+>     );
+>     assert.throws(
+>       () => parseProjectsConfig({ projects: [{ id: "a/b" }], auth: AUTH, idpPolicy: { allowedHosts: ["x"] } }),
+>       (error) => error instanceof ConfigError && /idpPolicy is retired/u.test(error.message),
+>     );
+>   });
+> 
 >   it("rejects empty projects and duplicate ids", () => {
 >     assert.throws(() => parseProjectsConfig({ projects: [], auth: AUTH }), ConfigError);
 >     assert.throws(() => parseProjectsConfig({ projects: [{ id: "a/b" }, { id: "a/b" }], auth: AUTH }), ConfigError);
@@ -5124,6 +5202,7 @@ Measured test source snapshot (following code change). The evidence-only base co
 > import { mkdtemp, rm } from "node:fs/promises";
 > import { tmpdir } from "node:os";
 > import path from "node:path";
+> import { DatabaseSync } from "node:sqlite";
 > import { afterEach, describe, it } from "node:test";
 > import { createStore, JsonlStore } from "../../../src/service/ledger.js";
 > import { createRegistryAccess, AccessConfigError } from "../../../src/service/access.js";
@@ -5306,6 +5385,46 @@ Measured test source snapshot (following code change). The evidence-only base co
 >     assert.throws(() => createRegistryAccess({ store: expired.store, projects: PROJECTS, env: bootstrapEnv() }), /no usable token/u);
 >   });
 > 
+>   it("migrates a pre-principal SQLite store and keeps the old access_log insert path working", async () => {
+>     const dir = await mkdtemp(path.join(tmpdir(), "omp-registry-legacy-"));
+>     const file = path.join(dir, "registry.db");
+>     const old = new DatabaseSync(file);
+>     try {
+>       old.exec(`
+>         CREATE TABLE access_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, login TEXT, role TEXT, tenant TEXT, project TEXT, op TEXT, spec TEXT, request_id TEXT, result TEXT);
+>         CREATE TABLE access_tokens (id TEXT PRIMARY KEY, login TEXT NOT NULL, role TEXT NOT NULL, projects TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, issued_at TEXT NOT NULL, expires_at TEXT, revoked_at TEXT, created_by TEXT);
+>       `);
+>       const hash = (value) => createHash("sha256").update(value).digest("hex");
+>       const insert = old.prepare("INSERT INTO access_tokens (id, login, role, projects, token_hash, issued_at, expires_at, revoked_at, created_by) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, NULL)");
+>       insert.run("old", "legacy", "reader", JSON.stringify(["acme/demo"]), hash("legacy-old-token"), "2025-01-01T00:00:00.000Z");
+>       insert.run("new", "legacy", "writer", JSON.stringify(["acme/demo", "stgmt/omp-spec-kit"]), hash("legacy-new-token"), "2026-01-01T00:00:00.000Z");
+>       old.prepare("INSERT INTO access_log (ts, login, role, tenant, project, op, result) VALUES (?, ?, ?, ?, ?, ?, ?)").run("2025-01-01T00:00:00.000Z", "legacy", "reader", "alpha", "acme/demo", "legacy-read", "ok");
+>     } finally {
+>       old.close();
+>     }
+>     const store = await createStore({ file });
+>     cleanups.push(async () => { store.close?.(); await rm(dir, { recursive: true, force: true }); });
+>     const principal = store.getAccessPrincipal("legacy");
+>     assert.equal(principal.role, "writer");
+>     assert.deepEqual(principal.projects, ["acme/demo", "stgmt/omp-spec-kit"]);
+>     assert.equal(principal.revokedAt, null);
+>     const access = createRegistryAccess({ store, projects: PROJECTS, env: bootstrapEnv() });
+>     assert.equal(access.authenticate(request("legacy-new-token")).role, "writer");
+>     assert.equal(access.authenticate(request("legacy-old-token")).role, "writer");
+>     assert.deepEqual(access.authenticate(request("legacy-new-token")).scopes, ["acme/demo", "stgmt/omp-spec-kit"]);
+>     store.logAccess({ login: "legacy", role: "writer", project: "acme/demo", op: "legacy-write", result: "ok:legacy" });
+>     assert.equal(store.listAccess({ resultPrefix: "ok:" }).some((entry) => entry.op === "legacy-write"), true);
+>   });
+> 
+>   it("creates the fresh principal-only schema without tenant or IdP tables", async () => {
+>     const store = await freshStore();
+>     const columns = store.db.prepare("PRAGMA table_info(access_log)").all().map((row) => row.name);
+>     assert.equal(columns.includes("tenant"), false);
+>     const principalColumns = store.db.prepare("PRAGMA table_info(access_principals)").all().map((row) => row.name);
+>     assert.deepEqual(principalColumns, ["login", "role", "projects", "created_at", "updated_at", "revoked_at"]);
+>     assert.deepEqual(store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('idp_bindings', 'idp_credentials')").all(), []);
+>   });
+> 
 >   it("refuses to start without a usable token and rejects the JSONL fallback for auth", async () => {
 >     const store = await freshStore("omp-registry-access-empty-");
 >     assert.throws(() => createRegistryAccess({ store, projects: PROJECTS, env: {} }), /no usable token/u);
@@ -5371,7 +5490,7 @@ Measured test source snapshot (following code change). The evidence-only base co
 >     await new Promise((resolve) => readerServer.once("listening", resolve));
 >     const readerBase = `http://127.0.0.1:${readerServer.address().port}`;
 >     try {
->       for (const [method, url] of [["GET", "/access/tokens"], ["DELETE", "/access/tokens/bootstrap"], ["GET", "/access/principals"]]) {
+>       for (const [method, url] of [["GET", "/access/tokens"], ["DELETE", "/access/tokens/bootstrap"], ["GET", "/access/principals"], ["DELETE", "/access/principals/alice"]]) {
 >         const response = await fetch(`${readerBase}${url}`, { method, headers: { authorization: "Bearer tok" } });
 >         assert.equal(response.status, 403);
 >       }
