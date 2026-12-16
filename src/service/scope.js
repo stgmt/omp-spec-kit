@@ -7,7 +7,7 @@
  * Why a class and not a plain object: `requireScope` rejects anything that is
  * not constructed here, so a new caller cannot silently pass `undefined` and
  * receive every project in the deployment. The failure mode of forgetting the
- * scope is a loud SCOPE_REQUIRED, not another tenant's data.
+ * scope is a loud SCOPE_REQUIRED, not another principal's data.
  */
 
 export const SCOPE_REQUIRED = "SCOPE_REQUIRED";
@@ -157,7 +157,7 @@ export class RequestScope {
     return {
       error: {
         code: "PROJECT_REQUIRED",
-        message: "no project is available to this caller: none of the deployment's projects belongs to a tenant your groups match, so pass project (owner/project) and register it",
+    message: "no project is available to this caller: the principal's grant names no project on this deployment, so pass project (owner/project) and register it",
         extra: {
           parameter: "project",
           expected: "owner/project",

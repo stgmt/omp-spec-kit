@@ -48,6 +48,8 @@ async function setup() {
   const service = await startService({ configPath, cloneDir: path.join(base, "clone"), port: 0, identity: IDENTITY, logger: () => {} });
   servers.push(service.server);
   services.push(service);
+  const api = `http://127.0.0.1:${service.server.address().port}`;
+  await fixture.activateService({ api, projects: ["stgmt/alpha"] });
   const worktree = await service.mounts.worktreeFor("stgmt/alpha", "spec-kernel");
   return {
     fixture,
@@ -57,7 +59,7 @@ async function setup() {
     worktree,
     cloneDir: worktree.cwd,
     projectRoot: await service.mounts.projectRoot("stgmt/alpha"),
-    url: `http://127.0.0.1:${service.server.address().port}/mcp`,
+    url: `${api}/mcp`,
     tokens: {
       alice: await fixture.userToken("alice"),
       erin: await fixture.userToken("erin"),
@@ -357,7 +359,7 @@ describe("write path over POST /mcp (live-verified identity)", () => {
 
     const body = await git(bare, ["log", "--format=%B", "-1", SPEC_BRANCH]);
     assert.match(body, /spec\(stgmt\/alpha\): apply/u);
-    assert.match(body, /Spec-Author: alice/u, "the trailer must carry the YouTrack-verified login");
+    assert.match(body, /Spec-Author: alice/u, "the trailer must carry the registry-verified login");
     assert.match(body, /Spec-Request-Id: w1/u);
     assert.equal(await git(bare, ["log", "--format=%an", "-1", SPEC_BRANCH]), "spec-bot");
 

@@ -2,7 +2,6 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { GitClient, botIdentityFromEnv } from "./git.js";
 import { loadProjectsConfig, MountManager, ConfigError } from "./mounts.js";
-import { createYouTrackAuth } from "./auth.js";
 import { createRegistryAccess } from "./access.js";
 import { createServiceApp } from "./http.js";
 import { createClaimStore } from "./claims.js";
@@ -15,15 +14,10 @@ import { createStore } from "./ledger.js";
 import { buildRegistryIndex } from "./registry.js";
 import { computeDrift, worktreeDrift } from "./drift.js";
 import { startSync } from "./sync.js";
-import { createOnboarding } from "./onboarding.js";
-import { resolveMarkerSecret } from "../adapters/marker-secret.js";
-import { createProjection } from "./projection.js";
-import { createTrackerProvisioner } from "./tracker-provision.js";
 import { createPublisher } from "./publish.js";
 import { createVersionedReads } from "./versioned.js";
 import { createRepoManager } from "./repos.js";
 import { createRegistrationJobs } from "./registration-jobs.js";
-import { createIdpManager } from "./idps.js";
 import { createSpecBranchManager } from "./spec-branches.js";
 import { BRANCH_CONTRACTS, createBranchOps } from "./ops/branch.js";
 import { registerAction, registerCommand, serviceErrorEnvelope, serviceSuccess, setupAction, setupCommand } from "./dispatch.js";
@@ -80,73 +74,17 @@ function seedInitialBindings({ config, store, secretsKey, env }) {
 }
 
 export function buildServiceStack({ mounts, config, identity = botIdentityFromEnv(), logger = () => {}, store, secretsKey = null, syncIntervalMs = 0, env = process.env }) {
-  // The tracker schema (fields, bundles, link types) is a prerequisite of every
-  // projected card. It is provisioned at boot — idempotent, never retyping or
-  // deleting an existing field, and a refusal (no admin rights) is reported
-  // through mcp_preflight instead of failing the start. The promise is the
-  // projection's gate: the first pass waits for it instead of racing it.
-  const youtrackAuth = config.auth.mode === "youtrack" ? config.auth : null;
-  const projectionRequested = env.SPEC_REGISTRY_PROJECTION === "1" || env.SPEC_REGISTRY_PROJECTION === "true";
-  if (projectionRequested && youtrackAuth === null) logger("projection requires auth.mode youtrack; disabled for registry-issued access");
-  const projectionEnabled = projectionRequested && youtrackAuth !== null;
-  const trackerProvisioner = projectionEnabled
-    ? createTrackerProvisioner({
-        baseUrl: env.SPEC_REGISTRY_YT_URL ?? youtrackAuth.youtrack.baseUrl,
-        token: env.SPEC_REGISTRY_YT_SERVICE_TOKEN ?? youtrackAuth.youtrack.serviceToken,
-        projectShortName: env.SPEC_REGISTRY_YT_PROJECT ?? "SPEC",
-        enabled: env.SPEC_REGISTRY_TRACKER_PROVISION !== "0",
-        log: logger,
-      })
-    : null;
-  const trackerReady = trackerProvisioner
-    ? trackerProvisioner.ensure().catch((error) => {
-        logger(`tracker provision failed: ${String(error?.message ?? error)}`);
-        return null;
-      })
-    : null;
-  // Tracker projection is opt-in and requires the legacy YouTrack provider.
-  // Pure registry deployments leave it off and have no YouTrack dependency.
-  const projection = projectionEnabled
-    ? createProjection({
-        mounts,
-        baseUrl: env.SPEC_REGISTRY_YT_URL ?? youtrackAuth.youtrack.baseUrl,
-        serviceToken: env.SPEC_REGISTRY_YT_SERVICE_TOKEN ?? youtrackAuth.youtrack.serviceToken,
-        projectShortName: env.SPEC_REGISTRY_YT_PROJECT ?? "SPEC",
-        markerSecret: resolveMarkerSecret({ env, secretsKey, logger }),
-        readyGate: trackerReady,
-        logger,
-      })
-    : null;
-  const repos = createRepoManager({ mounts, store, config, identity, secretsKey, logger, afterRepoChange: () => projection?.syncNow() });
+  const repos = createRepoManager({ mounts, store, config, identity, secretsKey, logger });
   // Registration clones in the background: the tool call queues it and reports
   // the phase, so nothing waits on a repository clone inside a request.
   const registrationJobs = createRegistrationJobs({ repos, store, logger });
-  const idpManager = youtrackAuth === null ? null : createIdpManager({
-    store, config, secretsKey, logger,
-    // The IdP binder provisions the tenant's specs repo in the same act — an
-    // external project without a repo binding refuses all data operations.
-    bindProjectRepo: (input) => repos.bindInternal(input),
-    unbindProjectRepo: (project) => repos.unbindInternal(project),
-  });
-  // IdP-bound tenant projects are configured through their binding, not the
-  // operator config. Self-service registrations are configured by the act of
-  // registering: the project exists on this deployment from that moment, but it
-  // only enters the scope of the login that registered it.
-  mounts.extraProjects = () => [...(idpManager?.projectScopes() ?? []), ...mounts.registeredProjects()];
-  const auth = youtrackAuth === null
-    ? createRegistryAccess({ store, projects: config.projects, env, logger })
-    : createYouTrackAuth({
-        youtrack: {
-          baseUrl: env.SPEC_REGISTRY_YT_URL ?? youtrackAuth.youtrack.baseUrl,
-          serviceToken: env.SPEC_REGISTRY_YT_SERVICE_TOKEN ?? youtrackAuth.youtrack.serviceToken,
-        },
-        appBridgeToken: env.SPEC_REGISTRY_APP_BRIDGE_TOKEN ?? youtrackAuth.appBridgeToken,
-        tenants: config.tenants,
-        roleGroups: youtrackAuth.roleGroups,
-        idps: { list: () => idpManager.listActiveIdps() },
-        cacheTtlMs: Number(env.SPEC_REGISTRY_AUTH_CACHE_MS ?? 60_000),
-        logger,
-      });
+  // Self-service registrations are configured by the act of registering: the
+  // project exists on this deployment from that moment, but it only enters the
+  // scope of the login that registered it.
+  mounts.extraProjects = () => [...mounts.registeredProjects()];
+  // Registered projects become grantable immediately; resolve the configured
+  // set at call time rather than freezing the startup config list.
+  const auth = createRegistryAccess({ store, projects: () => mounts.configuredProjects(), env, logger });
   const claims = createClaimStore({ store });
   const claimOps = createClaimOps({ claims, mounts });
   const registryIndex = ({ scope }) => buildRegistryIndex({ mounts, claims, ledger: store ?? { getLedger: () => [] }, scope });
@@ -199,7 +137,7 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
     driftReport,
     branch: null,
     // Setup visibility for a listing caller: its own projects and their
-    // binding state, never another tenant's repository.
+    // binding state, never another principal's repository.
     repositoryStatus: (ctx) => repos.me(ctx).repos,
   });
   const publisher = store ? createPublisher({ mounts, store, identity, logger }) : null;
@@ -210,7 +148,6 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
     logger,
     audit: (entry) => store?.logAccess?.(entry),
     publish: publisher,
-    projection,
     store,
     dependents: async ({ project: projectId, spec }) => {
       // deleteCanonical already performed a strict fetch; do not fetch again
@@ -281,25 +218,6 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
   // selected project, repository binding, corpus availability and write
   // readiness are reported separately. The served project is carried by the
   // response provenance (withServedProject) instead of a second data field.
-  const trackerBlock = async () => {
-    if (!trackerProvisioner) {
-      return { code: "TRACKER_DISABLED", project: null, missing: [], conflicts: [], created: [], attached: [] };
-    }
-    // Always read live: a tracker edited after boot must not report a stale
-    // 'ready', and the boot snapshot would do exactly that.
-    const state = await trackerProvisioner.check();
-    return {
-      code: state.code,
-      project: state.project,
-      missing: state.missing ?? [],
-      conflicts: state.conflicts ?? [],
-      created: state.created ?? [],
-      attached: state.attached ?? [],
-      missingLinkTypes: state.missingLinkTypes ?? [],
-      linkTypesCreated: state.linkTypesCreated ?? [],
-      message: state.message ?? null,
-    };
-  };
   const preflightSetup = async ({ args, project, projectSource = null, requestId, schemaVersion }) => {
     const row = store?.getBinding?.(project) ?? null;
     const registrationRow = store?.getRegistration?.(project) ?? null;
@@ -311,8 +229,7 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
       // yet needs registration, not binding: bind is refused for it because it
       // is outside the caller's scope.
       const known = registrationRow !== null
-        || (Array.isArray(config.projects) && config.projects.includes(project))
-        || mounts.isExternalProject?.(project) === true;
+        || (Array.isArray(config.projects) && config.projects.includes(project));
       const action = known ? setupAction(project) : registerAction(project);
       const repairCommand = known ? setupCommand(project) : registerCommand(project);
       return {
@@ -340,7 +257,6 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
             status: registrationRow === null ? "not-registered" : "registered-without-active-binding",
             registeredBy: registrationRow?.registeredBy ?? null,
           },
-          tracker: await trackerBlock(),
           mutationReady: false,
         }),
       };
@@ -359,7 +275,6 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
         data: {
           ...(base.data ?? {}),
           setup: { required: false, code: null, action: null, operator: null, command: null },
-          tracker: await trackerBlock(),
           credential: { repository: "verified", repair: null },
           registration: {
             status: registrationRow === null ? "operator-configured" : "self-registered",
@@ -369,10 +284,7 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
       },
     };
   };
-  const writePath = createWritePipeline({ mounts, claims, identity, logger, publish: publisher, projection, branchManager });
-  const onboarding = youtrackAuth === null
-    ? null
-    : createOnboarding({ config, audit: (entry) => store?.logAccess?.(entry), logger, idps: { list: () => idpManager.listActiveIdps() } });
+  const writePath = createWritePipeline({ mounts, claims, identity, logger, publish: publisher, branchManager });
   const versionedReads = createVersionedReads({ mounts, store });
   let sync = null;
   if (syncIntervalMs > 0) {
@@ -382,10 +294,6 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
         try {
           await publisher?.publishAll();
         } finally {
-          // Publish failure must not suppress projection: an accepted remote
-          // move may carry spec edits, and the tracker should never sit
-          // behind a break-glass or out-of-band push.
-          projection?.syncNow();
         }
       },
     });
@@ -398,7 +306,6 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
     driftReport,
     registrationJobs,
     publisher,
-    projection,
     authenticate: (req) => auth.authenticate(req),
     serviceOps: {
       specClaim: claimOps.specClaim,
@@ -412,48 +319,13 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
     wrappers: { specPatch: writePath.specPatch, documents: versionedReads, catalog: catalogBranches, mcpPreflight: preflightSetup },
     endpoints: {
       me: (ctx) => repos.me(ctx),
-      ...(onboarding === null ? {} : {
-        onboarding: async (input) => {
-          // Bring-your-own specs repo at onboarding: the caller's project is
-          // bound to their repository before the agent token is minted, so
-          // specs never land in the operator's shared repo by default.
-          if (input.repo && typeof input.repo === "object") {
-            const project = input.repo.project ?? input.project ?? input.ctx?.defaultScope ?? null;
-            if (typeof project !== "string" || project.length === 0) {
-              const error = new Error("repo.project or a caller default scope is required to bind a specs repo at onboarding");
-              error.status = 400;
-              error.code = "REPO_PROJECT_REQUIRED";
-              throw error;
-            }
-            await repos.bind({ ctx: input.ctx, project, repoUrl: input.repo.url, branch: input.repo.branch, token: input.repo.token, username: input.repo.username, migrate: input.repo.migrate });
-          }
-          return onboarding.issueToken(input);
-        },
-        // Loopback bootstrap: the route has already proven the caller is on this
-        // host and that the operator opted in. The login is resolved through the
-        // same IdP lookup an authenticated request uses, then the ordinary
-        // onboarding issuer mints that user's agent token.
-        localToken: async ({ login, serviceUrl }) => {
-          const ctx = await auth.resolveLogin(login);
-          const issued = await onboarding.issueToken({ ctx, serviceUrl });
-          return { token: issued.token, login: issued.login };
-        },
-      }),
-      ...(idpManager === null ? {} : {
-        idpBindings: (ctx) => idpManager.bindings(ctx),
-        idpBind: (input) => idpManager.bind(input),
-        idpProbe: (input) => idpManager.probe(input),
-        idpUnbind: (input) => idpManager.unbind(input),
-      }),
-      ...(auth.mode === "registry" ? {
-        accessIssue: (input) => auth.issueToken(input),
-        accessList: () => auth.listTokens(),
-        accessRevoke: (input) => auth.revokeToken(input.id),
-      } : {}),
-      // Ops surface for the tracker projection: sync on demand (reconcile a
-      // manual tracker cleanup, force a v-bump rewrite) and inspect the loop.
-      projectionSync: () => (projection ? projection.syncOnce().then(() => projection.status()) : Promise.resolve({ enabled: false })),
-      projectionStatus: () => (projection ? { enabled: true, ...projection.status() } : { enabled: false }),
+      accessPrincipalUpsert: (input) => auth.createPrincipal(input),
+      accessPrincipalList: () => auth.listPrincipals(),
+      accessPrincipalRevoke: (input) => auth.revokePrincipal(input.login),
+      accessIssue: (input) => auth.issueToken(input),
+      accessList: () => auth.listTokens(),
+      accessRevoke: (input) => auth.revokeToken(input.id),
+      accessRotate: (input) => auth.rotateToken(input.id, { ttlMinutes: input.ttlMinutes, createdBy: input.createdBy }),
     },
     audit: (entry) => store?.logAccess?.(entry),
   };
@@ -489,15 +361,11 @@ export async function startService({ configPath, cloneDir, storeFile, syncInterv
       })
       .catch((error) => logger(`boot publish failed: ${error.message}`));
   }
-  // Boot-time projection: covers commits that landed while the service was
-  // down AND projectionVersion upgrades — the pointer check makes it a no-op
-  // when the committed snapshot is already current.
-  stack.projection?.syncNow();
   // A registration that was queued before a restart still has its sealed
   // credential: restart the clone instead of leaving a pending row with
   // nothing running behind it.
   stack.registrationJobs?.resume();
-  return { mounts, auth: stack.auth, claims: stack.claims, store, sync: stack.sync, publisher: stack.publisher, projection: stack.projection, driftReport: stack.driftReport, registrationJobs: stack.registrationJobs, server, port: server.address().port, host };
+  return { mounts, auth: stack.auth, claims: stack.claims, store, sync: stack.sync, publisher: stack.publisher, driftReport: stack.driftReport, registrationJobs: stack.registrationJobs, server, port: server.address().port, host };
 }
 
 export async function main() {

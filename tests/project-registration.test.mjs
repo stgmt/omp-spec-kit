@@ -131,18 +131,6 @@ describe("project refusals name the way out", () => {
 });
 
 describe("self-service registration gate", () => {
-  it("refuses an external-IdP caller before anything else", async () => {
-    const store = fakeStore();
-    const error = await rejection(manager({ store }).registerStart({
-      ctx: { role: "owner", idp: { tenant: "customer" }, identity: { login: "alice" } },
-      project: "acme/widgets",
-      repoUrl: "https://example.invalid/acme/widgets.git",
-      token: "x",
-    }));
-    assert.equal(error.code, "FORBIDDEN_IDP");
-    assert.equal(store.state.bindingWrites ?? 0, 0);
-  });
-
   it("refuses a writer: creating a project is an owner act", async () => {
     const store = fakeStore();
     const error = await rejection(manager({ store }).registerStart({
@@ -179,20 +167,6 @@ describe("self-service registration gate", () => {
   it("refuses a project the operator already configured", async () => {
     const store = fakeStore();
     const error = await rejection(manager({ store, config: { projects: ["acme/widgets"] } }).registerStart({
-      ctx: { role: "owner", identity: { login: "alice" } },
-      project: "acme/widgets",
-      repoUrl: "https://example.invalid/acme/widgets.git",
-      token: "x",
-    }));
-    assert.equal(error.code, "PROJECT_ALREADY_CONFIGURED");
-  });
-
-  it("refuses a project an external tenant already claims", async () => {
-    const store = fakeStore();
-    const error = await rejection(manager({
-      store,
-      mounts: { isExternalProject: (project) => project === "acme/widgets" },
-    }).registerStart({
       ctx: { role: "owner", identity: { login: "alice" } },
       project: "acme/widgets",
       repoUrl: "https://example.invalid/acme/widgets.git",
@@ -540,11 +514,7 @@ describe("registration jobs fence duplicates and resume after a restart", () => 
 });
 
 describe("unbinding a project drops its cached corpus state", () => {
-  const AUTH = {
-    youtrack: { baseUrl: "http://youtrack:8080", serviceToken: "service-token-1234567890" },
-    appBridge: { token: "bridge-token-1234567890" },
-    roleGroups: { reader: ["spec-readers"] },
-  };
+  const AUTH = { mode: "registry" };
 
   function realManager(store) {
     const config = parseProjectsConfig({ projects: [{ id: "acme/widgets" }], auth: AUTH });

@@ -1,6 +1,6 @@
 {
   "schema": "omp-spec-kit-dist-manifest@1",
-  "pluginVersion": "4.0.7",
+  "pluginVersion": "4.1.0",
   "files": {
     "adapters/document-service.js": {
       "sha256": "ea337c98b97fb527604d795afe75901199b713f31184a3f7da9e34385b7b03e4"
@@ -12,7 +12,7 @@
       "sha256": "86d57b54adaab2f6d8cb785451914a6d4eb6727b1c8e912a76254ddccf17381a"
     },
     "adapters/plugin-version.js": {
-      "sha256": "6866c807ad1f2a05a53ae588ac6d9d843bd1c66d7a5f766f0c88495f1a7d3d3d"
+      "sha256": "a4676fb20078790ac0a423434b7ebbfdd96a677662cdeb3c76f71ab1eaf54bc9"
     },
     "adapters/query-service.js": {
       "sha256": "f2de0ffeccf62965483a177355a74b6d8d8a83d34776d951f820cd40c96e3df4"
@@ -54,7 +54,7 @@
       "sha256": "1d14d8bc4bd69f2ec01b67baccceac45b1c554fb05498508b6515cc29e8650c6"
     },
     "authoring/proposals.js": {
-      "sha256": "f00da328e9dd916a6b9ed5a943def1b92fed48a2801156d660c624e90961d761"
+      "sha256": "2e7ad36ba2846bbb32696f7a5818c66b755153eb8c2d0fb5ef0fefe74a481798"
     },
     "authoring/secrets.js": {
       "sha256": "c51b9ba3279a4ea769229c644596bee67279c691ed495e3f3046f55aba7ef632"
@@ -84,7 +84,7 @@
       "sha256": "144091f2edc07fd1a5f7cb0266626f3bd4eb0065323ed3aadabaa3db8699595a"
     },
     "extension.js": {
-      "sha256": "5e2c895ddfdf5eb93e064a24ff8b6af45f5bd2ff47cdd56559bf42f369990de0"
+      "sha256": "63d96036c119632f0e406b50ea27ce215765f4514e9926206f0cfb33c24c2528"
     },
     "gate/automatic-adapter.js": {
       "sha256": "82c385544c2aa793679512b93ef150cfd382722f0cbcc1dd28b99b710e3d3ed8"

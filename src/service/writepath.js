@@ -108,7 +108,7 @@ async function foreignAuthors({ git, cwd, branch, identity }) {
  * the caller only after the push is confirmed (FR-5); a failed push leaves
  * the clone ahead of remote for retry/boot reconciliation.
  */
-export function createWritePipeline({ mounts, claims, identity, logger = () => {}, publish = null, projection = null, branchManager = null }) {
+export function createWritePipeline({ mounts, claims, identity, logger = () => {}, publish = null, branchManager = null }) {
   return {
     async specPatch({ args, ctx, project, force, requestId, schemaVersion }) {
       const spec = typeof args.spec === "string" ? args.spec : null;
@@ -345,7 +345,6 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
         }
         await mounts.refreshProject?.(project).catch((refreshError) => logger(`refresh after create failed for ${project}/${spec}: ${refreshError.message}`));
         await publish?.publishSpec?.(project, spec).catch((publishError) => logger(`publish after create failed for ${project}/${spec}: ${publishError.message}`));
-        projection?.syncNow();
         logger(`created ${project}/${spec} with ${specFiles.length} scaffold documents`);
         return { envelope };
       }
@@ -442,10 +441,6 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
           if (result?.outcome === "rejected") logger(`publish rejected ${result.spec}: ${result.code}`);
           if (result?.outcome === "skipped") logger(`publish skipped ${result.spec}: ${result.reason}`);
         }).catch((publishError) => logger(`publish after write failed for ${project}/${spec}: ${publishError.message}`));
-        // Tracker projection is post-confirmation work too: the pushed commit
-        // re-projects cards + the committed snapshot; failures are logged by
-        // the projection loop, never reported as a failed write.
-        projection?.syncNow();
       };
       const commitPublicationReservation = () => {
         if (!publicationReservation?.ok) return false;
@@ -531,7 +526,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
           logger(`nothing to commit for ${project}/${spec}; the write is already on the branch`);
         }
         // Commit is the last step that needs the write lock: everything below
-        // is remote work (push, publish, projection) and must not block reads.
+        // is remote work (push, publish) and must not block reads.
         if (!branchRoot) release();
       } catch (error) {
         // The kernel already applied the change to the read root, but the

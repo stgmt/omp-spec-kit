@@ -122,13 +122,11 @@ export function createRepoManager({ mounts, store, config, identity, secretsKey,
    * deployment at all. It is the only path that may create a project, so its
    * gate is deliberately narrower than binding:
    *
-   * - the caller must be verified by the OPERATOR's YouTrack (`ctx.idp` null),
-   *   the same boundary self-service IdP binding already draws, because a
-   *   customer-IdP user must never provision projects on the operator;
+   * - the caller must present a registry-issued principal token;
    * - the caller must hold the owner role: creating a project and granting
    *   yourself access to it is an owner act, not a writer act;
    * - the project must be unknown to the deployment: not in the operator
-   *   config, not bound by an IdP tenant, not registered by somebody else.
+   *   config and not registered by somebody else.
    *   Without this rule a caller could point an existing project id at their
    *   own repository and take it over;
    * - the repository credential must actually read the repository (the probe
@@ -136,7 +134,7 @@ export function createRepoManager({ mounts, store, config, identity, secretsKey,
    *
    * The registration widens exactly one scope: the registering login's own
    * (`MountManager.registeredProjectsBy`). Nobody else sees the project until
-   * the operator adds it to a tenant.
+   * the operator grants it to another principal.
    *
    * Registration is asynchronous because it clones the repository: a large
    * repository takes minutes, so the call answers with a queued registration
@@ -144,9 +142,6 @@ export function createRepoManager({ mounts, store, config, identity, secretsKey,
    */
   function prepareRegistration({ ctx, project, repoUrl, branch, token, username, migrate = true }) {
     requireStore();
-    if (ctx?.idp != null) {
-      throw new RepoError(403, "FORBIDDEN_IDP", "project registration is only available to users verified by the operator's YouTrack; a bound IdP registers its own projects");
-    }
     if (ctx?.role !== "owner") {
       throw new RepoError(403, "FORBIDDEN_ROLE", `project registration requires the owner role (caller role: ${ctx?.role ?? "none"})`);
     }
@@ -160,7 +155,7 @@ export function createRepoManager({ mounts, store, config, identity, secretsKey,
     }
     if (existing === null) {
       const operatorProjects = Array.isArray(config.projects) ? config.projects : [];
-      if (operatorProjects.includes(projectId) || mounts?.isExternalProject?.(projectId) === true) {
+      if (operatorProjects.includes(projectId)) {
         throw new RepoError(409, "PROJECT_ALREADY_CONFIGURED", `project ${projectId} is already configured on this service — bind it instead of registering it`);
       }
       if ((store?.getBinding?.(projectId) ?? null) !== null) {
@@ -321,8 +316,8 @@ export function createRepoManager({ mounts, store, config, identity, secretsKey,
 
   /**
    * The bind body without the caller-scope gate. Used by the public path
-   * (which asserts scopes first) and by the IdP binder attaching a specs repo
-   * to a freshly bound tenant — the IdP-bind act itself is the authority.
+   * (which asserts scopes first) and by the registration path attaching a
+   * specs repo to a newly registered project — registration is the authority.
    */
   async function bindInternal({ project, repoUrl, branch, token, username, migrate = true, boundBy = null, role = null, onPhase = null }) {
     const phase = (next) => { try { onPhase?.(next); } catch {} };
@@ -377,9 +372,8 @@ export function createRepoManager({ mounts, store, config, identity, secretsKey,
       await put("active");
       phase({ phase: "materialising", message: "checking out the corpus" });
       await mounts.projectRoot(project, { fetch: true });
-      // The binding change bypasses the write pipeline — the tracker
-      // projection must be told explicitly or bound specs wait for the next
-      // unrelated trigger before their cards exist.
+      // The binding change bypasses the write pipeline; callers refresh the
+      // mount so bound specs are visible to the next read.
       afterRepoChange?.();
     } catch (error) {
       await put("error", String(error?.message ?? error).slice(0, 500));
@@ -410,8 +404,8 @@ export function createRepoManager({ mounts, store, config, identity, secretsKey,
   }
 
   /**
-   * Credential-less cleanup used when an IdP unbind retires a tenant: the
-   * tenant's projects cease to be configured, so their repo bindings must go
+   * Credential-less cleanup used when an operator unbinds a project: the
+   * project ceases to be configured, so its repo binding must go
    * with it. The bound clone stays on disk for versioned reads.
    */
   async function unbindInternal(project) {
@@ -422,8 +416,7 @@ export function createRepoManager({ mounts, store, config, identity, secretsKey,
     // A later registration of the same id may point at another repository, so
     // the materialised root and its service cache must not outlive the binding.
     mounts.forgetProject?.(project);
-    // The unbound project's specs leave the corpus — the tracker should drop
-    // their cards on the next projection, not whenever something else fires.
+    // The unbound project's specs leave the corpus on the next mount refresh.
     afterRepoChange?.();
     return sanitizeRepoUrl(row.repoUrl);
   }
@@ -440,14 +433,10 @@ export function createRepoManager({ mounts, store, config, identity, secretsKey,
     return {
       login: ctx.identity?.login ?? null,
       role: ctx.role ?? null,
-      tenant: ctx.tenant ?? null,
-      idp: ctx.idp ?? null,
       scopes: scope.projects,
       defaultScope: scope.sessionProject,
       repos: scope.projects.map((project) => {
         const row = bound.get(project);
-        // An external-tenant project with no binding has no repo at all —
-        // reporting "default" would pretend the operator's repo serves it.
         const status = row?.status ?? "required";
         const repoUrl = row?.status === "active" ? sanitizeRepoUrl(row.repoUrl) : null;
         return { project, repoUrl, bound: row?.status === "active", status };

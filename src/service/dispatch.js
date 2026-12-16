@@ -241,7 +241,7 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
     // Self-service registration must be callable for a project the caller has
     // no scope for — that is the whole point: it is how a project becomes
     // known to the deployment. The handler enforces the owner role, the
-    // operator-IdP boundary and the project-is-unknown rule, so the scope gate
+    // caller-owned boundary and the project-is-unknown rule, so the scope gate
     // is skipped for this call only, and the raw argument is passed through.
     const selfServiceRegistration = contract.operation === "specRepo" && normalized.args?.action === "register";
     let resolved;
@@ -297,7 +297,7 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
       const setupExempt = SETUP_EXEMPT_OPERATIONS.has(contract.operation) || variant?.setupExempt === true;
       try {
         mounts.requireConfigured(resolved.project);
-        // An external-tenant project without a repo binding refuses here —
+    // A registered project without a repo binding refuses here —
         // its specs must live in the customer's repo, never the operator's.
         if (!setupExempt) mounts.requireRepoReady?.(resolved.project);
         if (!setupExempt) await mounts.ensureProjectCorpus?.(resolved.project);

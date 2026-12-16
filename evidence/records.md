@@ -730,7 +730,107 @@ Measured in worktree `E:\repos\omp-spec-kit-bpmn-int` on branch `feat/registry-p
 {"scenario":"AuthError extra fields override status","unit":"1","test_name":"service error types keep their established fields and extra-field policies","outcome":"PASS","assertions":{"status":429}}
 
 {"scenario":"parseAuthConfig({})","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"error.message":"auth.mode must be \"registry\""}}
-
+{"scenario":"parseAuthConfig({mode:'registry'})","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"parseAuthConfig({mode:'registry'})":"{\"mode\":\"registry\"}"}}
+{"scenario":"parseAuthConfig with youtrack field","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"parseAuthConfig(...).error":"does not accept YouTrack fields"}}
+{"scenario":"parseAuthConfig with appBridge field","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"parseAuthConfig(...).error":"does not accept YouTrack fields"}}
+{"scenario":"parseAuthConfig with roleGroups field","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"parseAuthConfig(...).error":"does not accept YouTrack fields"}}
+{"scenario":"bootstrap token authentication","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"ctx.identity.login":"operator"}}
+{"scenario":"bootstrap token authentication","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"ctx.role":"owner"}}
+{"scenario":"bootstrap token authentication","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"ctx.scopes":"[\"stgmt/omp-spec-kit\"]"}}
+{"scenario":"bootstrap token authentication","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"ctx.defaultScope":"stgmt/omp-spec-kit"}}
+{"scenario":"comma-separated bootstrap projects","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"narrow.access.authenticate(...).scopes":"[\"acme/demo\",\"stgmt/omp-spec-kit\"]"}}
+{"scenario":"bootstrap defaults without login or project env","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"defaultCtx.identity.login":"owner"}}
+{"scenario":"bootstrap defaults without login or project env","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"defaultCtx.role":"owner"}}
+{"scenario":"bootstrap defaults without login or project env","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"defaultCtx.scopes":"[\"stgmt/omp-spec-kit\",\"acme/demo\"]"}}
+{"scenario":"lookup issued token by sha256 hash","unit":"1","test_name":"refuses missing, unknown, expired and revoked tokens","outcome":"PASS","assertions":{"record.id":"issued.id"}}
+{"scenario":"authenticate expired token","unit":"1","test_name":"refuses missing, unknown, expired and revoked tokens","outcome":"PASS","assertions":{"error.status":401}}
+{"scenario":"authenticate revoked token","unit":"1","test_name":"refuses missing, unknown, expired and revoked tokens","outcome":"PASS","assertions":{"error.status":401}}
+{"scenario":"principal grant update changes role","unit":"1","test_name":"binds tokens to principals so grant changes apply and revoking a principal revokes its tokens","outcome":"PASS","assertions":{"updated.role":"writer"}}
+{"scenario":"principal grant update changes scopes","unit":"1","test_name":"binds tokens to principals so grant changes apply and revoking a principal revokes its tokens","outcome":"PASS","assertions":{"updated.scopes":"[\"stgmt/omp-spec-kit\"]"}}
+{"scenario":"token listing reflects updated principal role","unit":"1","test_name":"binds tokens to principals so grant changes apply and revoking a principal revokes its tokens","outcome":"PASS","assertions":{"listTokens().role":"writer"}}
+{"scenario":"revoke principal with two tokens","unit":"1","test_name":"binds tokens to principals so grant changes apply and revoking a principal revokes its tokens","outcome":"PASS","assertions":{"revoked.revoked":true}}
+{"scenario":"revoked principal tokens fail authentication","unit":"1","test_name":"binds tokens to principals so grant changes apply and revoking a principal revokes its tokens","outcome":"PASS","assertions":{"error.status":401}}
+{"scenario":"principal revoked timestamp","unit":"1","test_name":"binds tokens to principals so grant changes apply and revoking a principal revokes its tokens","outcome":"PASS","assertions":{"store.getAccessPrincipal('alice').revokedAt !== null":true}}
+{"scenario":"issue token for revoked principal","unit":"1","test_name":"binds tokens to principals so grant changes apply and revoking a principal revokes its tokens","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"issue token for missing principal","unit":"1","test_name":"validates principal grants, logins, TTL boundaries and token issuance","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"createPrincipal with empty login","unit":"1","test_name":"validates principal grants, logins, TTL boundaries and token issuance","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"createPrincipal with admin role","unit":"1","test_name":"validates principal grants, logins, TTL boundaries and token issuance","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"createPrincipal with unknown project","unit":"1","test_name":"validates principal grants, logins, TTL boundaries and token issuance","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"createPrincipal with empty projects","unit":"1","test_name":"validates principal grants, logins, TTL boundaries and token issuance","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"issue token with invalid TTL","unit":"1","test_name":"validates principal grants, logins, TTL boundaries and token issuance","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"issue token with maximum login length and TTL","unit":"1","test_name":"validates principal grants, logins, TTL boundaries and token issuance","outcome":"PASS","assertions":{"max.expiresAt !== null":true}}
+{"scenario":"issue one-minute token","unit":"1","test_name":"validates principal grants, logins, TTL boundaries and token issuance","outcome":"PASS","assertions":{"role":"reader"}}
+{"scenario":"rotate token","unit":"1","test_name":"rotates a token by issuing a replacement and revoking the previous one","outcome":"PASS","assertions":{"rotated.login":"bob"}}
+{"scenario":"rotate token","unit":"1","test_name":"rotates a token by issuing a replacement and revoking the previous one","outcome":"PASS","assertions":{"rotated.role":"writer"}}
+{"scenario":"authenticate original token after rotation","unit":"1","test_name":"rotates a token by issuing a replacement and revoking the previous one","outcome":"PASS","assertions":{"error.status":401}}
+{"scenario":"rotate missing token","unit":"1","test_name":"rotates a token by issuing a replacement and revoking the previous one","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"restart without bootstrap environment","unit":"1","test_name":"keeps normal tokens when the bootstrap environment is absent and revokes the bootstrap token","outcome":"PASS","assertions":{"error.status":401}}
+{"scenario":"bootstrap record revoked when environment is absent","unit":"1","test_name":"keeps normal tokens when the bootstrap environment is absent and revokes the bootstrap token","outcome":"PASS","assertions":{"revokedAt !== null":true}}
+{"scenario":"rotated bootstrap token authenticates","unit":"1","test_name":"does not revive a revoked bootstrap token and rotates only with a new token value","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"old bootstrap token after rotation","unit":"1","test_name":"does not revive a revoked bootstrap token and rotates only with a new token value","outcome":"PASS","assertions":{"error.status":401}}
+{"scenario":"authenticate token bound to corrupt principal projects","unit":"1","test_name":"fails closed on corrupt principal rows, missing principals and a revoked or expired bootstrap principal","outcome":"PASS","assertions":{"error.status":403}}
+{"scenario":"authenticate token with missing principal","unit":"1","test_name":"fails closed on corrupt principal rows, missing principals and a revoked or expired bootstrap principal","outcome":"PASS","assertions":{"error.status":401}}
+{"scenario":"revoked bootstrap principal on restart","unit":"1","test_name":"fails closed on corrupt principal rows, missing principals and a revoked or expired bootstrap principal","outcome":"PASS","assertions":{"error.message":"no usable token"}}
+{"scenario":"expired bootstrap token on restart","unit":"1","test_name":"fails closed on corrupt principal rows, missing principals and a revoked or expired bootstrap principal","outcome":"PASS","assertions":{"error.message":"no usable token"}}
+{"scenario":"legacy SQLite migration picks newest token grants","unit":"1","test_name":"migrates a pre-principal SQLite store and keeps the old access_log insert path working","outcome":"PASS","assertions":{"principal.role":"writer"}}
+{"scenario":"legacy SQLite migration picks newest token grants","unit":"1","test_name":"migrates a pre-principal SQLite store and keeps the old access_log insert path working","outcome":"PASS","assertions":{"principal.projects":"[\"acme/demo\",\"stgmt/omp-spec-kit\"]"}}
+{"scenario":"legacy SQLite migration preserves principal as active","unit":"1","test_name":"migrates a pre-principal SQLite store and keeps the old access_log insert path working","outcome":"PASS","assertions":{"principal.revokedAt":"null"}}
+{"scenario":"legacy new token authenticates","unit":"1","test_name":"migrates a pre-principal SQLite store and keeps the old access_log insert path working","outcome":"PASS","assertions":{"role":"writer"}}
+{"scenario":"legacy old token authenticates","unit":"1","test_name":"migrates a pre-principal SQLite store and keeps the old access_log insert path working","outcome":"PASS","assertions":{"role":"writer"}}
+{"scenario":"legacy new token scopes","unit":"1","test_name":"migrates a pre-principal SQLite store and keeps the old access_log insert path working","outcome":"PASS","assertions":{"scopes":"[\"acme/demo\",\"stgmt/omp-spec-kit\"]"}}
+{"scenario":"old access_log insert path","unit":"1","test_name":"migrates a pre-principal SQLite store and keeps the old access_log insert path working","outcome":"PASS","assertions":{"listAccess(...).some(op === 'legacy-write')":true}}
+{"scenario":"fresh access_log schema","unit":"1","test_name":"creates the fresh principal-only schema without tenant or IdP tables","outcome":"PASS","assertions":{"columns.includes('tenant')":false}}
+{"scenario":"fresh access_principals columns","unit":"1","test_name":"creates the fresh principal-only schema without tenant or IdP tables","outcome":"PASS","assertions":{"principalColumns":"[\"login\",\"role\",\"projects\",\"created_at\",\"updated_at\",\"revoked_at\"]"}}
+{"scenario":"fresh schema has no IdP tables","unit":"1","test_name":"creates the fresh principal-only schema without tenant or IdP tables","outcome":"PASS","assertions":{"sqlite_master.idp_tables":"[]"}}
+{"scenario":"grant for not-yet-configured project","unit":"1","test_name":"allows grants for projects that become configured after startup","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"grant for newly configured project","unit":"1","test_name":"allows grants for projects that become configured after startup","outcome":"PASS","assertions":{"principal.projects":"[\"acme/new\"]"}}
+{"scenario":"issued token scope for newly configured project","unit":"1","test_name":"allows grants for projects that become configured after startup","outcome":"PASS","assertions":{"scopes":"[\"acme/new\"]"}}
+{"scenario":"fresh store without bootstrap token","unit":"1","test_name":"refuses to start without a usable token and rejects the JSONL fallback for auth","outcome":"PASS","assertions":{"error.message":"no usable token"}}
+{"scenario":"only expired token in store","unit":"1","test_name":"refuses to start without a usable token and rejects the JSONL fallback for auth","outcome":"PASS","assertions":{"error.message":"no usable token"}}
+{"scenario":"only revoked token in store","unit":"1","test_name":"refuses to start without a usable token and rejects the JSONL fallback for auth","outcome":"PASS","assertions":{"error.message":"no usable token"}}
+{"scenario":"minimum bootstrap token authenticates","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"unsupported bootstrap role","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"owner, writer or reader"}}
+{"scenario":"unconfigured bootstrap project","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"unconfigured project"}}
+{"scenario":"access endpoints not wired","unit":"1","test_name":"returns 501 when access endpoints are not wired and requires owner for admin routes","outcome":"PASS","assertions":{"error":"ACCESS_NOT_CONFIGURED"}}
+{"scenario":"startService registry mode exposure","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"service.projection":"absent"}}
+{"scenario":"tools/list with bootstrap token","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"listed.status":200}}
+{"scenario":"tools/list with bootstrap token","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"tools.includes('spec_catalog')":true}}
+{"scenario":"spec_catalog view specs call","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"catalog.isError":false}}
+{"scenario":"anonymous tools/list in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"anonymous.status":401}}
+{"scenario":"anonymous tools/list in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"anonymous.json.error":"MISSING_TOKEN"}}
+{"scenario":"GET /me in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"me.tenant":"absent"}}
+{"scenario":"GET /me in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"me.idp":"absent"}}
+{"scenario":"create valid reader principal","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"created.status":201}}
+{"scenario":"create valid reader principal","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"created.body.role":"reader"}}
+{"scenario":"list created principal","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"principals.principals":"contains reader/reader"}}
+{"scenario":"issue token for missing principal","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"status":400}}
+{"scenario":"issue token with zero TTL","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"status":400}}
+{"scenario":"issue token through admin route","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"status":201}}
+{"scenario":"tools/list with issued reader token","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"status":200}}
+{"scenario":"GET /access/tokens metadata listing","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"tokens.role":"reader"}}
+{"scenario":"GET /access/tokens metadata listing","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"tokens.projects":"[\"stgmt/alpha\"]"}}
+{"scenario":"rotate token through admin route","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"rotatedResponse.status":201}}
+{"scenario":"old token after rotation","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"status":401}}
+{"scenario":"new token after rotation","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"status":200}}
+{"scenario":"revoke principal through admin route","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"revokedPrincipal.status":200}}
+{"scenario":"revoke principal through admin route","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"revoked.revoked":true}}
+{"scenario":"revoke principal cascade","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"revoked.tokensRevoked":">=2"}}
+{"scenario":"tokens after principal revocation","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"status":401}}
+{"scenario":"issue token after principal revocation","unit":"1","test_name":"manages principals, grants, token issuance, rotation and cascade revocation","outcome":"PASS","assertions":{"status":400}}
+{"scenario":"create writer principal","unit":"1","test_name":"refuses admin routes to a non-owner token","outcome":"PASS","assertions":{"status":201}}
+{"scenario":"issue writer token","unit":"1","test_name":"refuses admin routes to a non-owner token","outcome":"PASS","assertions":{"issued.status":201}}
+{"scenario":"create target reader principal","unit":"1","test_name":"refuses admin routes to a non-owner token","outcome":"PASS","assertions":{"status":201}}
+{"scenario":"target remains authenticated after refused delete","unit":"1","test_name":"refuses admin routes to a non-owner token","outcome":"PASS","assertions":{"stillAuthenticated.status":200}}
+{"scenario":"grant for self-registered project","unit":"1","test_name":"allows grants for a self-registered project","outcome":"PASS","assertions":{"principal.status":201}}
+{"scenario":"issue token for self-registered project principal","unit":"1","test_name":"allows grants for a self-registered project","outcome":"PASS","assertions":{"issued.status":201}}
+{"scenario":"authenticate token granted self-registered project","unit":"1","test_name":"allows grants for a self-registered project","outcome":"PASS","assertions":{"status":200}}
+{"scenario":"audit-user principal creation","unit":"1","test_name":"audits owner-only token administration without recording token values","outcome":"PASS","assertions":{"status":201}}
+{"scenario":"audit operations recorded","unit":"1","test_name":"audits owner-only token administration without recording token values","outcome":"PASS","assertions":{"ops":"contains access-principal-upsert,access-token-issue,access-token-rotate,access-token-revoke,access-principal-revoke"}}
+{"scenario":"audit rows omit clear token values","unit":"1","test_name":"audits owner-only token administration without recording token values","outcome":"PASS","assertions":{"serialized.includes(token)":false}}
+{"scenario":"parseProjectsConfig with tenants key","unit":"1","test_name":"rejects retired tenants and idpPolicy keys","outcome":"PASS","assertions":{"error.message":"tenants are retired"}}
+{"scenario":"parseProjectsConfig with idpPolicy key","unit":"1","test_name":"rejects retired tenants and idpPolicy keys","outcome":"PASS","assertions":{"error.message":"idpPolicy is retired"}}
+{"scenario":"caller without registry token","unit":"1","test_name":"refuses a caller without a registry token","outcome":"PASS","assertions":{"response.status":401}}
+{"scenario":"caller without registry token","unit":"1","test_name":"refuses a caller without a registry token","outcome":"PASS","assertions":{"response.json.error":"MISSING_TOKEN"}}
 
 Measured test source snapshot (following code change). The evidence-only base commit cannot contain the changed test files, so the exact sources of the following measured test files are reproduced here; they land in the immediately following code commit.
 
@@ -3734,31 +3834,6 @@ Measured test source snapshot (following code change). The evidence-only base co
 >       db.close();
 >     }
 >   });
-> });
-> 
-
-> tests/service/service-errors.test.mjs
-> import assert from "node:assert/strict";
-> import { test } from "node:test";
-> import { AuthError } from "../../src/service/auth.js";
-> import { RepoError } from "../../src/service/repos.js";
-> 
-> test("service error types keep their established fields and extra-field policies", () => {
->   for (const [Type, name] of [[AuthError, "AuthError"], [RepoError, "RepoError"]]) {
->     const e = new Type(403, "DENIED", "refused", { retryable: true, detail: "example" });
->     assert.ok(e instanceof Error);
->     assert.ok(e instanceof Type);
->     assert.equal(e.name, name);
->     assert.equal(e.message, "refused");
->     assert.equal(e.status, 403);
->     assert.equal(e.code, "DENIED");
->     assert.equal(e.retryable, true);
->     assert.equal(e.detail, Type === AuthError ? "example" : undefined);
->     assert.equal(new Type(400, "X", "bad", { retryable: 1 }).retryable, false);
->   }
->   const auth = new AuthError(403, "DENIED", "refused", { status: 429, code: "RATE_LIMIT", retryable: true });
->   assert.equal(auth.status, 429);
->   assert.equal(auth.code, "RATE_LIMIT");
 > });
 > 
 

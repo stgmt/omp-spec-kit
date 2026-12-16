@@ -1,95 +1,74 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { E2E_DIR, SERVICE_URL, YT_URL } from "./compose.mjs";
-import { ADMIN_PASSWORD, USERS } from "./bootstrap.mjs";
+import { USERS } from "./bootstrap.mjs";
 import { isolateGitEnvironment } from "../../helpers/git-env.mjs";
 
-const CONFIG_PATH = path.join(E2E_DIR, "artifacts", "projects.json");
+export const TEST_BOOTSTRAP_TOKEN = "registry-test-bootstrap-token-0123456789";
 
 /**
- * One token per (process, login): every test in a file shares it, so a suite
- * run mints one credential per file instead of one per test. The bootstrap
- * revokes the previous run's `suite-<login>` tokens, so the stand stays flat.
- */
-const suiteTokens = new Map();
-
-/** Config written by the last run-live bootstrap (auth block included). */
-export async function readLiveConfig() {
-  const config = JSON.parse(await readFile(CONFIG_PATH, "utf8").catch(() => "null"));
-  if (!config?.auth?.youtrack?.serviceToken) {
-    throw new Error(`live config is missing at ${CONFIG_PATH}: run \`node tests/e2e/run-live.mjs\` first`);
-  }
-  return config;
-}
-
-/**
- * Live fixture for the service test suite. The test compose must already be
- * up (run-live.mjs brings it up and bootstraps); there is no offline mode —
- * authentication is YouTrack-backed by design.
+ * In-process test fixture for the registry service. Authentication is the
+ * registry's own principal/token store; no external IdP is contacted. Each
+ * started service receives a bootstrap owner credential through the inherited
+ * environment, and activateService() provisions the test principals/tokens
+ * through the public owner-only admin API.
  */
 export async function loadLiveFixture() {
-  // A hook-started run inherits GIT_DIR/GIT_INDEX_FILE, which would make the
-  // suite commit into the product worktree instead of its temp repositories.
   isolateGitEnvironment();
-  const health = await fetch(`${SERVICE_URL}/health`, { signal: AbortSignal.timeout(5_000) }).catch(() => null);
-  if (!health?.ok) {
-    throw new Error("live fixture is not running: start it with `node tests/e2e/run-live.mjs` (compose project spec-auth-e2e)");
+  process.env.SPEC_REGISTRY_BOOTSTRAP_TOKEN ??= TEST_BOOTSTRAP_TOKEN;
+  delete process.env.SPEC_REGISTRY_BOOTSTRAP_LOGIN;
+  delete process.env.SPEC_REGISTRY_BOOTSTRAP_ROLE;
+  delete process.env.SPEC_REGISTRY_BOOTSTRAP_PROJECTS;
+  const tokens = new Map();
+
+  function scopesFor(login, projects, tenants) {
+    const user = USERS[login];
+    if (!user || !user.role) return null;
+    if (!tenants) return projects;
+    const groups = new Set(user.groups);
+    const matched = tenants.filter((tenant) => tenant.hubGroups.some((group) => groups.has(group)));
+    const allowed = new Set(matched.flatMap((tenant) => tenant.projects));
+    const scopes = projects.filter((project) => allowed.has(project));
+    return scopes.length > 0 ? scopes : null;
   }
-  const config = await readLiveConfig();
-  const users = {};
-  for (const login of Object.keys(USERS)) {
-    const response = await fetch(`${YT_URL}/hub/api/rest/users?query=login:${login}&fields=id,login`, {
-      headers: { authorization: `Basic ${Buffer.from(`admin:${ADMIN_PASSWORD}`).toString("base64")}`, accept: "application/json" },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) throw new Error(`live fixture: cannot resolve ${login} (${response.status})`);
-    users[login] = (await response.json()).users?.[0] ?? null;
-    if (!users[login]) throw new Error(`live fixture: user ${login} is missing — re-run run-live.mjs`);
-  }
+
   return {
-    configPath: CONFIG_PATH,
     /** Config for an in-process service bound to a test-local specs repo. */
-    serviceConfigFor(specsRepo, { projects = ["stgmt/alpha"], tenant = "alpha", hubGroups = ["spec-alpha"] } = {}) {
+    serviceConfigFor(specsRepo, { projects = ["stgmt/alpha"] } = {}) {
       return {
         projects: projects.map((id) => ({ id })),
         bindings: projects.map((project) => ({ project, repoUrl: specsRepo })),
-        tenants: [{ tenant, projects, hubGroups, defaultProject: projects.length === 1 ? projects[0] : null }],
-        // In-process services run on the host: YouTrack is reachable via the
-        // published port, not the compose-internal name.
-        auth: { ...config.auth, youtrack: { ...config.auth.youtrack, baseUrl: YT_URL } },
+        auth: { mode: "registry" },
+        repoPolicy: { allowedHosts: ["file", "github.com"] },
       };
     },
     async writeServiceConfig(specsRepo, options) {
-      const target = path.join(E2E_DIR, "artifacts", `service-config-${Date.now()}-${Math.floor(Math.random() * 1e6)}.json`);
+      const dir = await mkdtemp(path.join(tmpdir(), "omp-service-config-"));
+      const target = path.join(dir, "projects.json");
       await writeFile(target, JSON.stringify(this.serviceConfigFor(specsRepo, options), null, 2));
       return target;
     },
-    users,
+    async activateService({ api, projects = ["stgmt/alpha"], tenants = null } = {}) {
+      tokens.clear();
+      const admin = { "content-type": "application/json", authorization: `Bearer ${TEST_BOOTSTRAP_TOKEN}` };
+      for (const login of Object.keys(USERS)) {
+        const scopes = scopesFor(login, projects, tenants);
+        if (scopes === null) continue;
+        const principal = await fetch(`${api}/access/principals`, {
+          method: "POST", headers: admin,
+          body: JSON.stringify({ login, role: USERS[login].role, projects: scopes }),
+        });
+        if (!principal.ok) throw new Error(`fixture: cannot provision ${login}: ${principal.status} ${await principal.text()}`);
+        const issued = await fetch(`${api}/access/tokens`, {
+          method: "POST", headers: admin, body: JSON.stringify({ login }),
+        });
+        if (!issued.ok) throw new Error(`fixture: cannot issue token for ${login}: ${issued.status} ${await issued.text()}`);
+        tokens.set(login, (await issued.json()).token);
+      }
+      return Object.fromEntries(tokens);
+    },
     async userToken(login) {
-      if (suiteTokens.has(login)) return suiteTokens.get(login);
-      const response = await fetch(`${YT_URL}/hub/api/rest/users?query=login:${login}&fields=id,login`, {
-        headers: { authorization: `Basic ${Buffer.from(`admin:${ADMIN_PASSWORD}`).toString("base64")}`, accept: "application/json" },
-        signal: AbortSignal.timeout(10_000),
-      });
-      const user = (await response.json()).users?.[0];
-      if (!user) throw new Error(`live fixture: user ${login} is missing`);
-      const services = await fetch(`${YT_URL}/hub/api/rest/services?fields=id,applicationName`, {
-        headers: { authorization: `Basic ${Buffer.from(`admin:${ADMIN_PASSWORD}`).toString("base64")}`, accept: "application/json" },
-      }).then((r) => r.json());
-      const scope = services.services.map((service) => ({ id: service.id }));
-      // Stable purpose name: the bootstrap revokes the previous run's tokens
-      // with this prefix, and parallel files cannot revoke each other because
-      // nothing revokes here.
-      const tokenResponse = await fetch(`${YT_URL}/hub/api/rest/users/${user.id}/permanenttokens?fields=token`, {
-        method: "POST",
-        headers: { authorization: `Basic ${Buffer.from(`admin:${ADMIN_PASSWORD}`).toString("base64")}`, "content-type": "application/json" },
-        body: JSON.stringify({ name: `suite-${login}`, scope }),
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!tokenResponse.ok) throw new Error(`live fixture: token minting failed for ${login} (${tokenResponse.status})`);
-      const token = (await tokenResponse.json()).token;
-      suiteTokens.set(login, token);
-      return token;
+      return tokens.get(login) ?? null;
     },
   };
 }

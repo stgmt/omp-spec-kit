@@ -6,7 +6,6 @@ import { createSpecService } from "../adapters/query-service.js";
 import { recoverInterruptedTransactions } from "../authoring/transactions.js";
 import { GitClient, botIdentityFromEnv } from "./git.js";
 import { parseAuthConfig } from "./auth.js";
-import { parseTenants } from "./tenants.js";
 import { openSecret } from "./secrets.js";
 import { projectIdError } from "./project-id.js";
 import { ensureMirror, ensureWorktree } from "./spec-checkouts.js";
@@ -102,7 +101,9 @@ export function repoHostAllowed(repoUrl, allowedHosts) {
 
 export function parseProjectsConfig(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new ConfigError("projects config must be a JSON object");
-  const { specsRepo, branch, projects, tenants, auth, repoPolicy, idpPolicy, publicUrl } = raw;
+  const { specsRepo, branch, projects, auth, repoPolicy, publicUrl } = raw;
+  if (raw.tenants !== undefined) throw new ConfigError("tenants are retired: registry principals and grants carry project scopes");
+  if (raw.idpPolicy !== undefined) throw new ConfigError("idpPolicy is retired: the registry core has no external IdP configuration");
   if (specsRepo !== undefined || branch !== undefined) {
     const error = new ConfigError(
       "specsRepo/branch are retired in 3.0.0: specs live on spec-<slug> branches of each project repository; bind every project to its own repo (MIGRATION_REQUIRED)",
@@ -118,32 +119,19 @@ export function parseProjectsConfig(raw) {
   });
   if (new Set(ids).size !== ids.length) throw new ConfigError("project ids must be unique");
   const bindings = parseInitialBindings(raw.bindings, ids);
-  const parsedTenants = parseTenants(tenants ?? []);
-  for (const tenant of parsedTenants) {
-    for (const project of tenant.projects) {
-      if (!ids.includes(project)) throw new ConfigError(`tenant ${tenant.tenant} references an unconfigured project: ${project}`);
-    }
-  }
   const parsedAuth = parseAuthConfig(auth);
   const allowedHosts = repoPolicy?.allowedHosts;
   if (allowedHosts !== undefined && (!Array.isArray(allowedHosts) || allowedHosts.some((host) => typeof host !== "string" || host.length === 0))) {
     throw new ConfigError("repoPolicy.allowedHosts must be an array of host names");
   }
-  const idpAllowedHosts = idpPolicy?.allowedHosts;
-  if (idpAllowedHosts !== undefined && (!Array.isArray(idpAllowedHosts) || idpAllowedHosts.some((host) => typeof host !== "string" || host.length === 0))) {
-    throw new ConfigError("idpPolicy.allowedHosts must be an array of host names");
-  }
-  // publicUrl is the externally reachable service base used in install
-  // bundles — localhost is fine for the dev contour, a real URL for remote
-  // YouTrack instances to call back.
+  // publicUrl is the externally reachable service base used in install bundles.
   if (publicUrl !== undefined && (typeof publicUrl !== "string" || !/^https?:\/\//.test(publicUrl))) {
     throw new ConfigError("publicUrl must be an http(s) URL when set");
   }
   return {
-    projects: ids, tenants: parsedTenants, auth: parsedAuth,
+    projects: ids, auth: parsedAuth,
     bindings,
     repoPolicy: { allowedHosts: allowedHosts ?? [] },
-    idpPolicy: { allowedHosts: idpAllowedHosts ?? [] },
     publicUrl: publicUrl ?? null,
   };
 }
@@ -230,7 +218,7 @@ export class MountManager {
     this.lastFetchAt = new Map();
   }
 
-  /** Every project the service knows: operator-configured plus IdP-claimed. */
+  /** Every project the service knows: operator-configured plus self-registered. */
   get projects() {
     return this.configuredProjects();
   }
@@ -252,16 +240,6 @@ export class MountManager {
   registeredProjectsBy(login) {
     if (typeof login !== "string" || login.length === 0) return [];
     return (this.store?.listRegistrations?.({ registeredBy: login }) ?? []).map((row) => row.project);
-  }
-
-  /**
-   * A project registered only through an external-IdP binding. Its specs are
-   * customer data: they must live in the customer's own repo, so an unbound
-   * external project has NO mount — never a silent slice of the operator's
-   * shared repository.
-   */
-  isExternalProject(projectId) {
-    return !this.config.projects.includes(projectId) && this.extraProjects().includes(projectId);
   }
 
   bindingRequired(projectId) {
@@ -765,8 +743,6 @@ export class MountManager {
   }
 
   requireConfigured(projectId) {
-    // IdP-bound tenant projects are configured through their binding — the
-    // customer's YouTrack registers its own projects, no config edit needed.
     if (!this.config.projects.includes(projectId) && !this.extraProjects().includes(projectId)) {
       const error = new Error(`project is not configured on this service: ${projectId}`);
       error.code = "PROJECT_NOT_CONFIGURED";

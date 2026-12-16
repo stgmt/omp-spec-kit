@@ -323,11 +323,11 @@ export function applyOperation(text, operation) {
         lines[at] = `${lines[at].match(pattern)[1]} ${value}`;
         return;
       }
-      // Missing field: insert right after the last existing field line.
-      let at = heading + 1;
-      for (let cursor = heading + 1; cursor < end; cursor += 1) {
-        if (/^[ ]{0,3}(?:[-*][ \t]+)?(?:\*\*)?[A-Za-z][^:]*:/u.test(lines[cursor])) at = cursor + 1;
-      }
+      // Missing field: append after the whole task body (including multiline
+      // Done When bullets) and before the trailing blank line, so the new
+      // field does not become part of the Done When list.
+      let at = end;
+      while (at > heading + 1 && lines[at - 1].trim() === "") at -= 1;
       lines.splice(at, 0, `- **${name}:** ${value}`);
       end += 1;
     };

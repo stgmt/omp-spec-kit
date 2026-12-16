@@ -10,7 +10,7 @@ import { commitToSpecBranch, initBare, seedSpecBranch } from "../../service/lib/
 
 const project = "owner/demo";
 const spec = "legacy-example";
-const auth = { youtrack: { baseUrl: "http://youtrack:8080", serviceToken: "service-token-1234567890" }, appBridge: { token: "bridge-token-1234567890" }, roleGroups: { reader: ["readers"] } };
+const auth = { mode: "registry" };
 
 test("hosted read snapshot binds project, selected branch and remote tip", async (t) => {
   const base = await mkdtemp(path.join(tmpdir(), "hosted-snapshot-"));

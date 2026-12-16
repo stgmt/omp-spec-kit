@@ -54,17 +54,13 @@ test("HTTP MCP selects only the authorized Git repository", async (t) => {
   const config = auth.config(alpha, repos[alpha]);
   config.projects = [{ id: alpha }, { id: beta }];
   config.bindings = [alpha, beta].map((project) => ({ project, repoUrl: repos[project] }));
-  config.tenants = [
-    { tenant: "alpha", projects: [alpha], hubGroups: ["team"], defaultProject: alpha },
-    { tenant: "beta", projects: [beta], hubGroups: ["owners"], defaultProject: beta },
-  ];
   config.repoPolicy = { allowedHosts: ["github.com"] };
   const configPath = path.join(base, "service-config.json");
   await writeFile(configPath, JSON.stringify(config));
-  const serviceEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("SPEC_REGISTRY_")));
   service = await startService({ configPath, cloneDir: path.join(base, "clone"), storeFile: path.join(base, "registry.db"), port: 0,
     host: "127.0.0.1", syncIntervalMs: 0, identity: { name: "spec-bot", email: "bot@example.invalid" }, logger: () => {},
-    env: { ...serviceEnv, GIT_CONFIG_GLOBAL: path.join(base, "service-gitconfig"), SPEC_REGISTRY_YT_URL: auth.url, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0" } });
+    env: { ...process.env, GIT_CONFIG_GLOBAL: path.join(base, "service-gitconfig") } });
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [alpha, beta]);
   const endpoint = `http://127.0.0.1:${service.server.address().port}/mcp`;
   const rpc = async (method, params) => {
     const response = await fetch(endpoint, { method: "POST",

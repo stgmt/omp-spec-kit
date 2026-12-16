@@ -1,43 +1,60 @@
-import { createServer } from "node:http";
+const TEST_BOOTSTRAP_TOKEN = "registry-test-bootstrap-token-0123456789";
 
-/** A local read-only YouTrack protocol stub for hosted service tests. */
+/**
+ * Registry-auth test fixture: config plus owner/writer tokens provisioned
+ * through the owner-only admin API of each started service. There is no
+ * external IdP and no YouTrack protocol stub.
+ */
 export async function startMigrationAuthMock() {
-  const calls = [];
-  const server = createServer((req, res) => {
-    calls.push({ method: req.method, path: req.url });
-    if (req.method !== "GET") { res.writeHead(405).end(); return; }
-    const url = new URL(req.url, "http://127.0.0.1");
-    const bearer = req.headers.authorization;
-    let body;
-    if (url.pathname === "/hub/api/rest/users/me") {
-      const login = bearer === "Bearer owner-token" ? "carol" : bearer === "Bearer writer-token" ? "alice" : null;
-      if (login === null) { res.writeHead(401).end(); return; }
-      body = { id: login, login, banned: false };
-    } else if (url.pathname === "/hub/api/rest/users" && bearer === "Bearer service-token-0123456789") {
-      const login = url.searchParams.get("query")?.replace(/^login:/u, "");
-      const role = login === "carol" ? "owners" : login === "alice" ? "writers" : null;
-      body = { users: role ? [{ id: login, login, name: login, banned: false, transitiveGroups: [{ name: "team" }, { name: role }] }] : [] };
-    } else { res.writeHead(404).end(); return; }
-    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const url = `http://127.0.0.1:${server.address().port}`;
-  return {
-    url, calls, owner: "owner-token", writer: "writer-token",
+  const saved = {
+    token: process.env.SPEC_REGISTRY_BOOTSTRAP_TOKEN,
+    login: process.env.SPEC_REGISTRY_BOOTSTRAP_LOGIN,
+    role: process.env.SPEC_REGISTRY_BOOTSTRAP_ROLE,
+    projects: process.env.SPEC_REGISTRY_BOOTSTRAP_PROJECTS,
+  };
+  process.env.SPEC_REGISTRY_BOOTSTRAP_TOKEN = TEST_BOOTSTRAP_TOKEN;
+  delete process.env.SPEC_REGISTRY_BOOTSTRAP_LOGIN;
+  delete process.env.SPEC_REGISTRY_BOOTSTRAP_ROLE;
+  delete process.env.SPEC_REGISTRY_BOOTSTRAP_PROJECTS;
+  const auth = {
+    calls: [],
+    owner: null,
+    writer: null,
     config(project, repoUrl) {
       return {
-        projects: [{ id: project }], bindings: [{ project, repoUrl }],
-        tenants: [{ tenant: "alpha", projects: [project], hubGroups: ["team"], defaultProject: project }],
-        auth: {
-          youtrack: { baseUrl: url, serviceToken: "service-token-0123456789" },
-          appBridge: { token: "bridge-token-0123456789" },
-          roleGroups: { owner: ["owners"], writer: ["writers"], reader: ["readers"] },
-        },
+        projects: [{ id: project }],
+        bindings: [{ project, repoUrl }],
+        auth: { mode: "registry" },
       };
     },
+    async provision(api, projects) {
+      const headers = { "content-type": "application/json", authorization: `Bearer ${TEST_BOOTSTRAP_TOKEN}` };
+      const provisionOne = async (login, role) => {
+        const principal = await fetch(`${api}/access/principals`, {
+          method: "POST", headers,
+          body: JSON.stringify({ login, role, projects }),
+        });
+        if (!principal.ok) throw new Error(`fixture: cannot provision ${login}: ${principal.status} ${await principal.text()}`);
+        const issued = await fetch(`${api}/access/tokens`, {
+          method: "POST", headers, body: JSON.stringify({ login }),
+        });
+        if (!issued.ok) throw new Error(`fixture: cannot issue token for ${login}: ${issued.status} ${await issued.text()}`);
+        return (await issued.json()).token;
+      };
+      auth.owner = await provisionOne("carol", "owner");
+      auth.writer = await provisionOne("alice", "writer");
+      return { owner: auth.owner, writer: auth.writer };
+    },
     async close() {
-      server.closeAllConnections?.();
-      await new Promise((resolve) => server.close(resolve));
+      if (saved.token === undefined) delete process.env.SPEC_REGISTRY_BOOTSTRAP_TOKEN;
+      else process.env.SPEC_REGISTRY_BOOTSTRAP_TOKEN = saved.token;
+      if (saved.login === undefined) delete process.env.SPEC_REGISTRY_BOOTSTRAP_LOGIN;
+      else process.env.SPEC_REGISTRY_BOOTSTRAP_LOGIN = saved.login;
+      if (saved.role === undefined) delete process.env.SPEC_REGISTRY_BOOTSTRAP_ROLE;
+      else process.env.SPEC_REGISTRY_BOOTSTRAP_ROLE = saved.role;
+      if (saved.projects === undefined) delete process.env.SPEC_REGISTRY_BOOTSTRAP_PROJECTS;
+      else process.env.SPEC_REGISTRY_BOOTSTRAP_PROJECTS = saved.projects;
     },
   };
+  return auth;
 }

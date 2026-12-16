@@ -5,6 +5,13 @@ description: Brings the local spec-registry demo stack to a fully working state 
 
 # Spec Stack Setup
 
+> **Legacy YouTrack demo (not updated for 4.1.0).** Registry core 4.1.0
+> authenticates only with registry-issued principals/grants over SQLite and
+> has no YouTrack auth, onboarding or projection routes. This setup script is
+> kept for the external YouTrack connector migration and does not work against
+> the 4.1.0 registry image as-is. For the registry-only deployment start from
+> `config/projects.example.json` and `docs/registry-access.md`.
+
 Owns the demo contour in this directory: **one YouTrack** (IdP *and* tenant —
 operator == customer), **spec-git** (bare specs repo + git daemon), and
 **spec-registryd** (the MCP spec registry). Everything runs on `127.0.0.1`.

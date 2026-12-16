@@ -2,7 +2,7 @@
   "schema": "review-evidence@1",
   "provider": "local release, service and DSH Docker E2E measurements",
   "records": "records.md",
-  "sha256": "eaefecd21ab602b4cddb2d3102f062128f95924dcde5d3ae1d177740767b0ac0",
+  "sha256": "dd8e7dbf73bb36d01c8ab567dfe4f254b2daba45b9cc057cf4e3f88405b94560",
   "scope": [
     ".claude-plugin/marketplace.json",
     ".github/workflows/release.yml",
@@ -131,6 +131,11 @@
     "tests/e2e/lib/live-fixture.mjs",
     "tests/readiness-surface.test.mjs",
     "tests/unit/service/**",
-    "tests/project-registration.test.mjs"
+    "tests/project-registration.test.mjs",
+    "scripts/spec-registry-doctor.mjs",
+    "scripts/run-delivery-live.mjs",
+    "tests/e2e/dogfood-video.mjs",
+    "tests/step-definitions/**",
+    "tests/features/**"
   ]
 }

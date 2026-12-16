@@ -33,7 +33,7 @@ export const REPO_CONTRACTS = Object.freeze([
     discriminator: "action",
     variants: Object.freeze({
       register: Object.freeze({
-        description: "Queue registration of a project the deployment does not know and bind it to its specs repository: requires the owner role on the operator's YouTrack, a credential that reads the repository, and a project id no tenant, config entry or binding already owns. Returns a pending registration; poll status for the phase.",
+    description: "Queue registration of a project the deployment does not know and bind it to its specs repository: requires the owner role on a registry principal, a credential that reads the repository, and a project id no config entry, registration or binding already owns. Returns a pending registration; poll status for the phase.",
         operation: "specRepoRegister",
         setupExempt: true,
         annotations: MUTATING_REMOTE_ANNOTATIONS,

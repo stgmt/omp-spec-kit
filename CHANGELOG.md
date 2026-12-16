@@ -2,6 +2,18 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## 4.1.0 — 2026-12-16
+
+### Added
+- **Registry-owned principals and grants.** Registry access now stores principals (`login`, role, project scopes, revocation) and binds each bearer token to its principal. A token inherits the principal's current role and scopes; changing a grant applies immediately, revoking a principal cascades to every token it holds, and rotating a token issues a replacement while revoking the old id atomically. Owner-only administration exposes `/access/principals` (create/update/list/revoke) and `/access/tokens` (issue/list/revoke/rotate); every mutation is audited with actor, operation and target, never with the clear token.
+- **SQLite is required for registry access.** The service fails closed when `node:sqlite`/the SQLite store is unavailable and never falls back to JSONL for authentication. Existing SQLite token rows are migrated in place by seeding one principal per login from the newest token.
+
+### Removed
+- **YouTrack authentication, IdP, onboarding and projection code from the registry core.** The legacy `auth.mode: "youtrack"` provider, `/idp/*`, `/onboarding/token`, `/local/token` and projection routes, YouTrack-bound tables, `tenants`/`idpPolicy` configuration and tracker projection hooks were removed. Registry configuration accepts only `auth.mode: "registry"`; YouTrack remains an external optional connector. Registry startup, authentication, reads, writes and publication make no YouTrack calls.
+
+### Changed
+- Bootstrap env semantics: a revoked or expired bootstrap token is not revived by the same value, a new value rotates the bootstrap record, removing the env revokes only the bootstrap token, and the service refuses to start without a usable token. Registry docs, examples, compose and CI workflows were updated for registry-only deployment.
+
 ## 4.0.7 — 2026-12-11
 
 ### Added

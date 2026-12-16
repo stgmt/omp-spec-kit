@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { DatabaseSync } from "node:sqlite";
 import { after, describe, it } from "node:test";
 import { startService } from "../../src/service/index.js";
 import { initBare, seedSpecBranch } from "./lib/spec-repo.mjs";
@@ -52,9 +53,10 @@ async function setup() {
     bindings: [{ project: PROJECT, repoUrl: bare }],
     auth: { mode: "registry" },
   }, null, 2));
+  const storePath = path.join(base, "registry.db");
   const service = await startService({
     configPath,
-    storePath: path.join(base, "registry.db"),
+    storePath,
     cloneDir: path.join(base, "clone"),
     port: 0,
     identity: IDENTITY,
@@ -76,12 +78,30 @@ async function setup() {
     });
     await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
   });
-  return { url: `http://127.0.0.1:${service.server.address().port}/mcp`, base: `http://127.0.0.1:${service.server.address().port}` };
+  const origin = `http://127.0.0.1:${service.server.address().port}`;
+  return { url: `${origin}/mcp`, base: origin, storePath, service };
+}
+
+function adminHeaders(token = BOOTSTRAP) {
+  return { "content-type": "application/json", authorization: `Bearer ${token}` };
+}
+
+async function createPrincipal(base, body, token = BOOTSTRAP) {
+  const response = await fetch(`${base}/access/principals`, { method: "POST", headers: adminHeaders(token), body: JSON.stringify(body) });
+  return { status: response.status, body: await response.json() };
+}
+
+async function issueToken(base, login, extra = {}, token = BOOTSTRAP) {
+  const response = await fetch(`${base}/access/tokens`, {
+    method: "POST", headers: adminHeaders(token), body: JSON.stringify({ login, ...extra }),
+  });
+  return { status: response.status, body: await response.json() };
 }
 
 describe("registry-issued access over HTTP", () => {
   it("serves MCP with a registry token and no YouTrack", async () => {
-    const { url, base } = await setup();
+    const { url, base, service } = await setup();
+    assert.equal("projection" in service, false, "startService must not expose a projection object");
     const listed = await rpc(url, { jsonrpc: "2.0", id: 1, method: "tools/list" }, BOOTSTRAP);
     assert.equal(listed.status, 200, listed.text.slice(0, 300));
     assert.ok(listed.json.result.tools.some((tool) => tool.name === "spec_catalog"));
@@ -92,62 +112,132 @@ describe("registry-issued access over HTTP", () => {
     assert.equal(anonymous.status, 401);
     assert.match(anonymous.json.error, /MISSING_TOKEN/u);
     const headers = { "content-type": "application/json", authorization: `Bearer ${BOOTSTRAP}` };
-    const idp = await fetch(`${base}/idp/bindings`, { headers });
-    if (idp.status !== 501 || (await idp.json()).error !== "IDP_NOT_CONFIGURED") throw new Error("registry mode must refuse /idp with 501");
-    const probe = await fetch(`${base}/idp/probe`, { method: "POST", headers, body: "{}" });
-    if (probe.status !== 501) throw new Error("registry mode must refuse /idp/probe with 501");
-    const onboarding = await fetch(`${base}/onboarding/token`, { method: "POST", headers, body: JSON.stringify({ project: PROJECT }) });
-    if (onboarding.status !== 501) throw new Error("registry mode must refuse /onboarding/token with 501");
-    const local = await fetch(`${base}/local/token`, { method: "POST", headers, body: JSON.stringify({ login: "operator" }) });
-    if (local.status !== 501) throw new Error("registry mode must refuse /local/token with 501");
+    for (const [method, route, body] of [
+      ["GET", "/idp/bindings", undefined],
+      ["POST", "/onboarding/token", JSON.stringify({ project: PROJECT })],
+      ["POST", "/local/token", "{}"],
+      ["GET", "/projection/status", undefined],
+      ["POST", "/projection/sync", "{}"],
+    ]) {
+      const removed = await fetch(`${base}${route}`, { method, headers, ...(body === undefined ? {} : { body }) });
+      if (removed.status !== 404) throw new Error(`registry mode must not expose ${route}: got ${removed.status}`);
+    }
+    const me = await fetch(`${base}/me`, { headers: { authorization: `Bearer ${BOOTSTRAP}` } }).then((response) => response.json());
+    assert.equal(Object.hasOwn(me, "tenant"), false);
+    assert.equal(Object.hasOwn(me, "idp"), false);
   });
 
-  it("issues and revokes a token through the owner-only admin route", async () => {
+  it("manages principals, grants, token issuance, rotation and cascade revocation", async () => {
     const { url, base } = await setup();
     for (const invalid of [
       { login: "", role: "reader", projects: [PROJECT] },
       { login: "x".repeat(257), role: "reader", projects: [PROJECT] },
-      { login: "ok", role: "reader", projects: [PROJECT], ttlMinutes: 0 },
+      { login: "reader", role: "admin", projects: [PROJECT] },
+      { login: "reader", role: "reader", projects: ["unknown/project"] },
     ]) {
-      const response = await fetch(`${base}/access/tokens`, {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${BOOTSTRAP}` },
-        body: JSON.stringify(invalid),
-      });
-      assert.equal(response.status, 400);
+      assert.equal((await createPrincipal(base, invalid)).status, 400);
     }
-    const issuedResponse = await fetch(`${base}/access/tokens`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${BOOTSTRAP}` },
-      body: JSON.stringify({ login: "reader", role: "reader", projects: [PROJECT] }),
-    });
-    assert.equal(issuedResponse.status, 201);
-    const issued = await issuedResponse.json();
-    assert.match(issued.token, /^rst_/u);
-    const listed = await rpc(url, { jsonrpc: "2.0", id: 3, method: "tools/list" }, issued.token);
-    assert.equal(listed.status, 200, listed.text.slice(0, 300));
-    const listedTokens = await fetch(`${base}/access/tokens`, { headers: { authorization: `Bearer ${BOOTSTRAP}` } });
-    const metadata = await listedTokens.json();
-    assert.equal(metadata.tokens.find((token) => token.id === issued.id).role, "reader");
-    assert.equal(metadata.tokens.find((token) => token.id === issued.id).tokenHash, undefined, "token hashes are never listed");
-    const revoked = await fetch(`${base}/access/tokens/${issued.id}`, { method: "DELETE", headers: { authorization: `Bearer ${BOOTSTRAP}` } });
-    assert.equal(revoked.status, 200);
-    const afterRevoke = await rpc(url, { jsonrpc: "2.0", id: 4, method: "tools/list" }, issued.token);
-    assert.equal(afterRevoke.status, 401);
+    const created = await createPrincipal(base, { login: "reader", role: "reader", projects: [PROJECT] });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.role, "reader");
+    const principals = await fetch(`${base}/access/principals`, { headers: adminHeaders() }).then((response) => response.json());
+    assert.ok(principals.principals.some((principal) => principal.login === "reader" && principal.role === "reader"));
+    assert.equal((await issueToken(base, "missing")).status, 400);
+    assert.equal((await issueToken(base, "reader", { ttlMinutes: 0 })).status, 400);
+    const issued = await issueToken(base, "reader");
+    assert.equal(issued.status, 201);
+    assert.match(issued.body.token, /^rst_/u);
+    assert.equal((await rpc(url, { jsonrpc: "2.0", id: 3, method: "tools/list" }, issued.body.token)).status, 200);
+    const metadata = await fetch(`${base}/access/tokens`, { headers: adminHeaders() }).then((response) => response.json());
+    assert.equal(metadata.tokens.find((token) => token.id === issued.body.id).role, "reader");
+    assert.deepEqual(metadata.tokens.find((token) => token.id === issued.body.id).projects, [PROJECT]);
+    assert.equal(metadata.tokens.find((token) => token.id === issued.body.id).tokenHash, undefined, "token hashes are never listed");
+    const rotatedResponse = await fetch(`${base}/access/tokens/${issued.body.id}/rotate`, { method: "POST", headers: adminHeaders(), body: JSON.stringify({ ttlMinutes: 10 }) });
+    assert.equal(rotatedResponse.status, 201);
+    const rotated = await rotatedResponse.json();
+    assert.equal(rotated.rotatedFrom, issued.body.id);
+    assert.equal((await rpc(url, { jsonrpc: "2.0", id: 4, method: "tools/list" }, issued.body.token)).status, 401);
+    assert.equal((await rpc(url, { jsonrpc: "2.0", id: 5, method: "tools/list" }, rotated.token)).status, 200);
+    const second = await issueToken(base, "reader");
+    const revokedPrincipal = await fetch(`${base}/access/principals/reader`, { method: "DELETE", headers: adminHeaders() });
+    assert.equal(revokedPrincipal.status, 200);
+    const revoked = await revokedPrincipal.json();
+    assert.equal(revoked.revoked, true);
+    assert.ok(revoked.tokensRevoked >= 2);
+    for (const token of [rotated.token, second.body.token]) {
+      assert.equal((await rpc(url, { jsonrpc: "2.0", id: 6, method: "tools/list" }, token)).status, 401);
+    }
+    assert.equal((await issueToken(base, "reader")).status, 400);
   });
 
   it("refuses admin routes to a non-owner token", async () => {
-    const { base } = await setup();
-    const issued = await fetch(`${base}/access/tokens`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${BOOTSTRAP}` },
-      body: JSON.stringify({ login: "writer", role: "writer", projects: [PROJECT] }),
-    }).then((response) => response.json());
-    const denied = await fetch(`${base}/access/tokens`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${issued.token}` },
-      body: JSON.stringify({ login: "other", role: "reader", projects: [PROJECT] }),
+    const { base, url } = await setup();
+    assert.equal((await createPrincipal(base, { login: "writer", role: "writer", projects: [PROJECT] })).status, 201);
+    const issued = await issueToken(base, "writer");
+    assert.equal(issued.status, 201);
+    assert.equal((await createPrincipal(base, { login: "target", role: "reader", projects: [PROJECT] })).status, 201);
+    const targetToken = (await issueToken(base, "target")).body.token;
+    for (const [method, url, body] of [
+      ["POST", "/access/principals", { login: "other", role: "reader", projects: [PROJECT] }],
+      ["GET", "/access/principals", null],
+      ["DELETE", "/access/principals/target", null],
+      ["POST", "/access/tokens", { login: "writer" }],
+      ["GET", "/access/tokens", null],
+      ["DELETE", "/access/tokens/bootstrap", null],
+      ["POST", `/access/tokens/${issued.body.id}/rotate`, {}],
+    ]) {
+      const response = await fetch(`${base}${url}`, {
+        method,
+        headers: adminHeaders(issued.body.token),
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      assert.equal(response.status, 403);
+    }
+    const stillAuthenticated = await rpc(url, { jsonrpc: "2.0", id: 7, method: "tools/list" }, targetToken);
+    assert.equal(stillAuthenticated.status, 200, "a refused principal delete must not revoke the target");
+  });
+
+  it("allows grants for a self-registered project", async () => {
+    const { base, url, service } = await setup();
+    service.store.putRegistration({
+      project: "stgmt/registered",
+      repoUrl: "https://example.invalid/stgmt/registered.git",
+      branch: "main",
+      status: "active",
+      registeredBy: "operator",
     });
-    assert.equal(denied.status, 403);
+    const principal = await createPrincipal(base, { login: "registered-reader", role: "reader", projects: ["stgmt/registered"] });
+    assert.equal(principal.status, 201);
+    const issued = await issueToken(base, "registered-reader");
+    assert.equal(issued.status, 201);
+    assert.equal((await rpc(url, { jsonrpc: "2.0", id: 8, method: "tools/list" }, issued.body.token)).status, 200);
+  });
+
+  it("audits owner-only token administration without recording token values", async () => {
+    const { base, storePath } = await setup();
+    assert.equal((await createPrincipal(base, { login: "audit-user", role: "writer", projects: [PROJECT] })).status, 201);
+    const issued = await issueToken(base, "audit-user");
+    const rotatedResponse = await fetch(`${base}/access/tokens/${issued.body.id}/rotate`, { method: "POST", headers: adminHeaders(), body: "{}" });
+    const rotated = await rotatedResponse.json();
+    await fetch(`${base}/access/tokens/${rotated.id}`, { method: "DELETE", headers: adminHeaders() });
+    await createPrincipal(base, { login: "audit-user", role: "writer", projects: [PROJECT] });
+    const second = await issueToken(base, "audit-user");
+    await fetch(`${base}/access/principals/audit-user`, { method: "DELETE", headers: adminHeaders() });
+    const db = new DatabaseSync(storePath);
+    try {
+      const rows = db.prepare("SELECT login, role, op, project, result FROM access_log WHERE op LIKE 'access-%' ORDER BY id").all();
+      const ops = new Set(rows.map((row) => row.op));
+      for (const op of ["access-principal-upsert", "access-token-issue", "access-token-rotate", "access-token-revoke", "access-principal-revoke"]) {
+        assert.ok(ops.has(op), `missing audit op ${op}`);
+      }
+      assert.ok(rows.every((row) => row.login === "operator" && row.role === "owner"));
+      const serialized = JSON.stringify(rows);
+      for (const token of [issued.body.token, rotated.token, second.body.token]) {
+        assert.equal(serialized.includes(token), false, "audit rows must not contain clear token values");
+      }
+      assert.ok(rows.some((row) => row.op === "access-principal-revoke" && /tokens=\d+/u.test(row.result)));
+    } finally {
+      db.close();
+    }
   });
 });

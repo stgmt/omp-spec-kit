@@ -60,12 +60,14 @@ async function setup({ syncIntervalMs = 0 } = {}) {
   });
   servers.push(service.server);
   services.push(service);
+  const api = `http://127.0.0.1:${service.server.address().port}`;
+  await fixture.activateService({ api, projects: ["stgmt/alpha"] });
   return {
     fixture,
     base,
     bare,
     service,
-    url: `http://127.0.0.1:${service.server.address().port}/mcp`,
+    url: `${api}/mcp`,
     token: await fixture.userToken("alice"),
   };
 }

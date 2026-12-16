@@ -54,13 +54,15 @@ async function setup({ syncIntervalMs = 0 } = {}) {
   const service = await startService({ configPath, cloneDir: path.join(base, "clone"), port: 0, identity: IDENTITY, logger: () => {}, syncIntervalMs });
   servers.push(service.server);
   services.push(service);
+  const api = `http://127.0.0.1:${service.server.address().port}`;
+  await fixture.activateService({ api, projects: ["stgmt/alpha"] });
   const worktree = await service.mounts.worktreeFor("stgmt/alpha", "spec-kernel");
   return {
     fixture,
     service,
     bare,
     cloneDir: worktree.cwd,
-    url: `http://127.0.0.1:${service.server.address().port}/mcp`,
+    url: `${api}/mcp`,
     tokens: { alice: await fixture.userToken("alice") },
   };
 }
