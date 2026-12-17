@@ -107,6 +107,7 @@
     "tests/dsh/fixtures/probe.mjs",
     "tests/dsh/fixtures/release-server.mjs",
     "tests/dsh/package.test.mjs",
+    "tests/dsh/session.test.mjs",
     "tests/dsh/skills.test.mjs",
     "tests/e2e/dogfood-video.mjs",
     "tests/e2e/lib/live-fixture.mjs",
