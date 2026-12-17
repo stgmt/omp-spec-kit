@@ -13,6 +13,7 @@ import { sessionRoot } from "./gate.js";
 import { SPEC_TOOLS, registeredSpecTools } from "./tool-names.js";
 
 const states = new Map();
+const setupStates = new Map();
 
 function digestOf(text) {
   return createHash("sha256").update(text).digest("hex");
@@ -38,6 +39,26 @@ function injectText(agent, text) {
   return true;
 }
 
+// Setup problems are model-facing, not host-log-only: without this message an
+// agent whose MCP row failed to connect simply has no spec tools and no hint
+// that credentials or the row are the cause (the OMP/Codex/OpenCode hooks
+// already inject their setup warning into the session).
+function injectSetup(agent, text) {
+  const digest = digestOf(text);
+  if (setupStates.get(agent.id) === digest) return false;
+  agent.inject(messageFor(text));
+  setupStates.set(agent.id, digest);
+  return true;
+}
+
+function setupMessageFor(problems) {
+  return [
+    "SPEC_SETUP_REQUIRED: the omp-spec-kit bundle is installed in this DSH session but the spec registry is not configured or reachable.",
+    `Missing: ${problems.join("; ")}.`,
+    "Next: set OMP_SPEC_REGISTRY_URL and OMP_SPEC_REGISTRY_TOKEN in the DSH credential store under exactly those names (or start DSH with them in the environment); if you do not have a registry token, ask the registry owner to create your principal grant and issue one (POST /access/principals, then POST /access/tokens; docs/registry-access.md#owner-administration-api). Agents cannot self-issue registry tokens and must not ask anyone to paste a token into chat. If the registry rejects the configured token (HTTP 401), it is revoked, expired or rotated: ask the owner to rotate/reissue it (POST /access/tokens/:id/rotate), update the DSH credential, restart DSH, and run /spec-kit-doctor.",
+  ].join("\n");
+}
+
 /** Publish the current binding to one live agent; also used by bind/unbind commands. */
 export function refreshSessionContext(ctx, agent, options) {
   const root = sessionRoot(ctx, agent);
@@ -61,6 +82,11 @@ async function diagnose(ctx, agent, binding) {
     }
     if (problems.length > 0) {
       ctx.logger?.warn?.(`[omp-spec-kit] setup: ${problems.join("; ")}`);
+      try {
+        injectSetup(agent, setupMessageFor(problems));
+      } catch (error) {
+        ctx.logger?.warn?.(`[omp-spec-kit] setup injection failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
     } else {
       ctx.logger?.info?.(
         `[omp-spec-kit] ready: ${registered.length} tools, project ${binding.project ?? "auto"} `
@@ -75,7 +101,7 @@ async function diagnose(ctx, agent, binding) {
 export const name = "omp-spec-kit-session";
 
 export function apply(ctx, options = {}) {
-  if (typeof ctx.effect === "function") ctx.effect(() => () => states.clear());
+  if (typeof ctx.effect === "function") ctx.effect(() => () => { states.clear(); setupStates.clear(); });
 
   ctx.on("agent/created", ({ agent }) => {
     const root = sessionRoot(ctx, agent);
@@ -102,5 +128,6 @@ export function apply(ctx, options = {}) {
 
   ctx.on("agent/disposed", ({ agent }) => {
     states.delete(agent.id);
+    setupStates.delete(agent.id);
   });
 }

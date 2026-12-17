@@ -2,6 +2,11 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## 4.1.2 — 2026-12-17
+
+### Fixed
+- **DSH sessions now receive setup guidance in context.** The DSH session layer previously wrote missing-credential and MCP-row problems only to the host log, so an agent in DSH whose registry connection failed had no spec tools and no explanation. It now injects a deduplicated `SPEC_SETUP_REQUIRED` message naming the missing DSH credential-store keys (`OMP_SPEC_REGISTRY_URL`, `OMP_SPEC_REGISTRY_TOKEN`), the owner token-issue/rotate procedure and the restart + `/spec-kit-doctor` steps — matching the session-start warnings the other hosts already deliver.
+
 ## 4.1.1 — 2026-12-16
 
 ### Changed

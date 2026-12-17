@@ -28,7 +28,7 @@
       "sha256": "2c23c3cac15eeb0c4a87c7c0486580c2c22f01b3d9adcd7ef082c94f0596cf2a"
     },
     "lib/session.js": {
-      "sha256": "cb3466b9eb495bf6511b83c43c5e60a939eb180ee0cfce82c81ce9eba57563c0"
+      "sha256": "dcc54cfdd433d14c92a1a17f25b357899d982c1d25f47d2e4c10ccc42e3b7fa0"
     },
     "lib/skills.js": {
       "sha256": "4cb8141c697b3d3ad683ab09f0ee1a6dda3858ca2e714cbbc8cd257e6a50d878"
@@ -154,7 +154,7 @@
       "sha256": "b0e1e315f0f12426c0164e72b6a6ed8ed2f362729bf24abab62553ad365ed5e7"
     },
     "upstream/manifest.json": {
-      "sha256": "e9c7c1b158e8acb80b25f7c59b7965b6ced346a4c5425fc128b9497617f422e2"
+      "sha256": "18b931c92cf0f31b8777d75c2016672a02870861baf98e1bbb4105248fe986d9"
     }
   }
 }
