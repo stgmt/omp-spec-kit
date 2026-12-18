@@ -1,3 +1,5 @@
-# BPMN Adversarial Test
+# spec-bpmn-adv-test
 
 Status: DRAFT
+
+Process-Model: required
