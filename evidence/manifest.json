@@ -2,7 +2,7 @@
   "schema": "review-evidence@1",
   "provider": "local release, service and DSH Docker E2E measurements",
   "records": "records.md",
-  "sha256": "6dac04d5474487449efa3f9d21ffc6cab236b3272bf23a38523c9be39ba4bafe",
+  "sha256": "f032310e8f2caca63ba61b197421b1e968ba9e936f59ddb5dd46958353e72a13",
   "scope": [
     ".claude-plugin/marketplace.json",
     ".github/workflows/release.yml",
@@ -117,6 +117,7 @@
     "tests/fixtures/release-candidate/cucumber-messages.inputs.json",
     "tests/fixtures/release-candidate/cucumber-messages.ndjson",
     "tests/fixtures/release-candidate/cucumber-messages.provenance.json",
+    "tests/host-delivery.test.mjs",
     "tests/hosts/**",
     "tests/hosts/git-context-http.test.mjs",
     "tests/idps.test.mjs",

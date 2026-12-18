@@ -6382,3 +6382,595 @@ Measured test source snapshot (following code change). The evidence-only base co
 >   });
 > });
 > 
+
+## BPMN DMN trace hardening (4.1.3)
+
+Behavior: internal-test
+Covers: src/kernel/parsers/dmn.js, src/kernel/parsers/bpmn.js, src/kernel/graph/build.js, src/kernel/graph/resolve-edges.js, src/kernel/types.js, src/kernel/query/extended.js, src/service/access.js, src/service/dispatch.js, src/service/http.js, src/service/ledger.js, src/service/mounts.js, src/service/repos.js, scripts/host-delivery.mjs, tests/kernel-bpmn-inspect.test.mjs, tests/host-delivery.test.mjs, tests/unit/service/registry-access.test.mjs, tests/project-registration.test.mjs, tests/service/project-scope.test.mjs
+
+{"scenario":"flows derive traced DMN rows","unit":"1","test_name":"accepts flows whose conditions derive the traced DMN rows","outcome":"PASS","assertions":{"errorCount":0}}
+{"scenario":"flow traced to wrong DMN row","unit":"1","test_name":"reports a flow traced to the wrong DMN row","outcome":"PASS","assertions":{"code":"DMN_FLOW_ROW_MISMATCH"}}
+{"scenario":"prose condition over boolean table","unit":"1","test_name":"reports a prose condition over a boolean table as unverifiable","outcome":"PASS","assertions":{"code":"DMN_FLOW_CONDITION_UNVERIFIABLE"}}
+{"scenario":"exclusive gateway flow without condition","unit":"1","test_name":"reports an exclusive gateway flow without a condition","outcome":"PASS","assertions":{"code":"BPMN_GATEWAY_CONDITIONS_MISSING"}}
+{"scenario":"condition-less default flow","unit":"1","test_name":"accepts a condition-less flow that is the gateway default","outcome":"PASS","assertions":{"code":"absent"}}
+{"scenario":"DMN-sourced traces and row identity","unit":"1","test_name":"projects DMN-sourced traces and row identity into graph edges","outcome":"PASS","assertions":{"edge.from":"bpmn-lab:DMN-1"}}
+{"scenario":"DMN-sourced traces and row identity","unit":"1","test_name":"projects DMN-sourced traces and row identity into graph edges","outcome":"PASS","assertions":{"dmnRow":1}}
+{"scenario":"DSH audit with no bundle and no credential store","unit":"1","test_name":"reports a missing bundle and a missing credential store","outcome":"PASS","assertions":{"version":"null"}}
+{"scenario":"DSH audit accepts current bundle with credentials","unit":"1","test_name":"accepts a current bundle with both credentials configured and never echoes the token","outcome":"PASS","assertions":{"versionOk":true}}
+{"scenario":"DSH audit reports stale bundle and missing token","unit":"1","test_name":"reports a stale bundle and a missing token credential","outcome":"PASS","assertions":{"versionOk":false}}
+{"scenario":"DSH audit reports credential URL mismatch","unit":"1","test_name":"reports a credential URL mismatch without printing the token","outcome":"PASS","assertions":{"problems":"contains expected"}}
+{"scenario":"createRegistryAccess with writer bootstrap role","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"must be owner"}}
+{"scenario":"caller-registered project in auth scope","unit":"1","test_name":"does not add the project the caller registered","outcome":"PASS","assertions":{"scopes":"[\"acme/existing\"]"}}
+{"scenario":"reader refused on mutating spec_repo variant","unit":"1","test_name":"refuses a reader on every mutating variant and annotates each variant honestly","outcome":"PASS","assertions":{"error.code":"FORBIDDEN_ROLE"}}
+
+Measured test source snapshot (following code change). The evidence-only base commit cannot contain the changed test files or the code changes they measure, so the exact sources of the following measured test files are reproduced here; they land in the immediately following code commit.
+
+> tests/kernel-bpmn-inspect.test.mjs
+> import assert from "node:assert/strict";
+> import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+> import { tmpdir } from "node:os";
+> import path from "node:path";
+> import { describe, it } from "node:test";
+> import { buildKernelGraph } from "../src/kernel/graph/build.js";
+> import { parseBpmnDocument } from "../src/kernel/parsers/bpmn.js";
+> import { bpmnCoverage } from "../src/kernel/query/extended.js";
+> import { bpmnProcessTemplate } from "../src/authoring/bpmn-template.js";
+> import { operationForFacade } from "../src/authoring/proposals.js";
+> import { createSpecService } from "../src/adapters/query-service.js";
+> 
+> const SLUG = "bpmn-lab";
+> const BPMN_NS = `xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:omp="https://omp.dev/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"`;
+> const DI_NS = `xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI"`;
+> 
+> function bpmnXml({ gatewayTraces = true } = {}) {
+>   const traces = gatewayTraces
+>     ? `<bpmn:extensionElements><omp:trace ref="bpmn-lab:FR-1" kind="COVERS"/><omp:trace ref="bpmn-lab:DMN-1" kind="REFS"/></bpmn:extensionElements>`
+>     : "";
+>   return `<?xml version="1.0" encoding="UTF-8"?>
+> <bpmn:definitions ${BPMN_NS} ${DI_NS} id="Definitions_1" targetNamespace="https://example.com/bpmn-lab">
+>   <bpmn:process id="P1" isExecutable="false">
+>     <bpmn:startEvent id="Start_1"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
+>     <bpmn:task id="Task_check" name="Проверить модель"><bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing></bpmn:task>
+>     <bpmn:exclusiveGateway id="Gateway_1" name="Ссылки и DI разрешаются?">${traces}<bpmn:incoming>F2</bpmn:incoming><bpmn:outgoing>F3</bpmn:outgoing><bpmn:outgoing>F4</bpmn:outgoing></bpmn:exclusiveGateway>
+>     <bpmn:task id="Task_store" name="Сохранить документ"><bpmn:incoming>F3</bpmn:incoming></bpmn:task>
+>     <bpmn:task id="Task_diag" name="Вернуть диагностику"><bpmn:incoming>F4</bpmn:incoming></bpmn:task>
+>     <bpmn:sequenceFlow id="F1" sourceRef="Start_1" targetRef="Task_check"/>
+>     <bpmn:sequenceFlow id="F2" sourceRef="Task_check" targetRef="Gateway_1"/>
+>     <bpmn:sequenceFlow id="F3" name="accepted" sourceRef="Gateway_1" targetRef="Task_store">
+>       <bpmn:extensionElements><omp:trace ref="bpmn-lab:DMN-1#R1" kind="REFS"/></bpmn:extensionElements>
+>       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">ссылки разрешаются и DI полная</bpmn:conditionExpression>
+>     </bpmn:sequenceFlow>
+>     <bpmn:sequenceFlow id="F4" name="rejected" sourceRef="Gateway_1" targetRef="Task_diag">
+>       <bpmn:extensionElements><omp:trace ref="bpmn-lab:DMN-1#R2" kind="REFS"/></bpmn:extensionElements>
+>       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">ссылка не разрешается</bpmn:conditionExpression>
+>     </bpmn:sequenceFlow>
+>   </bpmn:process>
+>   <bpmndi:BPMNDiagram id="Diagram_1"><bpmndi:BPMNPlane id="Plane_1" bpmnElement="P1">
+>     ${["Start_1", "Task_check", "Gateway_1", "Task_store", "Task_diag"].map((id) => `<bpmndi:BPMNShape id="${id}_di" bpmnElement="${id}"><dc:Bounds x="0" y="0" width="100" height="80"/></bpmndi:BPMNShape>`).join("")}
+>     ${["F1", "F2", "F3", "F4"].map((id) => `<bpmndi:BPMNEdge id="${id}_di" bpmnElement="${id}"><di:waypoint x="0" y="0"/></bpmndi:BPMNEdge>`).join("")}
+>   </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+> </bpmn:definitions>`;
+> }
+> 
+> const DMN = `<?xml version="1.0" encoding="UTF-8"?>
+> <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="D" targetNamespace="x">
+>   <decision id="Decision_1" name="Сохранять?"><decisionTable id="T1" hitPolicy="FIRST">
+>     <output id="O1" name="outcome"/>
+>     <rule id="R1"><outputEntry id="R1o"><text>"accepted"</text></outputEntry></rule>
+>     <rule id="R2"><outputEntry id="R2o"><text>"rejected"</text></outputEntry></rule>
+>   </decisionTable></decision>
+> </definitions>`;
+> 
+> function corpus({ bpmn = bpmnXml(), dmn = DMN } = {}) {
+>   const texts = new Map([
+>     [`.specs/${SLUG}/FR.md`, "# Functional requirements\n\n## FR-1: Store process\n\nBody.\n"],
+>     [`.specs/${SLUG}/${SLUG}-process.bpmn`, bpmn],
+>     [`.specs/${SLUG}/${SLUG}-decisions.dmn`, dmn],
+>   ]);
+>   return [...texts].filter(([, text]) => text !== null).map(([filePath, text]) => ({ path: filePath, bytes: Buffer.from(text, "utf8") }));
+> }
+> 
+> const coverage = (readme, options) => {
+>   const { graph } = buildKernelGraph({ files: corpus(options) });
+>   const result = bpmnCoverage(graph, SLUG, readme);
+>   assert.equal(result.ok, true, JSON.stringify(result.error));
+>   return result.data;
+> };
+> 
+> describe("bpmnCoverage inspect", () => {
+>   it("passes a required specification with attached DMN", () => {
+>     const data = coverage("# bpmn-lab\n\nProcess-Model: required\n");
+>     assert.equal(data.status, "required");
+>     assert.equal(data.errorCount, 0);
+>     assert.deepEqual(data.findings, []);
+>     assert.equal(data.document, `.specs/${SLUG}/${SLUG}-process.bpmn`);
+>   });
+> 
+>   it("warns only when the flag line is absent and leaves errorCount at zero", () => {
+>     const data = coverage("# bpmn-lab\n");
+>     assert.equal(data.status, "not-required");
+>     assert.equal(data.errorCount, 0);
+>     assert.ok(data.findings.some((finding) => finding.code === "BPMN_COVERAGE_FLAG_MISSING" && finding.severity === "warning"));
+>   });
+> 
+>   it("errors when a required specification has no process document", () => {
+>     const data = coverage("Process-Model: required\n", { bpmn: null });
+>     assert.ok(data.findings.some((finding) => finding.code === "BPMN_COVERAGE_DOCUMENT_MISSING" && finding.severity === "error"));
+>     assert.equal(data.errorCount, 1);
+>   });
+> 
+>   it("requires a reason for an exemption and honors a reasoned one", () => {
+>     const bare = coverage("Process-Model: exempt:\n", { bpmn: null });
+>     assert.ok(bare.findings.some((finding) => finding.code === "BPMN_COVERAGE_EXEMPTION_REASON_MISSING" && finding.severity === "error"));
+>     assert.equal(bare.status, "not-required");
+>     const reasoned = coverage("Process-Model: exempt: process is trivial\n", { bpmn: null });
+>     assert.equal(reasoned.status, "exempt");
+>     assert.equal(reasoned.exemptionReason, "process is trivial");
+>     assert.equal(reasoned.errorCount, 0);
+>   });
+> 
+>   it("rejects a malformed flag and a duplicated flag", () => {
+>     const malformed = coverage("Process-Model: yes\n");
+>     assert.ok(malformed.findings.some((finding) => finding.code === "BPMN_COVERAGE_FLAG_MALFORMED"));
+>     const duplicated = coverage("Process-Model: required\nProcess-Model: exempt: x\n");
+>     assert.ok(duplicated.findings.some((finding) => finding.code === "BPMN_COVERAGE_FLAG_DUPLICATED"));
+>   });
+> 
+>   it("reports a partial DMN attachment on the gateway", () => {
+>     const data = coverage("Process-Model: required\n", { bpmn: bpmnXml({ gatewayTraces: false }) });
+>     assert.ok(data.findings.some((finding) => finding.code === "DMN_FLOW_UNBOUND" && finding.severity === "error"));
+>   });
+> 
+>   it("reports a fully unattached conditional gateway", () => {
+>     const text = bpmnXml().replaceAll("<omp:trace", "<omp:other");
+>     const data = coverage("Process-Model: required\n", { bpmn: text });
+>     assert.ok(data.findings.some((finding) => finding.code === "DMN_GATEWAY_UNATTACHED"));
+>   });
+> 
+>   const DMN_BOOL = `<?xml version="1.0" encoding="UTF-8"?>
+> <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:omp="https://omp.dev/bpmn" id="D" targetNamespace="x">
+>   <decision id="Decision_1" name="Доступ?">
+>     <extensionElements><omp:trace ref="bpmn-lab:FR-1" kind="REFS"/></extensionElements>
+>     <decisionTable id="T1" hitPolicy="FIRST">
+>       <input id="i1"><inputExpression id="e1" typeRef="boolean">principal_active</inputExpression></input>
+>       <input id="i2"><inputExpression id="e2" typeRef="boolean">token_valid</inputExpression></input>
+>       <output id="o1" name="outcome"/>
+>       <rule id="r1"><inputEntry id="r1a">false</inputEntry><inputEntry id="r1b">-</inputEntry><outputEntry id="r1o"><text>"unauthorized"</text></outputEntry></rule>
+>       <rule id="r2"><inputEntry id="r2a">true</inputEntry><inputEntry id="r2b">false</inputEntry><outputEntry id="r2o"><text>"unauthorized"</text></outputEntry></rule>
+>       <rule id="r3"><inputEntry id="r3a">true</inputEntry><inputEntry id="r3b">true</inputEntry><outputEntry id="r3o"><text>"admitted"</text></outputEntry></rule>
+>     </decisionTable>
+>   </decision>
+> </definitions>`;
+> 
+>   const literalConditions = (text) => text
+>     .replace("ссылки разрешаются и DI полная", "principal_active = false")
+>     .replace("ссылка не разрешается", "principal_active = true and token_valid = false");
+> 
+>   it("accepts flows whose conditions derive the traced DMN rows", () => {
+>     const data = coverage("Process-Model: required\n", { bpmn: literalConditions(bpmnXml()), dmn: DMN_BOOL });
+>     assert.equal(data.errorCount, 0, JSON.stringify(data.findings));
+>     assert.deepEqual(data.findings, []);
+>   });
+> 
+>   it("reports a flow traced to the wrong DMN row", () => {
+>     const shifted = literalConditions(bpmnXml()).replace(
+>       "principal_active = false",
+>       "principal_active = true and token_valid = false",
+>     );
+>     const data = coverage("Process-Model: required\n", { bpmn: shifted, dmn: DMN_BOOL });
+>     assert.ok(data.findings.some((finding) => finding.code === "DMN_FLOW_ROW_MISMATCH" && finding.severity === "error"));
+>   });
+> 
+>   it("reports a prose condition over a boolean table as unverifiable", () => {
+>     const data = coverage("Process-Model: required\n", { dmn: DMN_BOOL });
+>     assert.ok(data.findings.some((finding) => finding.code === "DMN_FLOW_CONDITION_UNVERIFIABLE" && finding.severity === "error"));
+>   });
+> 
+>   it("reports an exclusive gateway flow without a condition", () => {
+>     const text = literalConditions(bpmnXml()).replace(
+>       '<bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = true and token_valid = false</bpmn:conditionExpression>',
+>       "",
+>     );
+>     const data = coverage("Process-Model: required\n", { bpmn: text, dmn: DMN_BOOL });
+>     assert.ok(data.findings.some((finding) => finding.code === "BPMN_GATEWAY_CONDITIONS_MISSING" && finding.severity === "error"));
+>   });
+> 
+>   it("accepts a condition-less flow that is the gateway default", () => {
+>     const text = literalConditions(bpmnXml())
+>       .replace('<bpmn:exclusiveGateway id="Gateway_1"', '<bpmn:exclusiveGateway id="Gateway_1" default="F4"')
+>       .replace(
+>         '<bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = true and token_valid = false</bpmn:conditionExpression>',
+>         "",
+>       );
+>     const data = coverage("Process-Model: required\n", { bpmn: text, dmn: DMN_BOOL });
+>     assert.equal(data.findings.some((finding) => finding.code === "BPMN_GATEWAY_CONDITIONS_MISSING"), false);
+>   });
+> 
+>   it("projects DMN-sourced traces and row identity into graph edges", () => {
+>     const { graph } = buildKernelGraph({ files: corpus({ bpmn: literalConditions(bpmnXml()), dmn: DMN_BOOL }) });
+>     const fromDmn = graph.edges.filter((edge) => edge.type === "BPMN_TRACE" && edge.from === `${SLUG}:DMN-1` && edge.to === `${SLUG}:FR-1`);
+>     assert.equal(fromDmn.length, 1);
+>     const flowRow = graph.edges.find((edge) => edge.type === "BPMN_TRACE" && edge.from === `${SLUG}:F3`);
+>     assert.equal(flowRow?.dmnRow, 1);
+>     const table = graph.nodes.find((node) => node.canonicalId === `${SLUG}:DMN-1`);
+>     assert.deepEqual(table.attributes.ruleInputs, [["false", "-"], ["true", "false"], ["true", "true"]]);
+>   });
+> });
+> 
+> describe("BPMN scaffold template", () => {
+>   it("parses cleanly, is diagram-complete, and is deterministic", () => {
+>     const first = bpmnProcessTemplate(SLUG);
+>     assert.equal(first, bpmnProcessTemplate(SLUG));
+>     const parsed = parseBpmnDocument({ path: "x.bpmn", specSlug: SLUG, text: first });
+>     assert.deepEqual(parsed.diagnostics, []);
+>     assert.equal(parsed.diagramComplete, true);
+>     assert.deepEqual(parsed.elements.map((entry) => entry.id), ["Start_1", "Task_1", "End_1", "Flow_1", "Flow_2"]);
+>   });
+> });
+> 
+> describe("createSpec scaffold", () => {
+>   it("writes a BPMN template, skips DMN and keeps the Gherkin pair", () => {
+>     const proposal = operationForFacade("createSpec", { spec: SLUG, title: "BPMN lab" }, {});
+>     assert.ok(Array.isArray(proposal.operations), JSON.stringify(proposal));
+>     const documents = proposal.operations.map((operation) => operation.document);
+>     assert.ok(documents.includes(`${SLUG}-process.bpmn`));
+>     assert.equal(documents.includes(`${SLUG}-decisions.dmn`), false);
+>     assert.ok(documents.includes(`${SLUG}-user-stories.feature`));
+>     assert.ok(documents.includes(`${SLUG}-use-cases.feature`));
+>     const bpmn = proposal.operations.find((operation) => operation.document === `${SLUG}-process.bpmn`);
+>     assert.match(bpmn.content, /^<\?xml version="1\.0"/);
+>     assert.match(bpmn.content, /<bpmn:definitions/);
+>     const parsed = parseBpmnDocument({ path: "x.bpmn", specSlug: SLUG, text: bpmn.content });
+>     assert.deepEqual(parsed.diagnostics, []);
+>   });
+> });
+> 
+> describe("inspect adapter for bpmnCoverage", () => {
+>   it("reads README through the adapter and returns the kernel verdict", async () => {
+>     const root = await mkdtemp(path.join(tmpdir(), "omp-bpmn-inspect-"));
+>     try {
+>       const dir = path.join(root, ".specs", SLUG);
+>       await mkdir(dir, { recursive: true });
+>       await writeFile(path.join(dir, `${SLUG}-process.bpmn`), bpmnXml());
+>       await writeFile(path.join(dir, `${SLUG}-decisions.dmn`), DMN);
+>       await writeFile(path.join(dir, "README.md"), "# bpmn-lab\n\nProcess-Model: required\n");
+>       const service = createSpecService(root, {});
+>       const envelope = await service.runQuery("inspect", { check: "bpmnCoverage", spec: SLUG });
+>       assert.equal(envelope.ok, true, JSON.stringify(envelope.error ?? envelope));
+>       assert.equal(envelope.data.status, "required");
+>       assert.equal(envelope.data.errorCount, 0);
+>     } finally {
+>       await rm(root, { recursive: true, force: true });
+>     }
+>   });
+> 
+>   it("pages a README longer than the per-read limit before judging the declaration", async () => {
+>     const root = await mkdtemp(path.join(tmpdir(), "omp-bpmn-inspect-long-"));
+>     try {
+>       const dir = path.join(root, ".specs", SLUG);
+>       await mkdir(dir, { recursive: true });
+>       await writeFile(path.join(dir, `${SLUG}-process.bpmn`), bpmnXml());
+>       await writeFile(path.join(dir, `${SLUG}-decisions.dmn`), DMN);
+>       const longReadme = ["# bpmn-lab", "", "Process-Model: required", ...Array.from({ length: 700 }, (_, index) => `line ${index + 1}`)].join("\n");
+>       await writeFile(path.join(dir, "README.md"), longReadme);
+>       const service = createSpecService(root, {});
+>       const envelope = await service.runQuery("inspect", { check: "bpmnCoverage", spec: SLUG });
+>       assert.equal(envelope.ok, true, JSON.stringify(envelope.error ?? envelope));
+>       assert.equal(envelope.data.status, "required");
+>       assert.equal(envelope.data.errorCount, 0);
+>       assert.equal(envelope.data.findings.some((finding) => finding.code === "BPMN_COVERAGE_FLAG_MISSING"), false);
+>     } finally {
+>       await rm(root, { recursive: true, force: true });
+>     }
+>   });
+> });
+> 
+
+> tests/host-delivery.test.mjs
+> import assert from "node:assert/strict";
+> import { execFileSync } from "node:child_process";
+> import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+> import { tmpdir } from "node:os";
+> import path from "node:path";
+> import { after, describe, it } from "node:test";
+> 
+> import { auditCodexEntry, auditDsh, auditEntry, run as runHostDelivery } from "../scripts/host-delivery.mjs";
+> import { PLUGIN_VERSION } from "../src/adapters/plugin-version.js";
+> import { installerArguments } from "../scripts/lib/installer-arguments.mjs";
+> import { inspectCopy, readStamp, writeStamp } from "../scripts/install-stamp.mjs";
+> import { checkVersions, setVersion } from "../scripts/version.mjs";
+> 
+> const scratch = [];
+> function scratchRoot(name) {
+>   const root = mkdtempSync(path.join(tmpdir(), `omp-spec-kit-${name}-`));
+>   scratch.push(root);
+>   return root;
+> }
+> 
+> after(() => {
+>   for (const root of scratch) rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+> });
+> 
+> describe("installer arguments", () => {
+>   it("has one owner for the registry-target triple", () => {
+>     const options = { url: "http://127.0.0.1:8650/mcp", project: "acme/widgets", workspace: "/tmp/workspace" };
+>     assert.deepEqual(installerArguments(null, options), ["--url", options.url, "--project", options.project, "--workspace", options.workspace]);
+>     assert.deepEqual(installerArguments("claude", options), ["--host", "claude", "--url", options.url, "--project", options.project, "--workspace", options.workspace]);
+>   });
+> });
+> 
+> describe("Claude repair forwards the project scope", () => {
+>   const environmentKeys = ["HOME", "USERPROFILE", "PI_CONFIG_DIR", "PATH", "APPDATA", "XDG_CONFIG_HOME"];
+>   const originalEnvironment = Object.fromEntries(environmentKeys.map((key) => [key, process.env[key]]));
+> 
+>   function fakeClaude(root) {
+>     const bin = path.join(root, "bin");
+>     mkdirSync(bin, { recursive: true });
+>     const marker = path.join(root, "updated.marker");
+>     const current = `[{"id":"omp-spec-kit@omp-spec-kit","version":"${PLUGIN_VERSION}"}]`;
+>     const stale = '[{"id":"omp-spec-kit@omp-spec-kit","version":"0.0.0"}]';
+>     if (process.platform === "win32") {
+>       writeFileSync(path.join(bin, "claude.cmd"), [
+>         "@echo off",
+>         `if "%~2"=="list" (if exist "${marker}" (echo ${current}) else (echo ${stale}))`,
+>         `if "%~2"=="update" echo.> "${marker}"`,
+>         "exit /b 0",
+>         "",
+>       ].join("\r\n"));
+>     } else {
+>       const shim = path.join(bin, "claude");
+>       writeFileSync(shim, `#!/bin/sh\nif [ "$2" = "list" ]; then\n  if [ -f "${marker}" ]; then echo '${current}'; else echo '${stale}'; fi\nelif [ "$2" = "update" ]; then : > "${marker}"; fi\nexit 0\n`);
+>       chmodSync(shim, 0o755);
+>     }
+>     return bin;
+>   }
+> 
+>   async function repairWith({ explicitProject, recordOnly }) {
+>     const root = scratchRoot("claude-repair");
+>     const workspace = path.join(root, "workspace");
+>     mkdirSync(workspace, { recursive: true });
+>     execFileSync("git", ["-C", workspace, "init", "-q"], { stdio: "ignore" });
+>     execFileSync("git", ["-C", workspace, "remote", "add", "origin", "https://github.com/acme/widgets.git"], { stdio: "ignore" });
+>     process.env.APPDATA = path.join(root, "appdata");
+>     process.env.XDG_CONFIG_HOME = path.join(root, "config");
+>     if (recordOnly) {
+>       mkdirSync(path.join(workspace, ".omp-spec-kit"), { recursive: true });
+>       writeFileSync(path.join(workspace, ".omp-spec-kit", "project.json"), '{"schema":"omp-spec-kit/project-binding@1","project":"acme/widgets"}\n');
+>       // The installer rewrites this config only after the project check passes;
+>       // a dropped resolved project leaves the stale endpoint untouched.
+>       writeFileSync(path.join(workspace, ".mcp.json"), '{"mcpServers":{"omp-spec-kit":{"type":"http","url":"http://127.0.0.1:1/stale"}}}\n');
+>     }
+>     process.env.HOME = root;
+>     process.env.USERPROFILE = root;
+>     process.env.PI_CONFIG_DIR = path.join(root, ".omp");
+>     process.env.PATH = `${fakeClaude(root)}${path.delimiter}${originalEnvironment.PATH ?? ""}`;
+>     const args = ["--fix", "--host", "claude", "--url", "http://127.0.0.1:8650/mcp", "--workspace", workspace];
+>     if (explicitProject) args.push("--project", "acme/widgets");
+>     const lines = [];
+>     await runHostDelivery(args, {}, (line) => lines.push(line));
+>     return { root, workspace, lines };
+>   }
+> 
+>   after(() => {
+>     for (const [key, value] of Object.entries(originalEnvironment)) {
+>       if (value === undefined) delete process.env[key];
+>       else process.env[key] = value;
+>     }
+>   });
+> 
+>   it("passes an explicit --project through the Claude repair installer", async () => {
+>     const { root, workspace, lines } = await repairWith({ explicitProject: true, recordOnly: false });
+>     assert.ok(lines.some((line) => line.includes("repaired claude:")), lines.join("\n"));
+>     const configFile = process.platform === "win32"
+>       ? path.join(root, "appdata", "omp-spec-kit", "config.json")
+>       : path.join(root, "config", "omp-spec-kit", "config.json");
+>     const config = JSON.parse(readFileSync(configFile, "utf8"));
+>     assert.equal(config.repositories["github.com/acme/widgets"].project, "acme/widgets", lines.join("\n"));
+>     assert.equal(existsSync(path.join(workspace, ".omp-spec-kit", "project.json")), false);
+>   });
+> 
+>   it("resolves the project from the workspace record when --project is absent", async () => {
+>     const { workspace, lines } = await repairWith({ explicitProject: false, recordOnly: true });
+>     assert.ok(lines.some((line) => line.includes("repaired claude:")), lines.join("\n"));
+>     const config = JSON.parse(readFileSync(path.join(workspace, ".mcp.json"), "utf8"));
+>     assert.equal(config.mcpServers["omp-spec-kit"].url, "http://127.0.0.1:8650/mcp", lines.join("\n"));
+>   });
+> });
+> 
+> describe("MCP entry audit", () => {
+>   const url = "http://127.0.0.1:8650/mcp";
+> 
+>   it("accepts an entry that references the environment", () => {
+>     const entry = { type: "http", url, headers: { Authorization: "Bearer ${OMP_SPEC_REGISTRY_TOKEN}" } };
+>     assert.deepEqual(auditEntry(entry, { url }), []);
+>   });
+> 
+>   it("accepts a url that points at the environment variable", () => {
+>     const entry = { type: "http", url: "${OMP_SPEC_REGISTRY_URL}", headers: { Authorization: "Bearer ${OMP_SPEC_REGISTRY_TOKEN}" } };
+>     assert.deepEqual(auditEntry(entry, { url }), []);
+>   });
+> 
+>   it("reports a literal bearer token", () => {
+>     const entry = { url, headers: { Authorization: "Bearer perm-YWRtaW4=.NDItMw==.4GaC0NcO8TJh9aIsMmRVatesn78FKb" } };
+>     assert.match(auditEntry(entry, { url }).join(";"), /embeds a literal token/u);
+>   });
+> 
+>   it("reports the removed project header", () => {
+>     const entry = {
+>       url,
+>       headers: { Authorization: "Bearer ${OMP_SPEC_REGISTRY_TOKEN}", "X-Spec-Project": "stgmt/omp-spec-kit" },
+>     };
+>     assert.match(auditEntry(entry, { url }).join(";"), /removed X-Spec-Project header/u);
+>   });
+> 
+>   it("reports a missing entry and a url mismatch", () => {
+>     assert.deepEqual(auditEntry(undefined, { url }), ["no entry"]);
+>     assert.match(auditEntry({ url: "http://elsewhere:8650/mcp" }, { url }).join(";"), /url is/u);
+>   });
+> 
+>   it("reports a stdio entry as not being an HTTP endpoint", () => {
+>     assert.match(auditEntry({ command: "node", args: ["server.mjs"] }, { url }).join(";"), /launches a command/u);
+>   });
+> 
+>   it("checks the Codex TOML table the same way", () => {
+>     assert.deepEqual(
+>       auditCodexEntry({ url: `"${url}"`, bearer_token_env_var: '"OMP_SPEC_REGISTRY_TOKEN"', http_headers: "-" }, { url }),
+>       [],
+>     );
+>     const wrong = auditCodexEntry({ url: `"${url}"`, bearer_token_env_var: '"OTHER_TOKEN"' }, { url }).join(";");
+>     assert.match(wrong, /bearer_token_env_var/u);
+>   });
+> 
+>   it("rejects Codex headers that carry a token or the removed header", () => {
+>     const table = {
+>       url: `"${url}"`,
+>       bearer_token_env_var: '"OMP_SPEC_REGISTRY_TOKEN"',
+>       http_headers: '["Authorization" = "Bearer perm-YWRtaW4=.NDItMw==", "X-Spec-Project" = "a/b"]',
+>     };
+>     const problems = auditCodexEntry(table, { url }).join(";");
+>     assert.match(problems, /removed X-Spec-Project header/u);
+>     assert.match(problems, /embeds a literal token/u);
+>   });
+> });
+> 
+> describe("install stamp", () => {
+>   function copy(name, files) {
+>     const root = scratchRoot(name);
+>     for (const [relative, content] of Object.entries(files)) {
+>       const target = path.join(root, relative);
+>       mkdirSync(path.dirname(target), { recursive: true });
+>       writeFileSync(target, content);
+>     }
+>     return root;
+>   }
+> 
+>   it("reads a current copy, a stale copy, and a missing one", () => {
+>     const root = copy("current", { "dist/adapters/plugin-version.js": 'export const PLUGIN_VERSION = "3.2.1";\n' });
+>     writeStamp(root, { version: "3.2.1", source: "repo" });
+>     assert.equal(inspectCopy(root, "3.2.1").state, "current");
+>     assert.equal(inspectCopy(root, "3.3.0").state, "stale");
+>     assert.equal(inspectCopy(path.join(root, "absent"), "3.2.1").state, "missing");
+>   });
+> 
+>   it("reports bytes that changed under an unchanged version", () => {
+>     const root = copy("edited", { "dist/a.js": "one\n" });
+>     writeStamp(root, { version: "3.2.1", source: "repo" });
+>     writeFileSync(path.join(root, "dist", "a.js"), "two\n");
+>     const inspected = inspectCopy(root, "3.2.1");
+>     assert.equal(inspected.state, "edited");
+>     assert.equal(inspected.edits, true);
+>   });
+> 
+>   it("treats a copy without a stamp as unstamped, not as current", () => {
+>     const root = copy("unstamped", { "dist/a.js": "one\n" });
+>     assert.equal(readStamp(root), null);
+>     assert.equal(inspectCopy(root, "3.2.1").state, "unstamped");
+>   });
+> });
+> 
+> describe("release version", () => {
+>   function repository(version) {
+>     const root = scratchRoot("version");
+>     const json = (file, value) => writeFileSync(path.join(root, file), `${JSON.stringify(value, null, 2)}\n`);
+>     mkdirSync(path.join(root, "plugins", "omp-spec-kit", ".claude-plugin"), { recursive: true });
+>     mkdirSync(path.join(root, "src", "adapters"), { recursive: true });
+>     mkdirSync(path.join(root, "src", "v0.1"), { recursive: true });
+>     mkdirSync(path.join(root, ".claude-plugin"), { recursive: true });
+>     json("package.json", { name: "omp-spec-kit", version });
+>     json("plugins/omp-spec-kit/package.json", { name: "omp-spec-kit", version });
+>     json("plugins/omp-spec-kit/.claude-plugin/plugin.json", { name: "omp-spec-kit", version });
+>     json(".claude-plugin/marketplace.json", { metadata: { version }, plugins: [{ name: "omp-spec-kit", version }] });
+>     writeFileSync(path.join(root, "src", "adapters", "plugin-version.js"), `export const PLUGIN_VERSION = "${version}";\n`);
+>     writeFileSync(path.join(root, "src", "v0.1", "extension.js"), `export const PLUGIN_VERSION = "${version}";\n`);
+>     return root;
+>   }
+> 
+>   it("reports a copy that disagrees with the record", () => {
+>     const root = repository("3.2.1");
+>     writeFileSync(path.join(root, "src", "v0.1", "extension.js"), 'export const PLUGIN_VERSION = "3.2.0";\n');
+>     const result = checkVersions(root);
+>     assert.equal(result.ok, false);
+>     assert.equal(result.record, "3.2.1");
+>     assert.deepEqual(
+>       result.rows.filter((row) => !row.ok).map((row) => row.file),
+>       ["src/v0.1/extension.js"],
+>     );
+>   });
+> 
+>   it("writes every copy from one argument", () => {
+>     const root = repository("3.2.1");
+>     const result = setVersion("3.3.0", root);
+>     assert.equal(result.ok, true);
+>     assert.equal(result.record, "3.3.0");
+>     assert.equal(result.rows.length, 7);
+>     assert.ok(result.rows.every((row) => row.value === "3.3.0"));
+>   });
+> 
+>   it("refuses a version that is not a bare semver", () => {
+>     const root = repository("3.2.1");
+>     assert.throws(() => setVersion("v3.3.0", root), /bare semver/u);
+>   });
+> });
+> 
+> describe("DSH audit", () => {
+>   function dshPaths(root) {
+>     return { dsh: { home: root, profiles: path.join(root, "profiles"), credentials: path.join(root, ".credentials.yaml") } };
+>   }
+> 
+>   function installBundle(root, profile, version) {
+>     const dir = path.join(root, "profiles", profile, "node_modules", "omp-spec-kit");
+>     mkdirSync(dir, { recursive: true });
+>     writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "omp-spec-kit", version }));
+>   }
+> 
+>   function writeCredentials(root, entries) {
+>     const lines = ["version: 1", "records: []", "refs:", ...entries.map(([key, value]) => `  ${key}: ${value}`), ""];
+>     writeFileSync(path.join(root, ".credentials.yaml"), lines.join("\n"));
+>   }
+> 
+>   it("reports a missing bundle and a missing credential store", () => {
+>     const root = scratchRoot("dsh-audit-empty");
+>     const row = auditDsh({ paths: dshPaths(root), url: "http://127.0.0.1:8650/mcp" });
+>     assert.equal(row.host, "dsh");
+>     assert.equal(row.version, null);
+>     assert.equal(row.versionOk, false);
+>     assert.ok(row.problems.some((problem) => problem.includes("not installed")));
+>     assert.ok(row.problems.some((problem) => problem.includes("credential store not found")));
+>   });
+> 
+>   it("accepts a current bundle with both credentials configured and never echoes the token", () => {
+>     const root = scratchRoot("dsh-audit-ok");
+>     installBundle(root, "desktop", PLUGIN_VERSION);
+>     writeCredentials(root, [
+>       ["OMP_SPEC_REGISTRY_URL", "http://127.0.0.1:8650/mcp"],
+>       ["OMP_SPEC_REGISTRY_TOKEN", "rst_secretvalue1234567890"],
+>     ]);
+>     const row = auditDsh({ paths: dshPaths(root), url: "http://127.0.0.1:8650/mcp" });
+>     assert.equal(row.version, PLUGIN_VERSION);
+>     assert.equal(row.versionOk, true);
+>     assert.deepEqual(row.problems, []);
+>     assert.doesNotMatch(JSON.stringify(row), /rst_secretvalue/u);
+>   });
+> 
+>   it("reports a stale bundle and a missing token credential", () => {
+>     const root = scratchRoot("dsh-audit-stale");
+>     installBundle(root, "desktop", "4.0.7");
+>     writeCredentials(root, [["OMP_SPEC_REGISTRY_URL", "http://127.0.0.1:8650/mcp"]]);
+>     const row = auditDsh({ paths: dshPaths(root), url: "http://127.0.0.1:8650/mcp" });
+>     assert.equal(row.versionOk, false);
+>     assert.ok(row.problems.some((problem) => problem.includes("stale")));
+>     assert.ok(row.problems.some((problem) => problem.includes("OMP_SPEC_REGISTRY_TOKEN is not configured")));
+>   });
+> 
+>   it("reports a credential URL mismatch without printing the token", () => {
+>     const root = scratchRoot("dsh-audit-url");
+>     installBundle(root, "desktop", PLUGIN_VERSION);
+>     writeCredentials(root, [
+>       ["OMP_SPEC_REGISTRY_URL", "http://127.0.0.1:9999/mcp"],
+>       ["OMP_SPEC_REGISTRY_TOKEN", "rst_secretvalue1234567890"],
+>     ]);
+>     const row = auditDsh({ paths: dshPaths(root), url: "http://127.0.0.1:8650/mcp" });
+>     assert.ok(row.problems.some((problem) => problem.includes("expected")));
+>     assert.doesNotMatch(JSON.stringify(row), /rst_secretvalue/u);
+>   });
+> });
