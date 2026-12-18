@@ -6974,3 +6974,6 @@ Measured test source snapshot (following code change). The evidence-only base co
 >     assert.doesNotMatch(JSON.stringify(row), /rst_secretvalue/u);
 >   });
 > });
+{"scenario":"projects DMN-sourced traces and row identity into graph edges","unit":"1","test_name":"projects DMN-sourced traces and row identity into graph edges","outcome":"PASS","assertions":{"edge.from":"bpmn-lab:DMN-1"}}
+{"scenario":"projects DMN-sourced traces and row identity into graph edges","unit":"1","test_name":"projects DMN-sourced traces and row identity into graph edges","outcome":"PASS","assertions":{"dmnRow":1}}
+{"scenario":"projects DMN-sourced traces and row identity into graph edges","unit":"1","test_name":"projects DMN-sourced traces and row identity into graph edges","outcome":"PASS","assertions":{"fromDmn.length":1}}
