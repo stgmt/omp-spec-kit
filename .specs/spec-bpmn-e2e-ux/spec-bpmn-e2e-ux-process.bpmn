@@ -32,7 +32,7 @@
     <bpmn:sequenceFlow id="F_start" sourceRef="Start_1" targetRef="Gateway_1"/>
     <bpmn:sequenceFlow id="F_bad" name="unauthorized" sourceRef="Gateway_1" targetRef="End_Unauth">
       <bpmn:extensionElements>
-        <omp:trace ref="spec-bpmn-e2e-ux:DMN-1#R2" kind="REFS"/>
+        <omp:trace ref="spec-bpmn-e2e-ux:DMN-1#R1" kind="REFS"/>
       </bpmn:extensionElements>
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = false</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
@@ -42,7 +42,12 @@
       </bpmn:extensionElements>
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = true and token_valid = true</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="F_none" sourceRef="Gateway_1" targetRef="End_Other"/>
+    <bpmn:sequenceFlow id="F_none" sourceRef="Gateway_1" targetRef="End_Other">
+      <bpmn:extensionElements>
+        <omp:trace ref="spec-bpmn-e2e-ux:DMN-1#R2" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = true and token_valid = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="F_task" sourceRef="Task_Do" targetRef="End_Done"/>
   </bpmn:process>
   <bpmndi:BPMNDiagram id="Diagram_1">
