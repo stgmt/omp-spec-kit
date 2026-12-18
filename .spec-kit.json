@@ -1,0 +1,9 @@
+{
+  "schema": "omp-spec-kit/spec-binding@1",
+  "project": "stgmt/omp-spec-kit",
+  "spec": "spec-bpmn-e2e-ux",
+  "repo": "https://github.com/stgmt/omp-spec-kit.git",
+  "branch": "spec-spec-bpmn-e2e-ux",
+  "createdAt": "2026-12-18T03:47:07.306Z",
+  "owner": "stgmt"
+}
