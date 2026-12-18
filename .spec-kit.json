@@ -5,5 +5,11 @@
   "repo": "https://github.com/stgmt/omp-spec-kit.git",
   "branch": "spec-spec-bpmn-adv-test",
   "createdAt": "2026-12-18T03:37:59.748Z",
-  "owner": "stgmt"
+  "owner": "stgmt",
+  "archive": {
+    "at": "2026-12-18T03:41:06.021Z",
+    "by": "stigm",
+    "path": ".specs/archive/spec-bpmn-adv-test",
+    "reason": "adversarial BPMN/DMN live test finished; archiving disposable spec (no inbound links; created solely for this test)"
+  }
 }
