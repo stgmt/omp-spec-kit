@@ -40,7 +40,7 @@
       "sha256": "f1bd6704d499c167f955b6fcb614e729d4976bf05cea447764fc33602da688c2"
     },
     "skills/bpmn-process-authoring/SKILL.md": {
-      "sha256": "24fba05ef35175fb52e2ce1dc2fb50a3e94bd4c867d7d5612e5db1a5c431400f"
+      "sha256": "1d2f0e3911e277b8f18a17a74cc883fb9a8eb7305c8fa7550dd15ec5d9cd67d1"
     },
     "skills/engineering-anti-bike/SKILL.md": {
       "sha256": "0b108ab4870187c036e5c75f913d0aa1a1d69bca7f4995645146301128f42547"
@@ -52,7 +52,7 @@
       "sha256": "25c3f5808affc370b31b763034044a7e9cac6f54510ceda16787ef5088df6bfb"
     },
     "upstream/adapters/tool-contracts.js": {
-      "sha256": "bb291069b8c09a3cb50c1ed6151227532916174b72f178077952afd50c5a98eb"
+      "sha256": "57e5a9250256476a5dc5ce563a621573b0981ebbc17d4687e9a142d917503fd7"
     },
     "upstream/authoring/elicitation-guard.js": {
       "sha256": "4c86660e730306356037b5afbbfc8a96fa7033a1d0f70ca0fc7e66de40b3061c"
@@ -154,7 +154,7 @@
       "sha256": "b0e1e315f0f12426c0164e72b6a6ed8ed2f362729bf24abab62553ad365ed5e7"
     },
     "upstream/manifest.json": {
-      "sha256": "47683ea1c8b1085be2212e9aab3c012fa65168273fbfdb0160c467a14adbd464"
+      "sha256": "875b3309350d104414ac5a8bc03d1fb9c197309f26307926e738f5bd8545b728"
     }
   }
 }

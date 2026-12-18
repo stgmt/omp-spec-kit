@@ -1,6 +1,6 @@
 {
   "schema": "omp-spec-kit-dist-manifest@1",
-  "pluginVersion": "4.1.4",
+  "pluginVersion": "4.1.5",
   "files": {
     "adapters/document-service.js": {
       "sha256": "ea337c98b97fb527604d795afe75901199b713f31184a3f7da9e34385b7b03e4"
@@ -12,13 +12,13 @@
       "sha256": "86d57b54adaab2f6d8cb785451914a6d4eb6727b1c8e912a76254ddccf17381a"
     },
     "adapters/plugin-version.js": {
-      "sha256": "ceefa5942c531cd7b53f3a3a0173d693e46bb16339d07ae7853f6dd1097eab6a"
+      "sha256": "db238c77dcdda5bab6b09e0e139ee1c14a0b346e4ed7187bdd62fed3bbd61891"
     },
     "adapters/query-service.js": {
       "sha256": "f2de0ffeccf62965483a177355a74b6d8d8a83d34776d951f820cd40c96e3df4"
     },
     "adapters/tool-contracts.js": {
-      "sha256": "bb291069b8c09a3cb50c1ed6151227532916174b72f178077952afd50c5a98eb"
+      "sha256": "57e5a9250256476a5dc5ce563a621573b0981ebbc17d4687e9a142d917503fd7"
     },
     "adapters/youtrack-links.js": {
       "sha256": "7974835d81b80da3ee129df08b17d91d3d527619ef3fbaeba5353a7112a7ee16"
@@ -54,7 +54,7 @@
       "sha256": "1d14d8bc4bd69f2ec01b67baccceac45b1c554fb05498508b6515cc29e8650c6"
     },
     "authoring/proposals.js": {
-      "sha256": "2e7ad36ba2846bbb32696f7a5818c66b755153eb8c2d0fb5ef0fefe74a481798"
+      "sha256": "849ede40453371ecd3b06fbc249c9043b2467efc0451f2085bde7bbc2dcb0c90"
     },
     "authoring/secrets.js": {
       "sha256": "c51b9ba3279a4ea769229c644596bee67279c691ed495e3f3046f55aba7ef632"
@@ -84,7 +84,7 @@
       "sha256": "144091f2edc07fd1a5f7cb0266626f3bd4eb0065323ed3aadabaa3db8699595a"
     },
     "extension.js": {
-      "sha256": "6747daaa098604a85b9bf19b04460898f23e76e83de7e7d4cdc015cbb280aa7f"
+      "sha256": "3e873ca0a604f3780a0426bb4128fb03d78816f2ad836a7c9f18f4a05caad74d"
     },
     "gate/automatic-adapter.js": {
       "sha256": "82c385544c2aa793679512b93ef150cfd382722f0cbcc1dd28b99b710e3d3ed8"

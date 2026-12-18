@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -7,7 +7,10 @@ import { buildKernelGraph } from "../src/kernel/graph/build.js";
 import { parseBpmnDocument } from "../src/kernel/parsers/bpmn.js";
 import { bpmnCoverage } from "../src/kernel/query/extended.js";
 import { bpmnProcessTemplate } from "../src/authoring/bpmn-template.js";
-import { operationForFacade } from "../src/authoring/proposals.js";
+import { applyOperation, operationForFacade } from "../src/authoring/proposals.js";
+import { SpecPatchService } from "../src/authoring/service.js";
+import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
+import { TOOL_CONTRACTS, validateContractArguments } from "../src/adapters/tool-contracts.js";
 import { createSpecService } from "../src/adapters/query-service.js";
 
 const SLUG = "bpmn-lab";
@@ -253,6 +256,118 @@ describe("inspect adapter for bpmnCoverage", () => {
       assert.equal(envelope.data.findings.some((finding) => finding.code === "BPMN_COVERAGE_FLAG_MISSING"), false);
     } finally {
       await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("BPMN/DMN authoring preview and XML fragment edits", () => {
+  it("replaces a unique XML fragment inside a document with replace_in_document", () => {
+    const xml = bpmnXml();
+    const oldText = '<bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">ссылки разрешаются и DI полная</bpmn:conditionExpression>';
+    const updated = applyOperation(xml, {
+      kind: "replace_in_document",
+      document: `${SLUG}-process.bpmn`,
+      oldText,
+      newText: '<bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">input_a = true</bpmn:conditionExpression>',
+    });
+    assert.equal(updated.ok, true, updated.message);
+    assert.match(updated.text, /input_a = true/u);
+    assert.doesNotMatch(updated.text, /ссылки разрешаются и DI полная/u);
+
+    const ambiguous = applyOperation(xml, {
+      kind: "replace_in_document",
+      document: `${SLUG}-process.bpmn`,
+      oldText: "<bpmn:sequenceFlow",
+      newText: "<bpmn:sequenceFlow",
+    });
+    assert.equal(ambiguous.ok, false);
+    assert.equal(ambiguous.code, "CONFLICT");
+  });
+
+  it("accepts replace_in_document in the spec_patch contract", () => {
+    const contract = TOOL_CONTRACTS.find((entry) => entry.tool === "spec_patch");
+    const validation = validateContractArguments(contract, {
+      schemaVersion: "spec-kernel@2",
+      requestId: "fragment-1",
+      intent: "patch",
+      spec: SLUG,
+      reason: "edit one XML fragment",
+      dryRun: true,
+      operations: [{ kind: "replace_in_document", document: `${SLUG}-process.bpmn`, oldText: "a", newText: "b" }],
+    });
+    assert.equal(validation.ok, true, JSON.stringify(validation));
+  });
+
+  it("surfaces bpmnCoverage errors in a spec_patch preview", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omp-bpmn-preview-"));
+    try {
+      await cp(
+        path.join(process.cwd(), "tests", "fixtures", "kernel", "authoring-real-corpus", ".specs"),
+        path.join(root, ".specs"),
+        { recursive: true },
+      );
+      const spec = "spec-mcp-access-gate";
+      const graphAt = async () => (await buildKernelGraph(await readRepositorySpecs({ root }))).graph;
+      const service = new SpecPatchService(root, graphAt, graphAt);
+      const bpmn = bpmnXml()
+        .replaceAll("bpmn-lab:", `${spec}:`)
+        .replace(
+          '      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">ссылка не разрешается</bpmn:conditionExpression>\n',
+          "",
+        );
+      const result = await service.execute({
+        requestId: "preview-coverage-1",
+        intent: "patch",
+        spec,
+        reason: "preview coverage findings",
+        dryRun: true,
+        operations: [
+          {
+            kind: "replace_document",
+            document: "README.md",
+            content: `# ${spec}\n\nStatus: DRAFT\n\nProcess-Model: required\n`,
+          },
+          { kind: "replace_document", document: `${spec}-process.bpmn`, content: bpmn },
+          { kind: "replace_document", document: `${spec}-decisions.dmn`, content: DMN },
+        ],
+      });
+      assert.equal(result.ok, true, JSON.stringify(result.error ?? result));
+      assert.equal(result.data.outcome, "PREVIEW");
+      assert.ok(
+        result.data.findings.some((finding) => finding.code === "BPMN_GATEWAY_CONDITIONS_MISSING"),
+        JSON.stringify(result.data.findings),
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  });
+
+  it("returns a complete fix hint for a forced archive", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omp-archive-hint-"));
+    try {
+      const spec = "legacy-hint";
+      await mkdir(path.join(root, ".specs", spec), { recursive: true });
+      await writeFile(path.join(root, ".specs", spec, "README.md"), `# ${spec}\n\nStatus: DRAFT\n`);
+      const graphAt = async () => (await buildKernelGraph(await readRepositorySpecs({ root }))).graph;
+      const service = new SpecPatchService(root, graphAt, graphAt);
+      const result = await service.execute({
+        requestId: "archive-hint-1",
+        intent: "archiveSpec",
+        spec,
+        project: "stgmt/omp-spec-kit",
+        reason: "force archive preview",
+        dryRun: true,
+      });
+      assert.equal(result.ok, false);
+      assert.equal(result.error.code, "VALIDATION_FAILED");
+      assert.equal(result.error.causeCode, "INCOMPLETE_SPEC_GRAPH");
+      const fix = result.error.fix[0].arguments;
+      assert.equal(fix.project, "stgmt/omp-spec-kit");
+      assert.equal(fix.requestId, "archive-hint-1");
+      assert.equal(fix.dryRun, false);
+      assert.equal(fix.force, true);
+    } finally {
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   });
 });

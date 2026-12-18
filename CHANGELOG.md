@@ -2,6 +2,15 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## 4.1.5 — 2026-12-18
+
+### Changed
+- **BPMN/DMN authoring UX from live E2E.** `bpmn-process-authoring` now ships a canonical minimal BPMN + DMN skeleton (complete DI, qualified `omp:trace`, `inputExpression`/`entry` shapes) and states the boolean-literal condition format that `bpmnCoverage` verifies.
+- **Coverage findings in `spec_patch` preview.** A preview touching BPMN/DMN or README for a specification declaring `Process-Model: required` now includes `bpmnCoverage` findings instead of an empty `findings` list.
+- **Fragment edits for XML/tool documents.** `spec_patch` accepts operation `replace_in_document` (`oldText`, `newText`, optional `replaceAll`) so one XML fragment (trace, condition, geometry) can be changed without resending the entire BPMN/DMN document.
+- **Archive refusal fix hint is executable.** `INCOMPLETE_SPEC_GRAPH` now includes the caller's `project`, `requestId` and `dryRun: false` alongside `force: true`, so following the hint applies instead of previewing or failing.
+- **createSpec title is discoverable.** The `createSpec` variant description names the optional top-level `title` field.
+
 ## 4.1.4 — 2026-12-18
 
 ### Added
