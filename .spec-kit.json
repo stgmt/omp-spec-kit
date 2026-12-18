@@ -1,0 +1,9 @@
+{
+  "schema": "omp-spec-kit/spec-binding@1",
+  "project": "stgmt/omp-spec-kit",
+  "spec": "spec-bpmn-ux-smoke",
+  "repo": "https://github.com/stgmt/omp-spec-kit.git",
+  "branch": "spec-spec-bpmn-ux-smoke",
+  "createdAt": "2026-12-18T05:08:27.651Z",
+  "owner": "stgmt"
+}
