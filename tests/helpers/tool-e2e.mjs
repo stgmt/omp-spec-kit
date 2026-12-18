@@ -132,7 +132,7 @@ export async function runToolE2E({
     assert.equal(catalogTypes.ok, true);
     assert.equal(catalogTypes.operation, "catalog");
     assert.equal(catalogTypes.data.kind, "types");
-    assert.equal(catalogTypes.data.entityKinds.length, 19);
+    assert.equal(catalogTypes.data.entityKinds.length, 20);
     assert.equal(catalogTypes.data.edgeTypes.length, 9);
 
     const catalogSpecs = structured(

@@ -2,7 +2,7 @@
   "schema": "omp-spec-kit-dsh-upstream@1",
   "source": "omp-spec-kit",
   "generatedBy": "scripts/build-dsh-bundle.mjs",
-  "upstreamVersion": "4.1.3",
+  "upstreamVersion": "4.1.4",
   "files": {
     "adapters/tool-contracts.js": {
       "sha256": "bb291069b8c09a3cb50c1ed6151227532916174b72f178077952afd50c5a98eb"
@@ -53,7 +53,7 @@
       "sha256": "dcf259789cdbc0f11abe7e11bdfdf1fa564a4a29e947d147d0edf785e9b58979"
     },
     "kernel/parsers/attributes.js": {
-      "sha256": "a6cf7e71326cf5601c922551dbbb88b236d69d06afd6ab1aa489dd4b533d579a"
+      "sha256": "55a04f8cae1eecf29b931418f555d858f5c2b6e386071c5af0ab92c6c442ccc1"
     },
     "kernel/parsers/bpmn.js": {
       "sha256": "1ff3ad48fc0249dc91e865599ec1d39b8389b1a049094d0766e37e4603391c58"
@@ -65,7 +65,7 @@
       "sha256": "c8e2da65fb1c649abe52c48c7b9ea7f768c1efbec24e96d3acc8d6a220734dd9"
     },
     "kernel/parsers/markdown.js": {
-      "sha256": "97ca5e12633f8652a257394e7054240ab3dc67ef0cb3df023120716d156b3aa1"
+      "sha256": "f8189206fda42d65c286edadf5eba009bae7ddc57facdd911a7596b1fc6b778b"
     },
     "kernel/parsers/md-blocks.js": {
       "sha256": "48227bd34638fb48443da3f6baaccec0ce67952f9ca014e4a0be660686710749"
@@ -95,7 +95,7 @@
       "sha256": "dbb6a1186fca653d985e0fe06f3db327d87e7075c0d1b7b17684346bf294fb07"
     },
     "kernel/types.js": {
-      "sha256": "5104c74b247318439793f939cc8d8d2971bd6fc0f9a43acea8ed5af6dd55b123"
+      "sha256": "8c79f35ee353f540bc146b35b8ce29ec13389ef68a09e0a5f9d95c537f149abb"
     },
     "kernel/vendor/gherkin.js": {
       "sha256": "66de0e711122980d067b1b2656864895ade1ab5a8f880549346d33c1669ebce0"

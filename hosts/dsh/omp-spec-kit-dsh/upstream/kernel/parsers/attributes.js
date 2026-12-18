@@ -99,6 +99,8 @@ export function extractAttributes(documentKind, role, localId, title, bodyText, 
       };
     case "FUNCTIONAL_REQUIREMENT":
       return { normativeText: normativeBody(bodyText) };
+    case "REQUIREMENT":
+      return { normativeText: normativeBody(bodyText) };
     case "NON_FUNCTIONAL_REQUIREMENT": {
       const categoryMatch = /^NFR-([A-Z][A-Z0-9-]*)-[1-9][0-9]*$/u.exec(localId);
       return {

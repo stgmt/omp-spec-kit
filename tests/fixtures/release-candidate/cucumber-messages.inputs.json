@@ -1,17 +1,17 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "f5ff11dd26091a5025cf6b2afa6d46998052e40055c3e6d3e1ffad44af705f98",
+  "aggregateSha256": "175c94684946a3ab26e9fc4a72bf550a6d052898b3f6dfa1ad0e63977f79b9a7",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
       "bytes": 733,
-      "sha256": "7baf756a1392b82bc30417d9bab5fbebfcbafaf04efcb9bb3582bac084f0b768"
+      "sha256": "ce234bc474662713d97908293db31659c3db9a3db6bba9e5d7608e11123c59b8"
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 60485,
-      "sha256": "b6871ed06411f1d4c421e9aa6d03497c5c809be7bb86a7083d988655f0ba4ffb"
+      "bytes": 60892,
+      "sha256": "1267013e2c0daca6e5ed2c52581c15ab2d5938519a74bbefadc4d7159ce2c8c9"
     },
     {
       "path": "LICENSE",
@@ -56,12 +56,12 @@
     {
       "path": "package.json",
       "bytes": 8380,
-      "sha256": "6c219876b271ae5d3d420d0699789a4c26f405bf0683be16402d07b1ff73140a"
+      "sha256": "f06a6484989780b2a7b0c79b9b101af37a8f3cfddc43396b9500b98e9b8d95cc"
     },
     {
       "path": "plugins/omp-spec-kit/.claude-plugin/plugin.json",
       "bytes": 402,
-      "sha256": "7fbd8acb06a71e6f54eee88a2dd3aa457ad5ac60dfb154fd10b8550c91cc1cf3"
+      "sha256": "14a41bee771e527e13b358a4c94ef81c68e7c950b3288506b981612b2fa21317"
     },
     {
       "path": "plugins/omp-spec-kit/.mcp.json",
@@ -141,7 +141,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/manifest.json",
       "bytes": 6692,
-      "sha256": "dcbb5d2381519065ac8599fe2d3255089f6db579f5973c85cd588d8245560e75"
+      "sha256": "212cfda8c0b9266ef7d0c8f9d0bde6bb83dba06f47863da16e1d995cae7eb255"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/skills/bpmn-process-authoring/SKILL.md",
@@ -245,8 +245,8 @@
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/kernel/parsers/attributes.js",
-      "bytes": 7585,
-      "sha256": "a6cf7e71326cf5601c922551dbbb88b236d69d06afd6ab1aa489dd4b533d579a"
+      "bytes": 7666,
+      "sha256": "55a04f8cae1eecf29b931418f555d858f5c2b6e386071c5af0ab92c6c442ccc1"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/kernel/parsers/bpmn.js",
@@ -265,8 +265,8 @@
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/kernel/parsers/markdown.js",
-      "bytes": 27928,
-      "sha256": "97ca5e12633f8652a257394e7054240ab3dc67ef0cb3df023120716d156b3aa1"
+      "bytes": 28003,
+      "sha256": "f8189206fda42d65c286edadf5eba009bae7ddc57facdd911a7596b1fc6b778b"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/kernel/parsers/md-blocks.js",
@@ -315,8 +315,8 @@
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/kernel/types.js",
-      "bytes": 19599,
-      "sha256": "5104c74b247318439793f939cc8d8d2971bd6fc0f9a43acea8ed5af6dd55b123"
+      "bytes": 19984,
+      "sha256": "8c79f35ee353f540bc146b35b8ce29ec13389ef68a09e0a5f9d95c537f149abb"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/kernel/vendor/gherkin.js",
@@ -336,7 +336,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/manifest.json",
       "bytes": 4374,
-      "sha256": "d3d07e7c778835082cdf01c0ebda2f9d51f1acb9fc0fff20f49944d2a53f9699"
+      "sha256": "47683ea1c8b1085be2212e9aab3c012fa65168273fbfdb0160c467a14adbd464"
     },
     {
       "path": "plugins/omp-spec-kit/hooks/hooks.json",
@@ -361,7 +361,7 @@
     {
       "path": "plugins/omp-spec-kit/package.json",
       "bytes": 1036,
-      "sha256": "c90c0c69595727540e39a52bc975dbf8fe5e1b22d9a27472d1a5286c083157ac"
+      "sha256": "284adf8e2693f95df22ce0731285be36477f41c2e6ca7654c0903d1f5a9d279e"
     },
     {
       "path": "plugins/omp-spec-kit/skills/bpmn-process-authoring/SKILL.md",
@@ -816,7 +816,7 @@
     {
       "path": "src/adapters/plugin-version.js",
       "bytes": 112,
-      "sha256": "76afc43bc59edcd234ef786c3b521117eac4cbe9090f9ace384fec582b7a3342"
+      "sha256": "ceefa5942c531cd7b53f3a3a0173d693e46bb16339d07ae7853f6dd1097eab6a"
     },
     {
       "path": "src/adapters/query-service.js",
@@ -1040,8 +1040,8 @@
     },
     {
       "path": "src/kernel/parsers/attributes.js",
-      "bytes": 7585,
-      "sha256": "a6cf7e71326cf5601c922551dbbb88b236d69d06afd6ab1aa489dd4b533d579a"
+      "bytes": 7666,
+      "sha256": "55a04f8cae1eecf29b931418f555d858f5c2b6e386071c5af0ab92c6c442ccc1"
     },
     {
       "path": "src/kernel/parsers/bpmn.js",
@@ -1060,8 +1060,8 @@
     },
     {
       "path": "src/kernel/parsers/markdown.js",
-      "bytes": 27928,
-      "sha256": "97ca5e12633f8652a257394e7054240ab3dc67ef0cb3df023120716d156b3aa1"
+      "bytes": 28003,
+      "sha256": "f8189206fda42d65c286edadf5eba009bae7ddc57facdd911a7596b1fc6b778b"
     },
     {
       "path": "src/kernel/parsers/md-blocks.js",
@@ -1125,8 +1125,8 @@
     },
     {
       "path": "src/kernel/types.js",
-      "bytes": 19599,
-      "sha256": "5104c74b247318439793f939cc8d8d2971bd6fc0f9a43acea8ed5af6dd55b123"
+      "bytes": 19984,
+      "sha256": "8c79f35ee353f540bc146b35b8ce29ec13389ef68a09e0a5f9d95c537f149abb"
     },
     {
       "path": "src/kernel/vendor/gherkin.js",
@@ -1346,7 +1346,7 @@
     {
       "path": "src/v0.1/extension.js",
       "bytes": 1133,
-      "sha256": "8e24eacbbb127f31cbecf67dbced884b3c90dcba8a1f3175df4d493e8a445b20"
+      "sha256": "9d6f9ad3b9b83e70a6f4a385e40f975a7f27495513957fd7f5b659b60970acbb"
     },
     {
       "path": "tests/.rev-tmp/board.mjs",
@@ -2456,7 +2456,7 @@
     {
       "path": "tests/helpers/tool-e2e.mjs",
       "bytes": 25850,
-      "sha256": "14070b69192851e307c628a18ffd3f3f87394cfe5cdd0d987e39bc33981bf523"
+      "sha256": "ac2dff855637078cec88ccb7f98f90f767f7831b4aff61dd09607d6443244560"
     },
     {
       "path": "tests/host-delivery.test.mjs",
@@ -2485,8 +2485,8 @@
     },
     {
       "path": "tests/kernel-bpmn.test.mjs",
-      "bytes": 24428,
-      "sha256": "e5e3d787d2e0449ac5ac854c1a237474c3e69734e4422f862ea4ede3f2cbdb1c"
+      "bytes": 25478,
+      "sha256": "5ab8f212bb7dc24bbd512d85694076597937eecf835c5a4eeee73e16d0b61f5e"
     },
     {
       "path": "tests/kernel-criterion-id.test.mjs",

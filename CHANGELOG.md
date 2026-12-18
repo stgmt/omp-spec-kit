@@ -2,6 +2,11 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## 4.1.4 — 2026-12-18
+
+### Added
+- **Top-level requirements are graph entities.** `REQUIREMENTS.md` headings (`R-<n>`) now project to `REQUIREMENT` nodes (new entity kind, 20 kinds total), excluded from FR/NFR readiness counts, and `BPMN_TRACE` may now target `DECISION` and `REQUIREMENT` nodes — so process models can trace to design decisions and top-level requirements, not only to FR/NFR/AC/US/UC.
+
 ## 4.1.3 — 2026-12-18
 
 ### Added

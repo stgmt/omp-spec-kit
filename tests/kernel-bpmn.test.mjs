@@ -388,6 +388,25 @@ describe("BPMN and DMN in the corpus graph", () => {
     });
     assert.ok(codes(diagnostics).includes("DUPLICATE_DEFINITION"));
   });
+
+  it("projects REQUIREMENTS.md R headings and traces to R and DECISION nodes", () => {
+    const files = [
+      ...corpus({
+        bpmn: bpmnXml({
+          extraTrace: `<omp:trace ref="bpmn-lab:R-1" kind="REFS"/><omp:trace ref="bpmn-lab:DEC-1" kind="REFS"/>`,
+        }),
+      }),
+      { path: `.specs/${SLUG}/REQUIREMENTS.md`, bytes: Buffer.from("# Requirements\n\n## R-1 — Top level\n\nBody.\n") },
+      { path: `.specs/${SLUG}/DESIGN.md`, bytes: Buffer.from("# Design\n\n## DEC-1: Chosen approach\n\nBody.\n") },
+    ];
+    const { graph, diagnostics } = buildKernelGraph({ files });
+    assert.equal(node(graph, `${SLUG}:R-1`)?.kind, "REQUIREMENT");
+    assert.equal(node(graph, `${SLUG}:DEC-1`)?.kind, "DECISION");
+    const edges = traceEdges(graph);
+    assert.ok(edges.some((edge) => edge.from === `${SLUG}:Gateway_1` && edge.to === `${SLUG}:R-1`));
+    assert.ok(edges.some((edge) => edge.from === `${SLUG}:Gateway_1` && edge.to === `${SLUG}:DEC-1`));
+    assert.equal(codes(diagnostics).includes("BROKEN_REFERENCE"), false);
+  });
 });
 
 describe("document service for BPMN and DMN documents", () => {
