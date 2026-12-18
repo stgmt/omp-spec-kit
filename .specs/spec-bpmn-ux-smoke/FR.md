@@ -1,3 +1,5 @@
-# UX Smoke
+# Functional requirements
 
-Status: DRAFT
+## FR-1: Smoke
+
+Body.

@@ -1,3 +1,5 @@
-# UX Smoke
+# Design
 
-Status: DRAFT
+## DEC-1: Chosen
+
+Body.

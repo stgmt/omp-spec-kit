@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:omp="https://omp.dev/bpmn" id="D" targetNamespace="x">
+  <decision id="Decision_1" name="Доступ?">
+    <extensionElements><omp:trace ref="spec-bpmn-ux-smoke:FR-1" kind="COVERS"/></extensionElements>
+    <decisionTable id="T1" hitPolicy="FIRST">
+      <input id="i1"><inputExpression id="e1" typeRef="boolean"><text>principal_active</text></inputExpression></input>
+      <input id="i2"><inputExpression id="e2" typeRef="boolean"><text>token_valid</text></inputExpression></input>
+      <output id="o1" name="outcome"/>
+      <rule id="r1"><inputEntry id="r1a"><text>false</text></inputEntry><inputEntry id="r1b"><text>-</text></inputEntry><outputEntry id="r1o"><text>"unauthorized"</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="r2a"><text>true</text></inputEntry><inputEntry id="r2b"><text>false</text></inputEntry><outputEntry id="r2o"><text>"unauthorized"</text></outputEntry></rule>
+      <rule id="r3"><inputEntry id="r3a"><text>true</text></inputEntry><inputEntry id="r3b"><text>true</text></inputEntry><outputEntry id="r3o"><text>"admitted"</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>
