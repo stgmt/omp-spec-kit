@@ -30,7 +30,7 @@
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="F_ok_all" name="ok" sourceRef="Gateway_1" targetRef="Task_Do">
       <bpmn:extensionElements><omp:trace ref="spec-bpmn-adv-test:DMN-1#R3" kind="REFS"/></bpmn:extensionElements>
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = true and token_valid = true</bpmn:conditionExpression>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">всё разрешено</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="F_none" name="none" sourceRef="Gateway_1" targetRef="End_Other"/>
     <bpmn:sequenceFlow id="F2" sourceRef="Task_Do" targetRef="End_Done"/>
