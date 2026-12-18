@@ -13,6 +13,8 @@ This specification owns: the per-spec orphan-branch model, the centralized write
 It does not own: kernel document semantics (inherited), the plugin's OMP host-side access gate (`spec-mcp-access-gate`), YouTrack projection internals (`youtrack-visualization`), or YouTrack app delivery and setup (`youtrack-spec-delivery`).
 
 ## Public states
+- **DONE (4.1.3):** access code aligned to this spec (registration grants nobody scope, bootstrap is always owner, role refusals are `FORBIDDEN_ROLE`, token rows carry no role/project snapshots); BPMN/DMN traces now cover all FR/NFR/AC/US/UC/R/DEC with verified DMN row bindings and conditions on every gateway flow.
+
 
 - **DONE (phase 1 + TASK-11):** service core (mount manager, `POST /mcp` on the official MCP SDK, write path with bot-pushed commits, `node:sqlite` store, `/registry` + `/drift`, coalescing sync), compose stack.
 - **DONE (4.1.0):** registry-issued principals, grants and tokens (FR-20) replace YouTrack-backed authN/Z with group-derived roles; tokens inherit their principal's role/scopes, principal revocation cascades to all tokens, and owner administration is audited. Registry auth requires SQLite and fails closed without it. The YouTrack provider, IdP/onboarding/projection code, tables, routes and configuration are removed from the registry core (FR-21); YouTrack is an external optional connector.

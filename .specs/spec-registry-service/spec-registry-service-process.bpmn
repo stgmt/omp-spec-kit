@@ -34,13 +34,30 @@
       </bpmn:lane>
     </bpmn:laneSet>
     <bpmn:startEvent id="Start_Need" name="Клиент готов работать со спецификацией">
+    <bpmn:extensionElements>
+        <omp:trace ref="spec-registry-service:FR-15" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:FR-16" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:AC-15.1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:AC-16.1" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:NFR-OPERABILITY-1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:NFR-AVAILABILITY-1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:R-8" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:R-10" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:US-6" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:UC-8" kind="REFS"/>
+    </bpmn:extensionElements>
       <bpmn:outgoing>Flow_1</bpmn:outgoing>
     </bpmn:startEvent>
     <bpmn:task id="Task_Grants" name="Owner API: создать/изменить принципала и гранты (аудит)">
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-20" kind="COVERS"/>
         <omp:trace ref="spec-registry-service:FR-21" kind="REFS"/>
-    </bpmn:extensionElements>
+            <omp:trace ref="spec-registry-service:DEC-1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:R-7" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:US-6" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:NFR-SECURITY-1" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:AC-21.1" kind="COVERS"/>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_1</bpmn:incoming>
       <bpmn:outgoing>Flow_2</bpmn:outgoing>
     </bpmn:task>
@@ -49,14 +66,31 @@
         <omp:trace ref="spec-registry-service:FR-20" kind="COVERS"/>
         <omp:trace ref="spec-registry-service:AC-20.1" kind="REFS"/>
         <omp:trace ref="spec-registry-service:FR-21" kind="REFS"/>
-    </bpmn:extensionElements>
+            <omp:trace ref="spec-registry-service:DEC-1" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:R-7" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:NFR-AUDITABILITY-1" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:AC-20.1" kind="COVERS"/>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_2</bpmn:incoming>
       <bpmn:outgoing>Flow_3</bpmn:outgoing>
     </bpmn:task>
     <bpmn:task id="Task_Call" name="Вызвать MCP с registry-токеном">
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-8" kind="REFS"/>
-    </bpmn:extensionElements>
+            <omp:trace ref="spec-registry-service:FR-13" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:FR-14" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:FR-17" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:R-5" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:R-6" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:R-11" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:US-2" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:US-3" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:AC-8.1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:AC-13.1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:DEC-2" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:DEC-3" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:NFR-COMPATIBILITY-1" kind="REFS"/>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_3</bpmn:incoming>
       <bpmn:outgoing>Flow_4</bpmn:outgoing>
     </bpmn:task>
@@ -66,7 +100,9 @@
         <omp:trace ref="spec-registry-service:FR-20" kind="COVERS"/>
         <omp:trace ref="spec-registry-service:FR-21" kind="REFS"/>
         <omp:trace ref="spec-registry-service:AC-21.1" kind="REFS"/>
-    </bpmn:extensionElements>
+            <omp:trace ref="spec-registry-service:NFR-SECURITY-1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:AC-20.1" kind="REFS"/>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_4</bpmn:incoming>
       <bpmn:outgoing>Flow_5</bpmn:outgoing>
     </bpmn:task>
@@ -74,7 +110,10 @@
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-8" kind="COVERS"/>
         <omp:trace ref="spec-registry-service:FR-20" kind="REFS"/>
-    </bpmn:extensionElements>
+            <omp:trace ref="spec-registry-service:FR-20" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:NFR-SECURITY-1" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:R-4" kind="REFS"/>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_5</bpmn:incoming>
       <bpmn:outgoing>Flow_6</bpmn:outgoing>
     </bpmn:task>
@@ -82,15 +121,20 @@
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-8" kind="REFS"/>
         <omp:trace ref="spec-registry-service:DMN-1" kind="REFS"/>
-    </bpmn:extensionElements>
+            <omp:trace ref="spec-registry-service:DEC-1" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:AC-20.1" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:AC-3.1" kind="REFS"/>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_6</bpmn:incoming>
       <bpmn:outgoing>Flow_7</bpmn:outgoing>
       <bpmn:outgoing>Flow_8</bpmn:outgoing>
       <bpmn:outgoing>Flow_9</bpmn:outgoing>
       <bpmn:outgoing>Flow_10</bpmn:outgoing>
+      <bpmn:outgoing>Flow_23</bpmn:outgoing>
     </bpmn:exclusiveGateway>
     <bpmn:endEvent id="End_Unauthorized" name="Доступ не подтверждён">
       <bpmn:incoming>Flow_7</bpmn:incoming>
+      <bpmn:incoming>Flow_23</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:endEvent id="End_Forbidden" name="Доступ запрещён">
       <bpmn:incoming>Flow_8</bpmn:incoming>
@@ -106,7 +150,11 @@
     <bpmn:exclusiveGateway id="Gateway_Change" name="Операция изменяет корпус?">
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-5" kind="REFS"/>
-    </bpmn:extensionElements>
+            <omp:trace ref="spec-registry-service:FR-7" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:AC-7.1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:UC-4" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:UC-3" kind="REFS"/>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_11</bpmn:incoming>
       <bpmn:outgoing>Flow_12</bpmn:outgoing>
       <bpmn:outgoing>Flow_13</bpmn:outgoing>
@@ -115,7 +163,16 @@
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-8" kind="COVERS"/>
         <omp:trace ref="spec-registry-service:FR-3" kind="REFS"/>
-    </bpmn:extensionElements>
+            <omp:trace ref="spec-registry-service:FR-12" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:FR-3" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:AC-12.1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:AC-3.1" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:NFR-PERFORMANCE-1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:UC-6" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:US-5" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:R-4" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:UC-8" kind="REFS"/>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_12</bpmn:incoming>
       <bpmn:outgoing>Flow_14</bpmn:outgoing>
     </bpmn:task>
@@ -124,7 +181,19 @@
         <omp:trace ref="spec-registry-service:FR-5" kind="COVERS"/>
         <omp:trace ref="spec-registry-service:FR-1" kind="REFS"/>
         <omp:trace ref="spec-registry-service:FR-4" kind="REFS"/>
-    </bpmn:extensionElements>
+            <omp:trace ref="spec-registry-service:FR-6" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:FR-4" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:FR-7" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:FR-19" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:AC-2.1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:AC-19.1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:UC-2" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:UC-3" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:US-4" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:R-3" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:NFR-AUDITABILITY-1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:NFR-PERFORMANCE-1" kind="REFS"/>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_13</bpmn:incoming>
       <bpmn:outgoing>Flow_15</bpmn:outgoing>
     </bpmn:task>
@@ -132,7 +201,10 @@
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-5" kind="COVERS"/>
         <omp:trace ref="spec-registry-service:FR-2" kind="REFS"/>
-    </bpmn:extensionElements>
+            <omp:trace ref="spec-registry-service:FR-2" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:AC-1.1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:R-2" kind="COVERS"/>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_15</bpmn:incoming>
       <bpmn:outgoing>Flow_16</bpmn:outgoing>
     </bpmn:task>
@@ -140,14 +212,23 @@
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-1" kind="REFS"/>
         <omp:trace ref="spec-registry-service:FR-2" kind="REFS"/>
-    </bpmn:extensionElements>
+            <omp:trace ref="spec-registry-service:FR-1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:FR-18" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:AC-18.1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:R-1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:R-2" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:NFR-INTEGRITY-1" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:UC-1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:FR-9" kind="REFS"/>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_16</bpmn:incoming>
       <bpmn:outgoing>Flow_17</bpmn:outgoing>
     </bpmn:task>
     <bpmn:exclusiveGateway id="Gateway_Pushed" name="Пуш подтверждён?">
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-5" kind="REFS"/>
-    </bpmn:extensionElements>
+            <omp:trace ref="spec-registry-service:AC-10.1" kind="REFS"/>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_17</bpmn:incoming>
       <bpmn:outgoing>Flow_18</bpmn:outgoing>
       <bpmn:outgoing>Flow_19</bpmn:outgoing>
@@ -155,7 +236,8 @@
     <bpmn:exclusiveGateway id="Gateway_Status" name="Статус стал ACTIVE?">
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-11" kind="REFS"/>
-    </bpmn:extensionElements>
+            <omp:trace ref="spec-registry-service:FR-10" kind="REFS"/>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_18</bpmn:incoming>
       <bpmn:outgoing>Flow_20</bpmn:outgoing>
       <bpmn:outgoing>Flow_22</bpmn:outgoing>
@@ -163,20 +245,44 @@
     <bpmn:task id="Task_Publish" name="Опубликовать версию: тег и запись ledger">
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-11" kind="COVERS"/>
-    </bpmn:extensionElements>
+            <omp:trace ref="spec-registry-service:AC-12.1" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:NFR-INTEGRITY-1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:R-9" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:FR-9" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:US-1" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:DEC-3" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:UC-5" kind="COVERS"/>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_20</bpmn:incoming>
       <bpmn:outgoing>Flow_21</bpmn:outgoing>
     </bpmn:task>
     <bpmn:endEvent id="End_Read" name="Ответ выдан">
+    <bpmn:extensionElements>
+        <omp:trace ref="spec-registry-service:US-5" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:UC-6" kind="REFS"/>
+    </bpmn:extensionElements>
       <bpmn:incoming>Flow_14</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:endEvent id="End_PushFailed" name="Пуш отклонён: локальная вершина сохранена">
+    <bpmn:extensionElements>
+        <omp:trace ref="spec-registry-service:FR-10" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:AC-10.1" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:UC-7" kind="COVERS"/>
+    </bpmn:extensionElements>
       <bpmn:incoming>Flow_19</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:endEvent id="End_Published" name="Версия опубликована">
+    <bpmn:extensionElements>
+        <omp:trace ref="spec-registry-service:R-9" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:NFR-INTEGRITY-1" kind="REFS"/>
+    </bpmn:extensionElements>
       <bpmn:incoming>Flow_21</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:endEvent id="End_Saved" name="Изменение сохранено">
+    <bpmn:extensionElements>
+        <omp:trace ref="spec-registry-service:UC-2" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:FR-19" kind="REFS"/>
+    </bpmn:extensionElements>
       <bpmn:incoming>Flow_22</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_Need" targetRef="Task_Grants"/>
@@ -185,42 +291,60 @@
     <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_Call" targetRef="Task_VerifyToken"/>
     <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_VerifyToken" targetRef="Task_ResolveGrants"/>
     <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_ResolveGrants" targetRef="Gateway_Access"/>
-    <bpmn:sequenceFlow id="Flow_7" name="токен или принципал недействителен/отозван" sourceRef="Gateway_Access" targetRef="End_Unauthorized">
+    <bpmn:sequenceFlow id="Flow_7" name="принципал неактивен или отозван" sourceRef="Gateway_Access" targetRef="End_Unauthorized">
       <bpmn:extensionElements>
           <omp:trace ref="spec-registry-service:DMN-1#R1" kind="REFS"/>
       </bpmn:extensionElements>
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">токен недействителен: записи нет, токен отозван или истёк</bpmn:conditionExpression>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = false</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_8" name="роль не разрешает" sourceRef="Gateway_Access" targetRef="End_Forbidden">
+    <bpmn:sequenceFlow id="Flow_23" name="токен недействителен при активном принципале" sourceRef="Gateway_Access" targetRef="End_Unauthorized">
       <bpmn:extensionElements>
           <omp:trace ref="spec-registry-service:DMN-1#R2" kind="REFS"/>
       </bpmn:extensionElements>
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">токен действителен, но роль не разрешает операцию</bpmn:conditionExpression>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = true and token_valid = false</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_9" name="scope не покрывает проект" sourceRef="Gateway_Access" targetRef="End_Forbidden">
+    <bpmn:sequenceFlow id="Flow_8" name="роль не разрешает" sourceRef="Gateway_Access" targetRef="End_Forbidden">
       <bpmn:extensionElements>
           <omp:trace ref="spec-registry-service:DMN-1#R3" kind="REFS"/>
       </bpmn:extensionElements>
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">токен действителен, роль разрешает, но scope не покрывает проект</bpmn:conditionExpression>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = true and token_valid = true and role_ok = false</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_10" name="допущено" sourceRef="Gateway_Access" targetRef="Task_Execute">
+    <bpmn:sequenceFlow id="Flow_9" name="scope не покрывает проект" sourceRef="Gateway_Access" targetRef="End_Forbidden">
       <bpmn:extensionElements>
           <omp:trace ref="spec-registry-service:DMN-1#R4" kind="REFS"/>
       </bpmn:extensionElements>
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">токен действителен, роль и scope разрешают операцию</bpmn:conditionExpression>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = true and token_valid = true and role_ok = true and scope_ok = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_10" name="допущено" sourceRef="Gateway_Access" targetRef="Task_Execute">
+      <bpmn:extensionElements>
+          <omp:trace ref="spec-registry-service:DMN-1#R5" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = true and token_valid = true and role_ok = true and scope_ok = true</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_11" sourceRef="Task_Execute" targetRef="Gateway_Change"/>
-    <bpmn:sequenceFlow id="Flow_12" name="только чтение" sourceRef="Gateway_Change" targetRef="Task_Read"/>
-    <bpmn:sequenceFlow id="Flow_13" name="запись" sourceRef="Gateway_Change" targetRef="Task_Modify"/>
+    <bpmn:sequenceFlow id="Flow_12" name="только чтение" sourceRef="Gateway_Change" targetRef="Task_Read">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">операция только читает корпус</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_13" name="запись" sourceRef="Gateway_Change" targetRef="Task_Modify">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">операция изменяет корпус</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_14" sourceRef="Task_Read" targetRef="End_Read"/>
     <bpmn:sequenceFlow id="Flow_15" sourceRef="Task_Modify" targetRef="Task_Push"/>
     <bpmn:sequenceFlow id="Flow_16" sourceRef="Task_Push" targetRef="Task_AcceptPush"/>
     <bpmn:sequenceFlow id="Flow_17" sourceRef="Task_AcceptPush" targetRef="Gateway_Pushed"/>
-    <bpmn:sequenceFlow id="Flow_18" name="пуш принят" sourceRef="Gateway_Pushed" targetRef="Gateway_Status"/>
-    <bpmn:sequenceFlow id="Flow_19" name="пуш отклонён" sourceRef="Gateway_Pushed" targetRef="End_PushFailed"/>
-    <bpmn:sequenceFlow id="Flow_20" name="статус ACTIVE" sourceRef="Gateway_Status" targetRef="Task_Publish"/>
+    <bpmn:sequenceFlow id="Flow_18" name="пуш принят" sourceRef="Gateway_Pushed" targetRef="Gateway_Status">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">пуш принят удалённым репозиторием</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_19" name="пуш отклонён" sourceRef="Gateway_Pushed" targetRef="End_PushFailed">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">пуш отклонён удалённым репозиторием</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_20" name="статус ACTIVE" sourceRef="Gateway_Status" targetRef="Task_Publish">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">статус спецификации стал ACTIVE</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_21" sourceRef="Task_Publish" targetRef="End_Published"/>
-    <bpmn:sequenceFlow id="Flow_22" name="статус не ACTIVE" sourceRef="Gateway_Status" targetRef="End_Saved"/>
+    <bpmn:sequenceFlow id="Flow_22" name="статус не ACTIVE" sourceRef="Gateway_Status" targetRef="End_Saved">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">статус спецификации не ACTIVE</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
   </bpmn:process>
   <bpmndi:BPMNDiagram id="Diagram_registry">
     <bpmndi:BPMNPlane id="Plane_registry" bpmnElement="Process_registry">
@@ -341,6 +465,10 @@
       <bpmndi:BPMNEdge id="Flow_10_di" bpmnElement="Flow_10">
         <di:waypoint x="1320" y="480"/>
         <di:waypoint x="1540" y="480"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_23_di" bpmnElement="Flow_23">
+        <di:waypoint x="1295" y="470"/>
+        <di:waypoint x="1445" y="425"/>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_11_di" bpmnElement="Flow_11">
         <di:waypoint x="1680" y="480"/>

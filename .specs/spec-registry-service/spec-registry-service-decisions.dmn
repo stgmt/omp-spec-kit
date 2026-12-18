@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="Definitions_spec-registry-service" name="Решения реестра спецификаций" targetNamespace="https://github.com/stgmt/omp-spec-kit/spec-registry-service">
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:omp="https://omp.dev/bpmn" id="Definitions_spec-registry-service" name="Решения реестра спецификаций" targetNamespace="https://github.com/stgmt/omp-spec-kit/spec-registry-service">
   <decision id="Decision_registry_access" name="Допуск к операции реестра">
+    <extensionElements>
+        <omp:trace ref="spec-registry-service:FR-20" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:FR-21" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:NFR-SECURITY-1" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:DEC-1" kind="COVERS"/>
+    </extensionElements>
     <decisionTable id="Table_registry_access" hitPolicy="FIRST">
       <input id="Input_principal_active" label="principal_active">
         <inputExpression id="InputExpression_principal_active" typeRef="boolean"><text>principal_active</text></inputExpression>
@@ -16,6 +22,7 @@
       </input>
       <output id="Output_outcome" name="outcome" typeRef="string"/>
       <rule id="Rule_1">
+        <extensionElements><omp:trace ref="spec-registry-service:AC-20.1" kind="REFS"/></extensionElements>
         <inputEntry id="Rule_1_principal"><text>false</text></inputEntry>
         <inputEntry id="Rule_1_token"><text>-</text></inputEntry>
         <inputEntry id="Rule_1_role"><text>-</text></inputEntry>
@@ -30,6 +37,7 @@
         <outputEntry id="Rule_2_outcome"><text>"unauthorized"</text></outputEntry>
       </rule>
       <rule id="Rule_3">
+        <extensionElements><omp:trace ref="spec-registry-service:FR-8" kind="REFS"/></extensionElements>
         <inputEntry id="Rule_3_principal"><text>true</text></inputEntry>
         <inputEntry id="Rule_3_token"><text>true</text></inputEntry>
         <inputEntry id="Rule_3_role"><text>false</text></inputEntry>

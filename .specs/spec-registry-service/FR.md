@@ -32,7 +32,7 @@ Every service commit carries bot authorship plus `Spec-Author:` (caller identity
 
 ## FR-7 — Claims
 
-`spec_claim(project, slug)` grants the caller a lease (default TTL 30 min, renewable). `spec_release(project, slug)` drops it. Lease state lives in the service store, survives restart, and expires without manual action. **Caller identity is the authenticated registry principal login** (see FR-8): claims name a granted principal, the commit trailer and access log carry that login, and `X-Spec-Author`/envelope `identity` are retired — any such value is ignored and logged as a warning. A non-holder may write only with `force: true`, and `force` is an **owner-role** operation: a non-owner `force` is hard-denied (`INVALID_REQUEST`, "force requires owner role"); an owner `force` proceeds and is logged (holder, project, spec, login).
+`spec_claim(project, slug)` grants the caller a lease (default TTL 30 min, renewable). `spec_release(project, slug)` drops it. Lease state lives in the service store, survives restart, and expires without manual action. **Caller identity is the authenticated registry principal login** (see FR-8): claims name a granted principal, the commit trailer and access log carry that login, and `X-Spec-Author`/envelope `identity` are retired — any such value is ignored and logged as a warning. A non-holder may write only with `force: true`, and `force` is an **owner-role** operation: a non-owner `force` is hard-denied (`FORBIDDEN_ROLE`, "force requires owner role"); an owner `force` proceeds and is logged (holder, project, spec, login).
 
 ## Read path
 
