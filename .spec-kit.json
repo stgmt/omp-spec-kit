@@ -5,5 +5,11 @@
   "repo": "https://github.com/stgmt/omp-spec-kit.git",
   "branch": "spec-spec-bpmn-ux-smoke",
   "createdAt": "2026-12-18T05:08:27.651Z",
-  "owner": "stgmt"
+  "owner": "stgmt",
+  "archive": {
+    "at": "2026-12-18T05:09:49.675Z",
+    "by": "stigm",
+    "path": ".specs/archive/spec-bpmn-ux-smoke",
+    "reason": "live UX smoke for 4.1.5"
+  }
 }
