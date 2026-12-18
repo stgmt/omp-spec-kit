@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191101/MODEL" xmlns:omp="https://omp.dev/bpmn" id="Definitions_1" name="spec-bpmn-e2e-ux-decisions" namespace="https://omp.dev/bpmn">
+  <decision id="DMN-1" name="Access decision">
+    <extensionElements>
+      <omp:trace ref="spec-bpmn-e2e-ux:FR-1" kind="COVERS"/>
+    </extensionElements>
+    <variable id="var_outcome" name="outcome" typeRef="string"/>
+    <decisionTable id="DMNTable_1" hitPolicy="FIRST">
+      <input id="input_principal_active">
+        <inputExpression id="expr_principal_active" typeRef="boolean">
+          <text>principal_active</text>
+        </inputExpression>
+      </input>
+      <input id="input_token_valid">
+        <inputExpression id="expr_token_valid" typeRef="boolean">
+          <text>token_valid</text>
+        </inputExpression>
+      </input>
+      <output id="output_outcome" name="outcome" typeRef="string"/>
+      <rule id="R1">
+        <inputEntry id="R1_principal_active"><text>false</text></inputEntry>
+        <inputEntry id="R1_token_valid"><text>-</text></inputEntry>
+        <outputEntry id="R1_outcome"><text>"unauthorized"</text></outputEntry>
+      </rule>
+      <rule id="R2">
+        <inputEntry id="R2_principal_active"><text>true</text></inputEntry>
+        <inputEntry id="R2_token_valid"><text>false</text></inputEntry>
+        <outputEntry id="R2_outcome"><text>"unauthorized"</text></outputEntry>
+      </rule>
+      <rule id="R3">
+        <inputEntry id="R3_principal_active"><text>true</text></inputEntry>
+        <inputEntry id="R3_token_valid"><text>true</text></inputEntry>
+        <outputEntry id="R3_outcome"><text>"admitted"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>

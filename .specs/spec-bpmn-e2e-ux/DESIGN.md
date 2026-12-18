@@ -1,3 +1,5 @@
-# spec-bpmn-e2e-ux
+# Design
 
-Status: DRAFT
+## DEC-1: Chosen
+
+Body.

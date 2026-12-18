@@ -1,3 +1,5 @@
-# spec-bpmn-e2e-ux
+# Functional requirements
 
-Status: DRAFT
+## FR-1: E2E fixture
+
+Body.

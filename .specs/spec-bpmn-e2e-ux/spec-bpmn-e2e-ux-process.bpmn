@@ -1,37 +1,91 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:omp="https://omp.dev/bpmn" id="Definitions_spec-bpmn-e2e-ux" targetNamespace="https://github.com/stgmt/omp-spec-kit/spec-bpmn-e2e-ux">
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:omp="https://omp.dev/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_spec-bpmn-e2e-ux" targetNamespace="https://omp.dev/bpmn/spec-bpmn-e2e-ux">
   <bpmn:process id="Process_1" name="spec-bpmn-e2e-ux" isExecutable="false">
-    <bpmn:startEvent id="Start_1" name="Спека создана">
-      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    <bpmn:startEvent id="Start_1" name="Request received">
+      <bpmn:outgoing>F_start</bpmn:outgoing>
     </bpmn:startEvent>
-    <bpmn:task id="Task_1" name="Шаг процесса">
-      <bpmn:incoming>Flow_1</bpmn:incoming>
-      <bpmn:outgoing>Flow_2</bpmn:outgoing>
-    </bpmn:task>
-    <bpmn:endEvent id="End_1">
-      <bpmn:incoming>Flow_2</bpmn:incoming>
+    <bpmn:exclusiveGateway id="Gateway_1" name="Principal and token valid?">
+      <bpmn:extensionElements>
+        <omp:trace ref="spec-bpmn-e2e-ux:FR-1" kind="REFS"/>
+        <omp:trace ref="spec-bpmn-e2e-ux:DMN-1" kind="REFS"/>
+        <omp:trace ref="spec-bpmn-e2e-ux:R-1" kind="REFS"/>
+        <omp:trace ref="spec-bpmn-e2e-ux:DEC-1" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>F_start</bpmn:incoming>
+      <bpmn:outgoing>F_bad</bpmn:outgoing>
+      <bpmn:outgoing>F_ok</bpmn:outgoing>
+      <bpmn:outgoing>F_none</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_Unauth" name="Unauthorized">
+      <bpmn:incoming>F_bad</bpmn:incoming>
     </bpmn:endEvent>
-    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_1" targetRef="Task_1"/>
-    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_1" targetRef="End_1"/>
+    <bpmn:endEvent id="End_Other" name="Other">
+      <bpmn:incoming>F_none</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:task id="Task_Do" name="Admit principal">
+      <bpmn:incoming>F_ok</bpmn:incoming>
+      <bpmn:outgoing>F_task</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:endEvent id="End_Done" name="Admitted">
+      <bpmn:incoming>F_task</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F_start" sourceRef="Start_1" targetRef="Gateway_1"/>
+    <bpmn:sequenceFlow id="F_bad" name="unauthorized" sourceRef="Gateway_1" targetRef="End_Unauth">
+      <bpmn:extensionElements>
+        <omp:trace ref="spec-bpmn-e2e-ux:DMN-1#R2" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F_ok" name="admitted" sourceRef="Gateway_1" targetRef="Task_Do">
+      <bpmn:extensionElements>
+        <omp:trace ref="spec-bpmn-e2e-ux:DMN-1#R3" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = true and token_valid = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F_none" sourceRef="Gateway_1" targetRef="End_Other"/>
+    <bpmn:sequenceFlow id="F_task" sourceRef="Task_Do" targetRef="End_Done"/>
   </bpmn:process>
   <bpmndi:BPMNDiagram id="Diagram_1">
     <bpmndi:BPMNPlane id="Plane_1" bpmnElement="Process_1">
       <bpmndi:BPMNShape id="Start_1_di" bpmnElement="Start_1">
-        <dc:Bounds x="100" y="100" width="36" height="36"/>
+        <dc:Bounds x="100" y="200" width="36" height="36"/>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_1_di" bpmnElement="Task_1">
-        <dc:Bounds x="200" y="78" width="100" height="80"/>
+      <bpmndi:BPMNShape id="Gateway_1_di" bpmnElement="Gateway_1" isHorizontal="true">
+        <dc:Bounds x="220" y="190" width="56" height="56"/>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="End_1_di" bpmnElement="End_1">
-        <dc:Bounds x="364" y="100" width="36" height="36"/>
+      <bpmndi:BPMNShape id="End_Unauth_di" bpmnElement="End_Unauth">
+        <dc:Bounds x="400" y="100" width="36" height="36"/>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
-        <di:waypoint x="136" y="118"/>
-        <di:waypoint x="200" y="118"/>
+      <bpmndi:BPMNShape id="Task_Do_di" bpmnElement="Task_Do">
+        <dc:Bounds x="400" y="178" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Done_di" bpmnElement="End_Done">
+        <dc:Bounds x="580" y="200" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Other_di" bpmnElement="End_Other">
+        <dc:Bounds x="400" y="340" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F_start_di" bpmnElement="F_start">
+        <di:waypoint x="136" y="218"/>
+        <di:waypoint x="220" y="218"/>
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
-        <di:waypoint x="300" y="118"/>
-        <di:waypoint x="364" y="118"/>
+      <bpmndi:BPMNEdge id="F_bad_di" bpmnElement="F_bad">
+        <di:waypoint x="262" y="196"/>
+        <di:waypoint x="262" y="118"/>
+        <di:waypoint x="400" y="118"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_ok_di" bpmnElement="F_ok">
+        <di:waypoint x="276" y="218"/>
+        <di:waypoint x="400" y="218"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_task_di" bpmnElement="F_task">
+        <di:waypoint x="500" y="218"/>
+        <di:waypoint x="580" y="218"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_none_di" bpmnElement="F_none">
+        <di:waypoint x="248" y="246"/>
+        <di:waypoint x="248" y="358"/>
+        <di:waypoint x="400" y="358"/>
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
