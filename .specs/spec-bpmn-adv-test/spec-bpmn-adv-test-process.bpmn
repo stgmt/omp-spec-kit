@@ -21,7 +21,7 @@
     <bpmn:endEvent id="End_Other"><bpmn:incoming>F_none</bpmn:incoming></bpmn:endEvent>
     <bpmn:sequenceFlow id="F1" sourceRef="Start_1" targetRef="Gateway_1"/>
     <bpmn:sequenceFlow id="F_bad" name="bad" sourceRef="Gateway_1" targetRef="End_Unauth">
-      <bpmn:extensionElements><omp:trace ref="spec-bpmn-adv-test:DMN-1#R2" kind="REFS"/></bpmn:extensionElements>
+      <bpmn:extensionElements><omp:trace ref="spec-bpmn-adv-test:DMN-1#R1" kind="REFS"/></bpmn:extensionElements>
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = false</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="F_ok_token" name="token bad" sourceRef="Gateway_1" targetRef="End_Unauth">
