@@ -154,7 +154,8 @@
         <omp:trace ref="spec-registry-service:AC-7.1" kind="COVERS"/>
         <omp:trace ref="spec-registry-service:UC-4" kind="COVERS"/>
         <omp:trace ref="spec-registry-service:UC-3" kind="REFS"/>
-      </bpmn:extensionElements>
+              <omp:trace ref="spec-registry-service:DMN-2" kind="REFS"/>
+    </bpmn:extensionElements>
       <bpmn:incoming>Flow_11</bpmn:incoming>
       <bpmn:outgoing>Flow_12</bpmn:outgoing>
       <bpmn:outgoing>Flow_13</bpmn:outgoing>
@@ -228,7 +229,8 @@
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-5" kind="REFS"/>
             <omp:trace ref="spec-registry-service:AC-10.1" kind="REFS"/>
-      </bpmn:extensionElements>
+              <omp:trace ref="spec-registry-service:DMN-3" kind="REFS"/>
+    </bpmn:extensionElements>
       <bpmn:incoming>Flow_17</bpmn:incoming>
       <bpmn:outgoing>Flow_18</bpmn:outgoing>
       <bpmn:outgoing>Flow_19</bpmn:outgoing>
@@ -237,7 +239,8 @@
     <bpmn:extensionElements>
         <omp:trace ref="spec-registry-service:FR-11" kind="REFS"/>
             <omp:trace ref="spec-registry-service:FR-10" kind="REFS"/>
-      </bpmn:extensionElements>
+              <omp:trace ref="spec-registry-service:DMN-4" kind="REFS"/>
+    </bpmn:extensionElements>
       <bpmn:incoming>Flow_18</bpmn:incoming>
       <bpmn:outgoing>Flow_20</bpmn:outgoing>
       <bpmn:outgoing>Flow_22</bpmn:outgoing>
@@ -323,27 +326,45 @@
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_11" sourceRef="Task_Execute" targetRef="Gateway_Change"/>
     <bpmn:sequenceFlow id="Flow_12" name="только чтение" sourceRef="Gateway_Change" targetRef="Task_Read">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">операция только читает корпус</bpmn:conditionExpression>
+      <bpmn:extensionElements>
+          <omp:trace ref="spec-registry-service:DMN-2#R1" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">changes_corpus = false</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_13" name="запись" sourceRef="Gateway_Change" targetRef="Task_Modify">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">операция изменяет корпус</bpmn:conditionExpression>
+      <bpmn:extensionElements>
+          <omp:trace ref="spec-registry-service:DMN-2#R2" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">changes_corpus = true</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_14" sourceRef="Task_Read" targetRef="End_Read"/>
     <bpmn:sequenceFlow id="Flow_15" sourceRef="Task_Modify" targetRef="Task_Push"/>
     <bpmn:sequenceFlow id="Flow_16" sourceRef="Task_Push" targetRef="Task_AcceptPush"/>
     <bpmn:sequenceFlow id="Flow_17" sourceRef="Task_AcceptPush" targetRef="Gateway_Pushed"/>
     <bpmn:sequenceFlow id="Flow_18" name="пуш принят" sourceRef="Gateway_Pushed" targetRef="Gateway_Status">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">пуш принят удалённым репозиторием</bpmn:conditionExpression>
+      <bpmn:extensionElements>
+          <omp:trace ref="spec-registry-service:DMN-3#R1" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">push_accepted = true</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_19" name="пуш отклонён" sourceRef="Gateway_Pushed" targetRef="End_PushFailed">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">пуш отклонён удалённым репозиторием</bpmn:conditionExpression>
+      <bpmn:extensionElements>
+          <omp:trace ref="spec-registry-service:DMN-3#R2" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">push_accepted = false</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_20" name="статус ACTIVE" sourceRef="Gateway_Status" targetRef="Task_Publish">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">статус спецификации стал ACTIVE</bpmn:conditionExpression>
+      <bpmn:extensionElements>
+          <omp:trace ref="spec-registry-service:DMN-4#R1" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">status_active = true</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_21" sourceRef="Task_Publish" targetRef="End_Published"/>
     <bpmn:sequenceFlow id="Flow_22" name="статус не ACTIVE" sourceRef="Gateway_Status" targetRef="End_Saved">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">статус спецификации не ACTIVE</bpmn:conditionExpression>
+      <bpmn:extensionElements>
+          <omp:trace ref="spec-registry-service:DMN-4#R2" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">status_active = false</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
   </bpmn:process>
   <bpmndi:BPMNDiagram id="Diagram_registry">

@@ -60,4 +60,63 @@
       </rule>
     </decisionTable>
   </decision>
+  <decision id="Decision_change_kind" name="Тип операции: чтение или запись">
+    <extensionElements>
+        <omp:trace ref="spec-registry-service:FR-5" kind="COVERS"/>
+        <omp:trace ref="spec-registry-service:FR-7" kind="REFS"/>
+    </extensionElements>
+    <decisionTable id="Table_change_kind" hitPolicy="FIRST">
+      <input id="Input_changes_corpus" label="changes_corpus">
+        <inputExpression id="InputExpression_changes_corpus" typeRef="boolean"><text>changes_corpus</text></inputExpression>
+      </input>
+      <output id="Output_change_kind" name="outcome" typeRef="string"/>
+      <rule id="Rule_change_1">
+        <inputEntry id="Rule_change_1_in"><text>false</text></inputEntry>
+        <outputEntry id="Rule_change_1_out"><text>"read"</text></outputEntry>
+      </rule>
+      <rule id="Rule_change_2">
+        <inputEntry id="Rule_change_2_in"><text>true</text></inputEntry>
+        <outputEntry id="Rule_change_2_out"><text>"write"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="Decision_push_accepted" name="Приём пуша удалённым репозиторием">
+    <extensionElements>
+        <omp:trace ref="spec-registry-service:FR-5" kind="REFS"/>
+        <omp:trace ref="spec-registry-service:FR-2" kind="REFS"/>
+    </extensionElements>
+    <decisionTable id="Table_push_accepted" hitPolicy="FIRST">
+      <input id="Input_push_accepted" label="push_accepted">
+        <inputExpression id="InputExpression_push_accepted" typeRef="boolean"><text>push_accepted</text></inputExpression>
+      </input>
+      <output id="Output_push_outcome" name="outcome" typeRef="string"/>
+      <rule id="Rule_push_1">
+        <inputEntry id="Rule_push_1_in"><text>true</text></inputEntry>
+        <outputEntry id="Rule_push_1_out"><text>"accepted"</text></outputEntry>
+      </rule>
+      <rule id="Rule_push_2">
+        <inputEntry id="Rule_push_2_in"><text>false</text></inputEntry>
+        <outputEntry id="Rule_push_2_out"><text>"rejected"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="Decision_status_active" name="Статус спецификации после сохранения">
+    <extensionElements>
+        <omp:trace ref="spec-registry-service:FR-11" kind="COVERS"/>
+    </extensionElements>
+    <decisionTable id="Table_status_active" hitPolicy="FIRST">
+      <input id="Input_status_active" label="status_active">
+        <inputExpression id="InputExpression_status_active" typeRef="boolean"><text>status_active</text></inputExpression>
+      </input>
+      <output id="Output_status_outcome" name="outcome" typeRef="string"/>
+      <rule id="Rule_status_1">
+        <inputEntry id="Rule_status_1_in"><text>true</text></inputEntry>
+        <outputEntry id="Rule_status_1_out"><text>"active"</text></outputEntry>
+      </rule>
+      <rule id="Rule_status_2">
+        <inputEntry id="Rule_status_2_in"><text>false</text></inputEntry>
+        <outputEntry id="Rule_status_2_out"><text>"saved"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
 </definitions>
