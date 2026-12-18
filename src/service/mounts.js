@@ -229,17 +229,11 @@ export class MountManager {
 
   /**
    * Projects claimed through self-service registration. They are configured by
-   * that act alone — no operator config edit — but they are NOT in anyone's
-   * scope except the login that registered them.
+   * that act alone — no operator config edit — but registration grants nobody
+   * scope: access still requires an owner-issued principal grant.
    */
   registeredProjects() {
     return (this.store?.listRegistrations?.() ?? []).map((row) => row.project);
-  }
-
-  /** The projects a login registered itself: the only set it may widen its own scope with. */
-  registeredProjectsBy(login) {
-    if (typeof login !== "string" || login.length === 0) return [];
-    return (this.store?.listRegistrations?.({ registeredBy: login }) ?? []).map((row) => row.project);
   }
 
   bindingRequired(projectId) {

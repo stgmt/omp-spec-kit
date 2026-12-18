@@ -74,6 +74,7 @@ describe("repository binding over MCP", () => {
         ...(action === "bind" ? { repoUrl: repos["stgmt/alpha"].url, token: "reader-token" } : {}),
       });
       assert.equal(refused.ok, false, `${action} must refuse a reader`);
+      assert.equal(refused.error.code, "FORBIDDEN_ROLE");
       assert.match(refused.error.message, /requires writer role/u);
     }
     // probe is a read variant: the role gate passes, and the repository

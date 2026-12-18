@@ -251,7 +251,7 @@ export const EDGE_ENDPOINT_MATRIX = Object.freeze({
   DECLARES: { from: ["DOCUMENT"], toExcept: ["DOCUMENT"] },
   CONTAINS: { from: ["ROADMAP"], toExcept: ["ROADMAP", "DOCUMENT"] },
   BPMN_TRACE: {
-    from: ["BPMN_ELEMENT"],
+    from: ["BPMN_ELEMENT", "DECISION_TABLE"],
     to: [
       "FUNCTIONAL_REQUIREMENT",
       "NON_FUNCTIONAL_REQUIREMENT",

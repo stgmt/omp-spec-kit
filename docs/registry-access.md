@@ -9,6 +9,7 @@ Registry access requires the SQLite store. The JSONL store is a legacy/local fal
 - A **principal** has a stable `login`, one role (`owner`, `writer`, `reader`) and a non-empty list of project scopes.
 - A **token** is bound to a principal. It has no independent role or scopes: every request reads the principal's current role and scopes, so changing a grant immediately affects all of that principal's tokens.
 - Revoking a principal revokes the principal **and all of its tokens**. Revoking a single token leaves the principal and its other tokens intact.
+- Registering a project grants **nobody** scope, including the registering login: the project becomes usable only after an owner creates or updates a principal grant naming it.
 - Issue, rotation, revocation and principal changes are owner-only and audited. Audit rows contain the actor, operation and result (target login/token id) and never the clear token.
 
 ## First start
@@ -18,7 +19,7 @@ Generate an owner bootstrap credential and pass it to the service. It is an oper
 ```bash
 export SPEC_REGISTRY_BOOTSTRAP_TOKEN="$(openssl rand -base64 32)"
 export SPEC_REGISTRY_BOOTSTRAP_LOGIN="owner"          # optional, default owner
-export SPEC_REGISTRY_BOOTSTRAP_ROLE="owner"           # optional, default owner
+export SPEC_REGISTRY_BOOTSTRAP_ROLE="owner"           # optional; if set it must be owner — the bootstrap principal is always an owner
 export SPEC_REGISTRY_BOOTSTRAP_PROJECTS="acme/specs"  # optional, defaults to every configured project
 ```
 
@@ -83,7 +84,7 @@ The token value is `rst_…`. Use it as the MCP bearer token (`OMP_SPEC_REGISTRY
 5. Update host MCP configs/environment (`OMP_SPEC_REGISTRY_TOKEN`) to the new token, restart the hosts and verify each one.
 6. Remove `SPEC_REGISTRY_BOOTSTRAP_TOKEN` (and login/role/projects) from the environment, restart and verify the old bootstrap token fails and the normal token still works.
 
-Existing SQLite databases created while registry tokens still carried role/projects are upgraded in place: on boot one principal per login is seeded from the newest token's role/projects, so already-issued registry tokens keep working. YouTrack permanent tokens and JSONL store files are not imported; recreate their credentials/principals on SQLite.
+Existing SQLite databases created while registry tokens still carried role/projects are upgraded in place: on boot one principal per login is seeded from the newest token's role/projects, the snapshot columns are then dropped, and already-issued registry tokens keep working against the principal grant. YouTrack permanent tokens and JSONL store files are not imported; recreate their credentials/principals on SQLite.
 
 ## Errors
 

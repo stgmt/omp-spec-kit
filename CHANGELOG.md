@@ -2,6 +2,17 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## 4.1.3 — 2026-12-18
+
+### Added
+- **DMN row identity and trace verification in the kernel.** A trace to `DMN-<n>#R<row>` now preserves the row number on the graph edge (`dmnRow`), decision-table nodes carry their ordered rule inputs, and `bpmnCoverage` derives the rule a flow condition selects (boolean-literal conjunctions over the table inputs, FIRST/UNIQUE semantics) and reports `DMN_FLOW_ROW_MISMATCH` / `DMN_FLOW_CONDITION_UNVERIFIABLE` instead of trusting the trace blindly.
+- **DMN traces are projected.** `omp:trace` extension elements on a DMN decision or rule become `BPMN_TRACE` edges from the decision-table node (row-scoped where they sit on a rule), so DMN can trace back to requirements like BPMN elements do.
+- **Gateway condition coverage.** At `Process-Model: required`, an exclusive gateway with multiple outgoing flows where a flow has neither a condition nor the gateway's default flow now yields `BPMN_GATEWAY_CONDITIONS_MISSING` instead of passing vacuously.
+
+### Changed
+- **Code aligned to the spec's access model.** Registering a project no longer widens the registrar's scope (owner grants are the only scope source); token rows no longer store role/project snapshots (legacy columns are seeded into principals once, then dropped); the bootstrap principal is always `owner` (a non-owner `SPEC_REGISTRY_BOOTSTRAP_ROLE` now fails startup); MCP role refusals return `FORBIDDEN_ROLE` instead of `INVALID_REQUEST` so agents can tell "no permission" from "malformed request".
+- **`hosts:audit` covers DSH.** The audit now reports the DSH bundle version installed per profile and whether `OMP_SPEC_REGISTRY_URL`/`OMP_SPEC_REGISTRY_TOKEN` are configured in the DSH credential store (names only, never values); `--fix` explains the in-DSH install/credential steps it cannot perform from the CLI.
+
 ## 4.1.2 — 2026-12-17
 
 ### Fixed

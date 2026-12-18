@@ -113,7 +113,7 @@ export function createRegistryAccess({ store, projects, env = process.env, logge
     const expiresAt = ttl === null ? null : new Date(Date.now() + ttl * 60_000).toISOString();
     return {
       record: {
-      id, login: name, role: principal.role, projects: normalizedProjects, tokenHash: sha256(token),
+      id, login: name, tokenHash: sha256(token),
       issuedAt, expiresAt, revokedAt: null, createdBy,
       },
       issued: { id, token, login: name, role: principal.role, projects: normalizedProjects, issuedAt, expiresAt },
@@ -129,9 +129,12 @@ export function createRegistryAccess({ store, projects, env = process.env, logge
     if (rawToken !== undefined) {
       const login = typeof env.SPEC_REGISTRY_BOOTSTRAP_LOGIN === "string" && env.SPEC_REGISTRY_BOOTSTRAP_LOGIN.trim()
         ? env.SPEC_REGISTRY_BOOTSTRAP_LOGIN.trim() : "owner";
-      const role = typeof env.SPEC_REGISTRY_BOOTSTRAP_ROLE === "string" && env.SPEC_REGISTRY_BOOTSTRAP_ROLE.trim()
+      const requestedRole = typeof env.SPEC_REGISTRY_BOOTSTRAP_ROLE === "string" && env.SPEC_REGISTRY_BOOTSTRAP_ROLE.trim()
         ? env.SPEC_REGISTRY_BOOTSTRAP_ROLE.trim() : "owner";
-      if (!ACCESS_ROLES.includes(role)) throw new AccessConfigError("SPEC_REGISTRY_BOOTSTRAP_ROLE must be owner, writer or reader");
+      if (requestedRole !== "owner") {
+        throw new AccessConfigError("SPEC_REGISTRY_BOOTSTRAP_ROLE must be owner: the bootstrap principal is always an owner");
+      }
+      const role = "owner";
       const scoped = splitProjects(env.SPEC_REGISTRY_BOOTSTRAP_PROJECTS);
       const configured = configuredSet();
       const tokenProjects = scoped.length > 0 ? scoped : [...configured];
@@ -152,7 +155,7 @@ export function createRegistryAccess({ store, projects, env = process.env, logge
         }
         if (!store.getAccessPrincipal(login)?.revokedAt) {
           store.putAccessToken({
-            id: "bootstrap", login, role, projects: tokenProjects, tokenHash: sha256(rawToken),
+            id: "bootstrap", login, tokenHash: sha256(rawToken),
             issuedAt: now(), expiresAt: null, revokedAt: null, createdBy: "bootstrap",
           });
           logger(`registry access: bootstrap principal ${login} (${role}) stored`);
@@ -224,7 +227,7 @@ export function createRegistryAccess({ store, projects, env = process.env, logge
       const principal = principals.get(token.login) ?? null;
       return {
         id: token.id, login: token.login,
-        role: principal?.role ?? token.role, projects: principal?.projects ?? token.projects,
+        role: principal?.role ?? null, projects: principal?.projects ?? null,
         issuedAt: token.issuedAt, expiresAt: token.expiresAt, revokedAt: token.revokedAt,
         createdBy: token.createdBy, principalRevoked: Boolean(principal?.revokedAt),
       };

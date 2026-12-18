@@ -419,7 +419,7 @@ describe("dispatch: registration and diagnosis for an unknown project", () => {
   });
 });
 
-describe("the auth boundary widens a scope with the caller's own registrations only", () => {
+describe("the auth boundary never widens a scope with the caller's own registrations", () => {
   async function scopesFor(login) {
     const app = createServiceApp({
       mounts: {
@@ -443,8 +443,8 @@ describe("the auth boundary widens a scope with the caller's own registrations o
     }
   }
 
-  it("adds the project the caller registered", async () => {
-    assert.deepEqual(await scopesFor("alice"), ["acme/existing", "acme/widgets"]);
+  it("does not add the project the caller registered", async () => {
+    assert.deepEqual(await scopesFor("alice"), ["acme/existing"]);
   });
 
   it("leaves another login's scope untouched", async () => {

@@ -101,8 +101,6 @@ CREATE TABLE IF NOT EXISTS project_registrations (
 CREATE TABLE IF NOT EXISTS access_tokens (
   id TEXT PRIMARY KEY,
   login TEXT NOT NULL,
-  role TEXT NOT NULL,
-  projects TEXT NOT NULL,
   token_hash TEXT NOT NULL UNIQUE,
   issued_at TEXT NOT NULL,
   expires_at TEXT,
@@ -143,6 +141,7 @@ function migrateLedger(db) {
     if (!registrationColumns.has(column)) db.exec(`ALTER TABLE project_registrations ADD COLUMN ${column} TEXT`);
   }
   migrateAccessPrincipals(db);
+  dropTokenSnapshotColumns(db);
 }
 
 /**
@@ -151,6 +150,8 @@ function migrateLedger(db) {
  * token so an in-place upgrade keeps issued credentials usable.
  */
 function migrateAccessPrincipals(db) {
+  const tokenColumns = new Set(db.prepare("PRAGMA table_info(access_tokens)").all().map((row) => row.name));
+  if (!tokenColumns.has("role") || !tokenColumns.has("projects")) return;
   const tokens = db.prepare(
     "SELECT login, role, projects, issued_at FROM access_tokens WHERE login NOT IN (SELECT login FROM access_principals) ORDER BY issued_at ASC",
   ).all();
@@ -173,11 +174,31 @@ function migrateAccessPrincipals(db) {
   }
 }
 
+/**
+ * Token rows carry no role/projects snapshots: the principal is the single
+ * source of grant truth and every request reads it live. Legacy databases
+ * seeded their principals from those columns above, so the columns can now
+ * be dropped; on a SQLite build without DROP COLUMN they simply stay unused
+ * and SqliteStore writes empty values to satisfy their NOT NULL constraint.
+ */
+function dropTokenSnapshotColumns(db) {
+  const columns = new Set(db.prepare("PRAGMA table_info(access_tokens)").all().map((row) => row.name));
+  for (const column of ["role", "projects"]) {
+    if (!columns.has(column)) continue;
+    try {
+      db.exec(`ALTER TABLE access_tokens DROP COLUMN ${column}`);
+    } catch {
+      // Surfaced to SqliteStore via PRAGMA detection; reads never select them.
+    }
+  }
+}
+
 class SqliteStore {
   constructor(db, file) {
     this.db = db;
     this.file = file;
     this.driver = "sqlite";
+    this.tokenSnapshotColumns = new Set(db.prepare("PRAGMA table_info(access_tokens)").all().map((row) => row.name)).has("role");
   }
 
   static async open(file) {
@@ -394,36 +415,45 @@ class SqliteStore {
   }
 
   putAccessToken(record) {
+    if (this.tokenSnapshotColumns) {
+      // Legacy table whose snapshot columns could not be dropped: satisfy
+      // their NOT NULL constraint with empty values; never read back.
+      this.db.prepare(
+        "INSERT INTO access_tokens (id, login, role, projects, token_hash, issued_at, expires_at, revoked_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+        "ON CONFLICT(id) DO UPDATE SET login = excluded.login, role = excluded.role, projects = excluded.projects, token_hash = excluded.token_hash, issued_at = excluded.issued_at, expires_at = excluded.expires_at, revoked_at = excluded.revoked_at, created_by = excluded.created_by",
+      ).run(record.id, record.login, typeof record.role === "string" ? record.role : "", JSON.stringify(record.projects ?? []), record.tokenHash, record.issuedAt, record.expiresAt ?? null, record.revokedAt ?? null, record.createdBy ?? null);
+      return;
+    }
     this.db.prepare(
-      "INSERT INTO access_tokens (id, login, role, projects, token_hash, issued_at, expires_at, revoked_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
-      "ON CONFLICT(id) DO UPDATE SET login = excluded.login, role = excluded.role, projects = excluded.projects, token_hash = excluded.token_hash, issued_at = excluded.issued_at, expires_at = excluded.expires_at, revoked_at = excluded.revoked_at, created_by = excluded.created_by",
-    ).run(record.id, record.login, record.role, JSON.stringify(record.projects), record.tokenHash, record.issuedAt, record.expiresAt ?? null, record.revokedAt ?? null, record.createdBy ?? null);
+      "INSERT INTO access_tokens (id, login, token_hash, issued_at, expires_at, revoked_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(id) DO UPDATE SET login = excluded.login, token_hash = excluded.token_hash, issued_at = excluded.issued_at, expires_at = excluded.expires_at, revoked_at = excluded.revoked_at, created_by = excluded.created_by",
+    ).run(record.id, record.login, record.tokenHash, record.issuedAt, record.expiresAt ?? null, record.revokedAt ?? null, record.createdBy ?? null);
   }
 
   getAccessTokenByHash(tokenHash) {
-    const row = this.db.prepare("SELECT id, login, role, projects, token_hash, issued_at, expires_at, revoked_at, created_by FROM access_tokens WHERE token_hash = ?").get(tokenHash);
+    const row = this.db.prepare("SELECT id, login, token_hash, issued_at, expires_at, revoked_at, created_by FROM access_tokens WHERE token_hash = ?").get(tokenHash);
     if (!row) return null;
     return {
-      id: row.id, login: row.login, role: row.role, projects: JSON.parse(row.projects),
+      id: row.id, login: row.login,
       tokenHash: row.token_hash, issuedAt: row.issued_at, expiresAt: row.expires_at,
       revokedAt: row.revoked_at, createdBy: row.created_by,
     };
   }
 
   getAccessToken(id) {
-    const row = this.db.prepare("SELECT id, login, role, projects, token_hash, issued_at, expires_at, revoked_at, created_by FROM access_tokens WHERE id = ?").get(id);
+    const row = this.db.prepare("SELECT id, login, token_hash, issued_at, expires_at, revoked_at, created_by FROM access_tokens WHERE id = ?").get(id);
     if (!row) return null;
     return {
-      id: row.id, login: row.login, role: row.role, projects: JSON.parse(row.projects),
+      id: row.id, login: row.login,
       tokenHash: row.token_hash, issuedAt: row.issued_at, expiresAt: row.expires_at,
       revokedAt: row.revoked_at, createdBy: row.created_by,
     };
   }
 
   listAccessTokens() {
-    return this.db.prepare("SELECT id, login, role, projects, issued_at, expires_at, revoked_at, created_by FROM access_tokens ORDER BY issued_at DESC").all()
+    return this.db.prepare("SELECT id, login, issued_at, expires_at, revoked_at, created_by FROM access_tokens ORDER BY issued_at DESC").all()
       .map((row) => ({
-        id: row.id, login: row.login, role: row.role, projects: JSON.parse(row.projects),
+        id: row.id, login: row.login,
         issuedAt: row.issued_at, expiresAt: row.expires_at, revokedAt: row.revoked_at, createdBy: row.created_by,
       }));
   }

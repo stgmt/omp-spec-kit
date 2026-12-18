@@ -1,6 +1,6 @@
 {
   "schema": "omp-spec-kit-dist-manifest@1",
-  "pluginVersion": "4.1.2",
+  "pluginVersion": "4.1.3",
   "files": {
     "adapters/document-service.js": {
       "sha256": "ea337c98b97fb527604d795afe75901199b713f31184a3f7da9e34385b7b03e4"
@@ -12,7 +12,7 @@
       "sha256": "86d57b54adaab2f6d8cb785451914a6d4eb6727b1c8e912a76254ddccf17381a"
     },
     "adapters/plugin-version.js": {
-      "sha256": "d6be5f8da0ea45eac79b56c0833c5397e926340a1a320b90c5484c14a38ec890"
+      "sha256": "76afc43bc59edcd234ef786c3b521117eac4cbe9090f9ace384fec582b7a3342"
     },
     "adapters/query-service.js": {
       "sha256": "f2de0ffeccf62965483a177355a74b6d8d8a83d34776d951f820cd40c96e3df4"
@@ -84,7 +84,7 @@
       "sha256": "144091f2edc07fd1a5f7cb0266626f3bd4eb0065323ed3aadabaa3db8699595a"
     },
     "extension.js": {
-      "sha256": "a762c25c71f826c9658824975ccfbd53fcd3c820130cd102be4b9ff022d17f82"
+      "sha256": "3170766ec895456d8600ffefbc9ed13469f413ad84c4df05871cf64c41e998bd"
     },
     "gate/automatic-adapter.js": {
       "sha256": "82c385544c2aa793679512b93ef150cfd382722f0cbcc1dd28b99b710e3d3ed8"
@@ -102,13 +102,13 @@
       "sha256": "77f5eb01931425084dd76968a3428a7fee72d702a5af83e33a4de28c14fe3498"
     },
     "kernel/graph/build.js": {
-      "sha256": "0e5de8ee02411fac2cd2b38078fd242db37c5f9ebe775914d1acc5e8babc7394"
+      "sha256": "6619fb3385fa39ff296899e2af36ac49864da27f5019d8820cd75417cd2d176e"
     },
     "kernel/graph/invariants.js": {
       "sha256": "bbcde11d9bad8c2d2a751a6a0c972d1aed4e9a64d028258181040d4cd03db04b"
     },
     "kernel/graph/resolve-edges.js": {
-      "sha256": "a55204d2f8646e5aa19ce63a935c2e514ee197fdd3f943bb98d087d3c8468d3e"
+      "sha256": "743eef1429cd709ac94fe85aefe1bdb461bbf04e29a400282926761585a5b05e"
     },
     "kernel/identity.js": {
       "sha256": "200b259400e5e89e41aadca8ad2cff9284d2edc5ae4fe6cf8cb2b0f2ec160985"
@@ -126,10 +126,10 @@
       "sha256": "a6cf7e71326cf5601c922551dbbb88b236d69d06afd6ab1aa489dd4b533d579a"
     },
     "kernel/parsers/bpmn.js": {
-      "sha256": "a09af7825643f1f7b519aae997b94e1e42822a9151162bd8e4b744680de161e4"
+      "sha256": "1ff3ad48fc0249dc91e865599ec1d39b8389b1a049094d0766e37e4603391c58"
     },
     "kernel/parsers/dmn.js": {
-      "sha256": "409bbdbffb916bff4cb882b92ab58e29694fb7ebb49cdb433b8cae17b7aa53b2"
+      "sha256": "1d3193ede58b293118217d6e9e7f09a6c795d5c6f752048fcd6919fd7a19eb83"
     },
     "kernel/parsers/gherkin.js": {
       "sha256": "c8e2da65fb1c649abe52c48c7b9ea7f768c1efbec24e96d3acc8d6a220734dd9"
@@ -156,7 +156,7 @@
       "sha256": "6149e4ad947bc49544d59f78a04b55c410145245ba369b323ce221be29675942"
     },
     "kernel/query/extended.js": {
-      "sha256": "562de83a4343d3a59329a805a84af3b9610542342534d1eb567f805f662a45ee"
+      "sha256": "0302ee96af938f3e470c12580d2c60e15c514a05fcd07b91f9b92b03c499ad1b"
     },
     "kernel/query/layout.js": {
       "sha256": "9b25a1de4f1c18aa20f457e8d1d70f13e0a389b342dfec00ec6bc73754c77eb9"
@@ -174,7 +174,7 @@
       "sha256": "dd06b9b873b773d4c4af9762429f67cfdebfe44354c49f15bcaeb9903a59b980"
     },
     "kernel/types.js": {
-      "sha256": "3c0109161b7eb69fbee2dd85726071b0ea42b3ff0f913f2875675b63ffb42789"
+      "sha256": "5104c74b247318439793f939cc8d8d2971bd6fc0f9a43acea8ed5af6dd55b123"
     },
     "kernel/vendor/gherkin.js": {
       "sha256": "66de0e711122980d067b1b2656864895ade1ab5a8f880549346d33c1669ebce0"

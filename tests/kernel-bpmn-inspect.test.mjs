@@ -118,6 +118,75 @@ describe("bpmnCoverage inspect", () => {
     const data = coverage("Process-Model: required\n", { bpmn: text });
     assert.ok(data.findings.some((finding) => finding.code === "DMN_GATEWAY_UNATTACHED"));
   });
+
+  const DMN_BOOL = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:omp="https://omp.dev/bpmn" id="D" targetNamespace="x">
+  <decision id="Decision_1" name="Доступ?">
+    <extensionElements><omp:trace ref="bpmn-lab:FR-1" kind="REFS"/></extensionElements>
+    <decisionTable id="T1" hitPolicy="FIRST">
+      <input id="i1"><inputExpression id="e1" typeRef="boolean">principal_active</inputExpression></input>
+      <input id="i2"><inputExpression id="e2" typeRef="boolean">token_valid</inputExpression></input>
+      <output id="o1" name="outcome"/>
+      <rule id="r1"><inputEntry id="r1a">false</inputEntry><inputEntry id="r1b">-</inputEntry><outputEntry id="r1o"><text>"unauthorized"</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="r2a">true</inputEntry><inputEntry id="r2b">false</inputEntry><outputEntry id="r2o"><text>"unauthorized"</text></outputEntry></rule>
+      <rule id="r3"><inputEntry id="r3a">true</inputEntry><inputEntry id="r3b">true</inputEntry><outputEntry id="r3o"><text>"admitted"</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>`;
+
+  const literalConditions = (text) => text
+    .replace("ссылки разрешаются и DI полная", "principal_active = false")
+    .replace("ссылка не разрешается", "principal_active = true and token_valid = false");
+
+  it("accepts flows whose conditions derive the traced DMN rows", () => {
+    const data = coverage("Process-Model: required\n", { bpmn: literalConditions(bpmnXml()), dmn: DMN_BOOL });
+    assert.equal(data.errorCount, 0, JSON.stringify(data.findings));
+    assert.deepEqual(data.findings, []);
+  });
+
+  it("reports a flow traced to the wrong DMN row", () => {
+    const shifted = literalConditions(bpmnXml()).replace(
+      "principal_active = false",
+      "principal_active = true and token_valid = false",
+    );
+    const data = coverage("Process-Model: required\n", { bpmn: shifted, dmn: DMN_BOOL });
+    assert.ok(data.findings.some((finding) => finding.code === "DMN_FLOW_ROW_MISMATCH" && finding.severity === "error"));
+  });
+
+  it("reports a prose condition over a boolean table as unverifiable", () => {
+    const data = coverage("Process-Model: required\n", { dmn: DMN_BOOL });
+    assert.ok(data.findings.some((finding) => finding.code === "DMN_FLOW_CONDITION_UNVERIFIABLE" && finding.severity === "error"));
+  });
+
+  it("reports an exclusive gateway flow without a condition", () => {
+    const text = literalConditions(bpmnXml()).replace(
+      '<bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = true and token_valid = false</bpmn:conditionExpression>',
+      "",
+    );
+    const data = coverage("Process-Model: required\n", { bpmn: text, dmn: DMN_BOOL });
+    assert.ok(data.findings.some((finding) => finding.code === "BPMN_GATEWAY_CONDITIONS_MISSING" && finding.severity === "error"));
+  });
+
+  it("accepts a condition-less flow that is the gateway default", () => {
+    const text = literalConditions(bpmnXml())
+      .replace('<bpmn:exclusiveGateway id="Gateway_1"', '<bpmn:exclusiveGateway id="Gateway_1" default="F4"')
+      .replace(
+        '<bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">principal_active = true and token_valid = false</bpmn:conditionExpression>',
+        "",
+      );
+    const data = coverage("Process-Model: required\n", { bpmn: text, dmn: DMN_BOOL });
+    assert.equal(data.findings.some((finding) => finding.code === "BPMN_GATEWAY_CONDITIONS_MISSING"), false);
+  });
+
+  it("projects DMN-sourced traces and row identity into graph edges", () => {
+    const { graph } = buildKernelGraph({ files: corpus({ bpmn: literalConditions(bpmnXml()), dmn: DMN_BOOL }) });
+    const fromDmn = graph.edges.filter((edge) => edge.type === "BPMN_TRACE" && edge.from === `${SLUG}:DMN-1` && edge.to === `${SLUG}:FR-1`);
+    assert.equal(fromDmn.length, 1);
+    const flowRow = graph.edges.find((edge) => edge.type === "BPMN_TRACE" && edge.from === `${SLUG}:F3`);
+    assert.equal(flowRow?.dmnRow, 1);
+    const table = graph.nodes.find((node) => node.canonicalId === `${SLUG}:DMN-1`);
+    assert.deepEqual(table.attributes.ruleInputs, [["false", "-"], ["true", "false"], ["true", "true"]]);
+  });
 });
 
 describe("BPMN scaffold template", () => {

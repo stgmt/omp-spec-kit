@@ -265,7 +265,8 @@ describe("registry-issued access", () => {
     const minimum = createRegistryAccess({ store, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "a".repeat(16) } });
     assert.equal(minimum.authenticate(request("a".repeat(16))).role, "owner");
     const second = await freshStore("omp-registry-access-bootstrap-");
-    assert.throws(() => createRegistryAccess({ store: second, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: TOKEN, SPEC_REGISTRY_BOOTSTRAP_ROLE: "admin" } }), /owner, writer or reader/u);
+    assert.throws(() => createRegistryAccess({ store: second, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: TOKEN, SPEC_REGISTRY_BOOTSTRAP_ROLE: "admin" } }), /must be owner/u);
+    assert.throws(() => createRegistryAccess({ store: second, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: TOKEN, SPEC_REGISTRY_BOOTSTRAP_ROLE: "writer" } }), /must be owner/u);
     assert.throws(() => createRegistryAccess({ store: second, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: TOKEN, SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "unknown/project" } }), /unconfigured project/u);
   });
 

@@ -132,9 +132,8 @@ export function createRepoManager({ mounts, store, config, identity, secretsKey,
    * - the repository credential must actually read the repository (the probe
    *   in `bindInternal`), so registration cannot claim an id with no target.
    *
-   * The registration widens exactly one scope: the registering login's own
-   * (`MountManager.registeredProjectsBy`). Nobody else sees the project until
-   * the operator grants it to another principal.
+   * Registration grants nobody scope, including the registrar: the project
+   * becomes usable only once an owner grants it to a principal.
    *
    * Registration is asynchronous because it clones the repository: a large
    * repository takes minutes, so the call answers with a queued registration

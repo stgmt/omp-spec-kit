@@ -220,7 +220,7 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
       const needed = force === true ? "owner" : "writer";
       const gated = effectiveOperation(contract, normalized.args);
       return {
-        envelope: invalidRequest(operation, requestId, `${force === true ? "force" : gated} requires ${needed} role (caller role: ${ctx.role ?? "none"})`, {
+        envelope: errorEnvelope(operation, requestId, "FORBIDDEN_ROLE", `${force === true ? "force" : gated} requires ${needed} role (caller role: ${ctx.role ?? "none"})`, {
           parameter: force === true ? "force" : null,
           expected: needed,
           receivedSummary: ctx.role ?? null,
