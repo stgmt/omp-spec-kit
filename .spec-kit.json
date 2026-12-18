@@ -5,5 +5,11 @@
   "repo": "https://github.com/stgmt/omp-spec-kit.git",
   "branch": "spec-spec-bpmn-e2e-ux",
   "createdAt": "2026-12-18T03:47:07.306Z",
-  "owner": "stgmt"
+  "owner": "stgmt",
+  "archive": {
+    "at": "2026-12-18T03:48:42.915Z",
+    "by": "stigm",
+    "path": ".specs/archive/spec-bpmn-e2e-ux",
+    "reason": "E2E UX test archive temporary BPMN fixture with force after incomplete graph refusal"
+  }
 }
