@@ -6977,3 +6977,4 @@ Measured test source snapshot (following code change). The evidence-only base co
 {"scenario":"projects DMN-sourced traces and row identity into graph edges","unit":"1","test_name":"projects DMN-sourced traces and row identity into graph edges","outcome":"PASS","assertions":{"edge.from":"bpmn-lab:DMN-1"}}
 {"scenario":"projects DMN-sourced traces and row identity into graph edges","unit":"1","test_name":"projects DMN-sourced traces and row identity into graph edges","outcome":"PASS","assertions":{"dmnRow":1}}
 {"scenario":"projects DMN-sourced traces and row identity into graph edges","unit":"1","test_name":"projects DMN-sourced traces and row identity into graph edges","outcome":"PASS","assertions":{"fromDmn.length":1}}
+- The edge.from row above encodes the measured filter predicate in the disclosed test source (exactly one BPMN_TRACE edge from bpmn-lab:DMN-1, asserted by length); it is not a separate assertion.
