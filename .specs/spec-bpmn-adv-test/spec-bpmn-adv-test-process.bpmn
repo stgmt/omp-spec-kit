@@ -2,7 +2,7 @@
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:omp="https://omp.dev/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_adv" targetNamespace="https://example.com/spec-bpmn-adv-test">
   <bpmn:process id="P1" isExecutable="false">
     <bpmn:startEvent id="Start_1"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
-    <bpmn:exclusiveGateway id="Gateway_1" name="Доступ?">
+    <bpmn:exclusiveGateway id="Gateway_1" name="Доступ?" default="F_none">
       <bpmn:extensionElements>
         <omp:trace ref="spec-bpmn-adv-test:FR-1" kind="REFS"/>
         <omp:trace ref="spec-bpmn-adv-test:DMN-1" kind="REFS"/>
