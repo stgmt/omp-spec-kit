@@ -336,7 +336,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
       // The index belongs to the whole worktree, not to one specification.
       // Refuse before staging or migrating anything when tracked, staged or
       // untracked local changes are present in the managed checkout.
-      if (args.dryRun !== true && worktree !== null) {
+      if (migration && args.dryRun !== true && worktree !== null) {
         const dirty = await worktree.git.run(["status", "--porcelain=v1", "-z", "--untracked-files=all"], { cwd: worktree.cwd });
         if (dirty.stdout !== "") {
           return { envelope: errorEnvelope("specPatch", requestId, "CONFLICT", "Spec branch worktree contains local changes; preserve and resolve them before writing", { causeCode: "SPEC_WORKTREE_DIRTY", specSlug: spec }) };
@@ -1444,7 +1444,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
         if (mainWorktreeCwd && committedHead) {
           let mirrorReconcileFailure = null;
           await git.run(["-c", `user.name=${identity.name}`, "-c", `user.email=${identity.email}`,
-            "cherry-pick", committedHead], { cwd: mainWorktreeCwd }).catch(async () => {
+                "cherry-pick", committedHead], { cwd: mainWorktreeCwd }).catch(async () => {
             await git.run(["cherry-pick", "--abort"], { cwd: mainWorktreeCwd }).catch(() => {});
             // The clone worktree may carry sync-written spec files (and any
             // operator edits) that block cherry-pick. Landing the branch on
@@ -1455,7 +1455,11 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
             // repository's own reset guards pass.
             const isAncestor = await git.run(["merge-base", "--is-ancestor", "HEAD", committedHead], { cwd: mainWorktreeCwd })
               .then(() => true).catch(() => false);
-            if (isAncestor && await noResetObstacles({ git, cwd: mainWorktreeCwd, target: committedHead }).catch(() => false)) {
+                // `git` is the private scratch client here. Obstacle checks
+                // against the shared clone must not treat it as sparse.
+                const mainGit = Object.assign(Object.create(git), { scratchScope: null });
+                const obstacleFree = await noResetObstacles({ git: mainGit, cwd: mainWorktreeCwd, target: committedHead }).catch(() => false);
+                if (isAncestor && obstacleFree) {
               let preLandingHead;
               try {
                 preLandingHead = await git.revParse("HEAD", { cwd: mainWorktreeCwd });

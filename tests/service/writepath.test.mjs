@@ -615,6 +615,11 @@ describe("write path over POST /mcp (live-verified identity)", () => {
         stagedTasks = `${await readFile(tasksPath, "utf8")}\nOperator staged tail\n`;
         await writeFile(tasksPath, stagedTasks);
         await execFileAsync("git", ["-C", cloneDir, "add", "--", ".specs/spec-kernel/TASKS.md"]);
+        // Make the reset obstacle explicit: the archive destination already
+        // exists on disk (materialized by sync before the failed push).
+        const archiveObstacle = path.join(cloneDir, ".specs", "archive", "spec-kernel", "README.md");
+        await mkdir(path.dirname(archiveObstacle), { recursive: true });
+        await writeFile(archiveObstacle, "Operator archive obstacle\n");
       }
       return original.call(this, command, options);
     };

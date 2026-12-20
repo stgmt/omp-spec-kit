@@ -127,6 +127,12 @@ export async function noResetObstacles({ git, cwd, target }) {
       tracked.set(match[3], { mode: match[1], oid: match[2] });
     }
     const tree = await git.run(["ls-tree", "-r", "-z", target], { cwd });
+    const headTree = await git.run(["ls-tree", "-r", "-z", "HEAD"], { cwd });
+    const headPaths = new Set();
+    for (const record of headTree.stdout.split("\0").filter(Boolean)) {
+      const match = /^[0-9]{6} (?:blob|commit) [0-9a-f]{40,64}\t([\s\S]+)$/u.exec(record);
+      if (match) headPaths.add(match[1]);
+    }
     const targetPaths = [];
     const sparse = git.scratchScope ?? null;
     const outsideSeen = new Set();
@@ -148,7 +154,11 @@ export async function noResetObstacles({ git, cwd, target }) {
       }
       if (!["100644", "100755"].includes(match[1])) return false;
       targetPaths.push(match[3]);
-      if (tracked.has(match[3])) continue;
+      // Only paths that already existed at the current HEAD may already be
+      // on disk. A path newly introduced by the target is an obstacle even
+      // when the clone index happens to stage it (for example after a sync
+      // materialized an archive destination under the old HEAD).
+      if (tracked.has(match[3]) && headPaths.has(match[3])) continue;
       let parent = cwd;
       for (const part of match[3].split("/").slice(0, -1)) {
         parent = path.join(parent, part);

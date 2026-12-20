@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "61c48596a8ef70ee682302bbf6a5dcd7f94eb3d132a3cb3d187fed02efcd06fa",
+  "aggregateSha256": "dfdaeac3dae3fcf60756517be820a4b09a5e8320336beab900d498e0449e9e5c",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -1485,8 +1485,8 @@
     },
     {
       "path": "src/service/worktree-safety.js",
-      "bytes": 9614,
-      "sha256": "7bab7f9c1b09e184fef2777304e762fbfb815c957bcbb53c794cbf3cccc9bacd"
+      "bytes": 10257,
+      "sha256": "bc9c658896ca59958d0fb946b2ac445100bac06d8ec3b57845709f19ae18f3c2"
     },
     {
       "path": "src/service/write-intent.js",
@@ -1495,8 +1495,8 @@
     },
     {
       "path": "src/service/writepath.js",
-      "bytes": 116543,
-      "sha256": "cad0fcb3057b8047fb9fbd7f2d7d96b668a4c0fef3ecb49bc9fe13ac8fba4f50"
+      "bytes": 116865,
+      "sha256": "2540818aaa14834d2b84dfc0722b517a6652001bd04c75e8616443f8706a84d1"
     },
     {
       "path": "src/tools/endpoint-alloc.js",
@@ -3235,8 +3235,8 @@
     },
     {
       "path": "tests/service/writepath.test.mjs",
-      "bytes": 72778,
-      "sha256": "78c346110c4f736b55d785b887ac62564ea11b82fd0acefcc857b35ea4332ebb"
+      "bytes": 73176,
+      "sha256": "dd2f364ebcd2ee9b8892568d3761a373e6db6905c6f92e4cff7a664f4c32065c"
     },
     {
       "path": "tests/spec-graph-sync/cli.test.js",
