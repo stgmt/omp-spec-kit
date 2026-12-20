@@ -267,13 +267,12 @@ test("stateless hosted MCP delivers branch-bound guides and migrates only that b
   const config = auth.config(project, bare);
   config.projects.push({ id: otherProject });
   config.bindings.push({ project: otherProject, repoUrl: otherBare });
-  config.tenants[0].projects.push(otherProject);
   await writeFile(configPath, JSON.stringify(config));
   const env = { ...process.env, SPEC_REGISTRY_YT_URL: auth.url,
     SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0" };
   service = await startService({ configPath, cloneDir: path.join(base, "clone"),
     storeFile: path.join(base, "registry.db"), port: 0, identity, logger: () => {}, env });
-  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project, otherProject]);
   const url = `http://127.0.0.1:${service.server.address().port}/mcp`;
   const tool = async (name, args, token = auth.owner) => {
     const response = await fetch(url, { method: "POST", headers: {

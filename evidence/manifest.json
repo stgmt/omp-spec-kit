@@ -2,7 +2,7 @@
   "schema": "review-evidence@1",
   "provider": "local release, service and DSH Docker E2E measurements",
   "records": "records.md",
-  "sha256": "d38dbe46667c6320a8a38d7899f6acf87a167b5eca08c423937b847923096688",
+  "sha256": "73f5de1e02fae60984f53c3b06ffbfbf59c0fabbe2dcc54ca2621b0e4c6260da",
   "scope": [
     ".claude-plugin/marketplace.json",
     ".github/workflows/release.yml",
