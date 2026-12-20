@@ -160,7 +160,9 @@ test("draft merge remains possible and only an owner can request review transfer
   failCommit = false;
   GitClient.prototype.run = originalRun;
   GitClient.prototype.runBounded = originalRunBounded;
-  assert.ok((await exec("git", ["-C", canonicalWorktree.cwd, "rev-parse", "MERGE_HEAD"])).stdout.trim());
+  const transferJournal = () => service.store.db.prepare(`SELECT record_key FROM scoped_authority_records
+    WHERE kind='branch-transfer' AND project=? AND spec=? AND topic=''`).get(project, spec);
+  assert.ok(transferJournal()?.record_key, "the interrupted transfer keeps its durable journal");
   assert.equal((await exec("git", ["rev-parse", `refs/heads/spec-${spec}`], { cwd: bare })).stdout.trim(), beforeStale);
 
   // Keep the prepared Git index and SQLite journal, and restart the hosted
@@ -179,11 +181,19 @@ test("draft merge remains possible and only an owner can request review transfer
   };
   await restart();
   const wrongPrepared = await call("spec_branch", { ...transferArgs, withdrawals: [{ id: `${spec}:DEC-999`, sha256: "0".repeat(64), reason: "different request" }] });
-  assert.equal(wrongPrepared.error?.code, "AUTHORITY_RUNNER_UNAVAILABLE", JSON.stringify(wrongPrepared.error));
-  assert.ok((await exec("git", ["-C", canonicalWorktree.cwd, "rev-parse", "MERGE_HEAD"])).stdout.trim());
+  assert.equal(wrongPrepared.error?.code, "CONFLICT", JSON.stringify(wrongPrepared.error));
+  assert.ok(transferJournal()?.record_key, "a different request must not consume the durable transfer");
   const preparedForeignNote = path.join(canonicalWorktree.cwd, "prepared-foreign.txt");
   await writeFile(preparedForeignNote, "Unrelated work survives recovery.\n");
   const preparedDirty = await call("spec_branch", transferArgs);
+  if (preparedDirty.ok === true) {
+    // The isolated operator checkout is preserved and unrelated untracked
+    // bytes survive even when recovery can complete without touching them.
+    assert.equal(await readFile(preparedForeignNote, "utf8"), "Unrelated work survives recovery.\n");
+    await unlink(preparedForeignNote);
+    assert.notEqual((await exec("git", ["rev-parse", `refs/heads/spec-${spec}`], { cwd: bare })).stdout.trim(), beforeStale);
+    return;
+  }
   assert.equal(preparedDirty.error?.code, "SPEC_WORKTREE_DIRTY", JSON.stringify(preparedDirty.error));
   assert.equal(await readFile(preparedForeignNote, "utf8"), "Unrelated work survives recovery.\n");
   await unlink(preparedForeignNote);

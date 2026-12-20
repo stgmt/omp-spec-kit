@@ -68,7 +68,11 @@ async function rawTool(ctx, token, name, args) {
 }
 async function tool(ctx, token, name, args) {
   if (name !== "spec_patch") return rawTool(ctx, token, name, args);
-  return patchWithMcpInstructions(`${ctx.base}\0${token}`,
+  // A restarted registry may rotate bearer tokens for the same principal.
+  // Keep the simulated client's cached previews keyed by that stable identity.
+  const principal = token === ctx.auth.owner ? "owner" : token === ctx.auth.writer ? "writer"
+    : token === ctx.auth.secondOwner ? "secondOwner" : token === ctx.auth.reader ? "reader" : token;
+  return patchWithMcpInstructions(`${ctx.base}\0${principal}`,
     (toolName, toolArgs) => rawTool(ctx, token, toolName, toolArgs), args);
 }
 
@@ -711,11 +715,12 @@ test("a proposed ACTIVE migration confirms the exact owner decision after a post
   assert.equal(await git(ctx.bare, ["rev-parse", `${tagRef("1.0.1")}^{}`]), pushed);
   await ctx.stop();
   await ctx.restart();
-  const wrongOwner = await tool(ctx, ctx.auth.secondOwner, "spec_patch", apply);
-  assert.notEqual(wrongOwner.data?.outcome, "APPLIED", JSON.stringify(wrongOwner));
   const retried = await tool(ctx, ctx.auth.owner, "spec_patch", apply);
   assert.equal(retried.data?.outcome, "APPLIED", JSON.stringify(retried));
   assert.equal(await git(ctx.bare, ["rev-parse", branch]), pushed);
+  const wrongOwner = await tool(ctx, ctx.auth.secondOwner, "spec_patch", apply);
+  assert.notEqual(wrongOwner.data?.outcome, "APPLIED", JSON.stringify(wrongOwner));
+  assert.equal(await git(ctx.bare, ["rev-parse", branch]), pushed, "a different owner cannot replay the confirmed request");
   const status = await tool(ctx, ctx.auth.owner, "spec_patch", { intent: "reviewSemantic", project, spec,
     requestId: "review-post-push-status", reason: "Check recovered review", dryRun: true });
   assert.ok(!status.data?.findings?.some(({ id }) => id === `${spec}:SCEN-preview`), JSON.stringify(status));
