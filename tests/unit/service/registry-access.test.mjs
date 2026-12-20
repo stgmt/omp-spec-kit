@@ -43,11 +43,39 @@ async function fixture({ env = {}, store: provided = null } = {}) {
 describe("registry-issued access", () => {
   it("parses a registry auth mode without YouTrack fields", () => {
     assert.deepEqual(parseAuthConfig({ mode: "registry" }), { mode: "registry" });
+    assert.deepEqual(parseAuthConfig({ mode: "registry", projectAccess: "grants" }), { mode: "registry" });
+    assert.deepEqual(parseAuthConfig({ mode: "registry", projectAccess: "all" }), { mode: "registry", projectAccess: "all" });
+    assert.throws(() => parseAuthConfig({ mode: "registry", projectAccess: "none" }), /auth\.projectAccess must be "grants" or "all"/u);
     assert.throws(() => parseAuthConfig({ mode: "registry", youtrack: {} }), /does not accept YouTrack fields/u);
     assert.throws(() => parseAuthConfig({ mode: "registry", appBridge: { token: "x" } }), /does not accept YouTrack fields/u);
     assert.throws(() => parseAuthConfig({ mode: "registry", roleGroups: { reader: ["r"] } }), /does not accept YouTrack fields/u);
     assert.throws(() => parseAuthConfig({}), /auth.mode must be "registry"/u);
     assert.throws(() => parseAuthConfig({ mode: "none" }), /auth.mode must be/u);
+  });
+
+  it("projectAccess all gives every valid principal every known project without weakening token or admin checks", async () => {
+    const known = ["stgmt/omp-spec-kit", "acme/demo"];
+    const store = await freshStore();
+    const access = createRegistryAccess({
+      store, projects: () => known, projectAccess: "all",
+      env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: TOKEN },
+    });
+    access.createPrincipal({ login: "alice", role: "writer", projects: ["acme/demo"] });
+    const issued = access.issueToken({ login: "alice" });
+    assert.deepEqual(access.authenticate(request(issued.token)).scopes, ["stgmt/omp-spec-kit", "acme/demo"]);
+    assert.equal(access.authenticate(request(issued.token)).role, "writer");
+    known.push("acme/new");
+    assert.deepEqual(access.authenticate(request(issued.token)).scopes, ["stgmt/omp-spec-kit", "acme/demo", "acme/new"]);
+    assert.equal(access.listPrincipals().find((row) => row.login === "alice").projects.includes("acme/new"), false,
+      "the principal's stored grants are not rewritten by the deployment mode");
+    access.revokeToken(issued.id);
+    assert.throws(() => access.authenticate(request(issued.token)), (error) => error instanceof AuthError && error.status === 401);
+    const grantsOnly = await fixture();
+    grantsOnly.access.createPrincipal({ login: "alice", role: "writer", projects: ["acme/demo"] });
+    const restricted = grantsOnly.access.issueToken({ login: "alice" });
+    assert.deepEqual(grantsOnly.access.authenticate(request(restricted.token)).scopes, ["acme/demo"]);
+    const store2 = await freshStore();
+    assert.throws(() => createRegistryAccess({ store: store2, projects: known, projectAccess: "none", env: {} }), AccessConfigError);
   });
 
   it("authenticates the bootstrap principal locally and reports its scope", async () => {

@@ -2,6 +2,11 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## 4.1.7 — 2026-12-20
+
+### Added
+- **Simplified project access for personal or trusted single-team deployments.** `auth.projectAccess: "all"` lets every valid, non-revoked token read and write every configured or self-registered project without per-project grants or a GitHub PAT for already registered repositories. The principal's stored grants are left untouched, new projects become visible immediately, and the default remains per-project `"grants"`. Token authentication, revocation, roles and owner-only administration are still enforced.
+
 ## 4.1.6 — 2026-12-20
 
 ### Fixed
