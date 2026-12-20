@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "94a89855ce87dbc52dec3d56e7d4cf130a9d4cf2d21b9c8648e2832e7f804877",
+  "aggregateSha256": "c850c3894b42ba17194efb36c633e8be19e97d6cedb1ad800beb91dee3fd86b7",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -945,8 +945,8 @@
     },
     {
       "path": "src/authoring/proposals.js",
-      "bytes": 114671,
-      "sha256": "c9641beac0ea36a627637cf1c65eecdd51f7443d71dcc7bb52b921f72f6c077c"
+      "bytes": 114678,
+      "sha256": "866ecf584557d91904c1cc01855aa283898ef5ef750ea71223001485139afb1e"
     },
     {
       "path": "src/authoring/proposed-migration-review.js",
@@ -965,8 +965,8 @@
     },
     {
       "path": "src/authoring/service.js",
-      "bytes": 36959,
-      "sha256": "f242ef79eb1d5b4d27ec4e3a8894fe13d399a6c1ee64d2965d55f40bace65838"
+      "bytes": 36979,
+      "sha256": "7b384613ac7f1545968dc209144983ff2e9521851aa5fa8344ad1d97b76642eb"
     },
     {
       "path": "src/authoring/task-reference-links.js",
@@ -1580,8 +1580,8 @@
     },
     {
       "path": "tests/authoring-task-links-review.test.mjs",
-      "bytes": 13804,
-      "sha256": "9bf0e105f9fa239f99ec11e3728df26f9052aec09ba80ba817ec31cf7b442125"
+      "bytes": 13830,
+      "sha256": "20fda6f00ef9c727279f38cd5a6663863d0554201a222488a9af4d97142765da"
     },
     {
       "path": "tests/authoring-task-requirements.test.mjs",
@@ -3080,8 +3080,8 @@
     },
     {
       "path": "tests/service/lib/scoped-service.mjs",
-      "bytes": 4961,
-      "sha256": "eec2aea6d4d7c1c4247dfc2d51eb9b0d2b96b41b3d5a023fee58a968ec2f1a0d"
+      "bytes": 8840,
+      "sha256": "7955912c454454ea9dfb5ac4a38ca4344eee0ba50b5459d66a25a3810494ae87"
     },
     {
       "path": "tests/service/lib/service-kernel-fixture.mjs",
@@ -3125,8 +3125,8 @@
     },
     {
       "path": "tests/service/publish.test.mjs",
-      "bytes": 25295,
-      "sha256": "3dcfd1243f4882b9b5309ce652343d03f2a3b5a391ad2b4382f9a9522ee485a7"
+      "bytes": 32973,
+      "sha256": "f2a4eccca7882baff4d709fb589dc64bcdae5153f1b4edb6d1d4d53376d22778"
     },
     {
       "path": "tests/service/registry-access.test.mjs",

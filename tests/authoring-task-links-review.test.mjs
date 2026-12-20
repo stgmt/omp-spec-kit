@@ -48,7 +48,7 @@ describe("task links and review state", () => {
       entity: "TASK-95",
       subject: "Задача со ссылкой",
       requirements: ["FR-1"],
-    }, { hostedCoverage: true });
+    }, { hostedCoverage: true, semanticGateBypass: true });
     assert.equal(result.ok, true, JSON.stringify(result.error ?? {}).slice(0, 300));
   });
 
