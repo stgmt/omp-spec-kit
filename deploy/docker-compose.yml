@@ -45,6 +45,9 @@ services:
       # Seals per-repository credentials at rest. Required as soon as any
       # binding declares tokenEnv; rotate by re-binding the affected projects.
       SPEC_REGISTRY_SECRETS_KEY: ${SPEC_REGISTRY_SECRETS_KEY:?set SPEC_REGISTRY_SECRETS_KEY to a 32+ character secret}
+      # auth.mode registry only: first-start owner credential (min 16 chars).
+      # Stored hashed; remove from the environment after issuing per-agent tokens.
+      SPEC_REGISTRY_BOOTSTRAP_TOKEN: ${SPEC_REGISTRY_BOOTSTRAP_TOKEN:-}
     volumes:
       - registry-data:/data
       - type: bind

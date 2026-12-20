@@ -35,6 +35,8 @@ import { localIdKind, splitCanonicalId, makeCanonicalId } from "../identity.js";
 import { LOCAL_ID_ROLES } from "../types.js";
 import { parseMarkdownDocument, resolveLinkOutcomes } from "../parsers/markdown.js";
 import { gherkinPairFindings, parseGherkinDocument } from "../parsers/gherkin.js";
+import { parseBpmnDocument } from "../parsers/bpmn.js";
+import { parseDmnDocument } from "../parsers/dmn.js";
 import { resolveReference, endpointAllowed } from "./resolve-edges.js";
 import { checkInvariants } from "./invariants.js";
 
@@ -282,6 +284,22 @@ export function buildKernelGraph({ files, limits: limitsOverride, cancel } = {})
     }
     if (GHERKIN_DOCUMENT_KINDS.includes(entry.documentKind)) {
       parsedByPath.set(entry.row.path, { kind: "GHERKIN", parsed: parseGherkinDocument({
+        path: entry.row.path,
+        specSlug: entry.specSlug,
+        text: entry.text,
+      }) });
+      return;
+    }
+    if (entry.documentKind === "BPMN_PROCESS") {
+      parsedByPath.set(entry.row.path, { kind: "BPMN", parsed: parseBpmnDocument({
+        path: entry.row.path,
+        specSlug: entry.specSlug,
+        text: entry.text,
+      }) });
+      return;
+    }
+    if (entry.documentKind === "DMN_DECISIONS") {
+      parsedByPath.set(entry.row.path, { kind: "DMN", parsed: parseDmnDocument({
         path: entry.row.path,
         specSlug: entry.specSlug,
         text: entry.text,
@@ -951,6 +969,84 @@ function assembleDefinitionOccurrences(entry, holder, definitionOccurrences, gro
     return;
   }
 
+  if (holder.kind === "BPMN") {
+    for (const diagnostic of holder.parsed.diagnostics) {
+      diagnostics.push(makeDiagnostic({ ...diagnostic, span: withPath(diagnostic.span) }));
+    }
+    const traceCounts = new Map();
+    for (const trace of holder.parsed.traces) {
+      traceCounts.set(trace.elementId, (traceCounts.get(trace.elementId) ?? 0) + 1);
+    }
+    for (const element of holder.parsed.elements) {
+      const canonicalId = `${specSlug}:${element.id}`;
+      pushCandidate(
+        definitionOccurrences,
+        groups,
+        { path: docPath, startOffset: element.span.startOffset, ordinal: definitionOccurrences.length },
+        {
+          occurrenceId: "",
+          specSlug,
+          localId: element.id,
+          canonicalId,
+          nodeKind: "BPMN_ELEMENT",
+          title: element.name ?? element.id,
+          body: "",
+          span: withPath(element.span),
+          attributes: {
+            elementType: element.elementType,
+            name: element.name,
+            flowSource: element.flowSource,
+            flowTarget: element.flowTarget,
+            condition: element.condition ?? null,
+            traceCount: traceCounts.get(element.id) ?? 0,
+          },
+          outcome: "PENDING",
+          diagnosticIds: [],
+          documentKind: entry.documentKind,
+        },
+        canonicalId,
+      );
+    }
+    return;
+  }
+
+  if (holder.kind === "DMN") {
+    for (const diagnostic of holder.parsed.diagnostics) {
+      diagnostics.push(makeDiagnostic({ ...diagnostic, span: withPath(diagnostic.span) }));
+    }
+    for (const table of holder.parsed.tables) {
+      const canonicalId = `${specSlug}:${table.localId}`;
+      pushCandidate(
+        definitionOccurrences,
+        groups,
+        { path: docPath, startOffset: table.span.startOffset, ordinal: definitionOccurrences.length },
+        {
+          occurrenceId: "",
+          specSlug,
+          localId: table.localId,
+          canonicalId,
+          nodeKind: "DECISION_TABLE",
+          title: table.name ?? table.localId,
+          body: "",
+          span: withPath(table.span),
+          attributes: {
+            name: table.name,
+            hitPolicy: table.hitPolicy,
+            explicitHitPolicy: table.explicitHitPolicy,
+            rules: table.ruleCount,
+            inputs: table.inputs,
+            outputs: table.outputs,
+            decisionId: table.decisionId,
+          },
+          outcome: "PENDING",
+          diagnosticIds: [],
+          documentKind: entry.documentKind,
+        },
+        canonicalId,
+      );
+    }
+    return;
+  }
   if (holder.kind === "YAML") return;
 
   // Gherkin Rule and Scenario definitions share the duplicate election.
@@ -969,6 +1065,26 @@ function assembleDefinitionOccurrences(entry, holder, definitionOccurrences, gro
       body: rule.body, span: withPath(rule.span), attributes: rule.attributes,
       outcome: "PENDING", diagnosticIds: [], documentKind: entry.documentKind,
     }, canonicalId);
+    if (rule.kind === "USE_CASE") {
+      for (const [branchId, values] of Object.entries(rule.attributes.outcomes ?? {})) {
+        const branchLocalId = `${rule.localId}#${branchId}`;
+        const branchCanonicalId = `${specSlug}:${branchLocalId}`;
+        pushCandidate(definitionOccurrences, groups, { path: docPath, startOffset: rule.span.startOffset, canonicalId: branchCanonicalId }, {
+          specSlug, localId: branchLocalId, canonicalId: branchCanonicalId, nodeKind: "BRANCH",
+          title: branchId, body: "", span: withPath(rule.span),
+          attributes: {
+            caseId: rule.localId,
+            branchId,
+            // Branch declaration order: id | decision step | condition | observed outcome | exit.
+            decision: values[0] ?? null,
+            condition: values[1] ?? null,
+            outcome: values[2] ?? null,
+            exit: values[3] ?? null,
+          },
+          outcome: "PENDING", diagnosticIds: [], documentKind: entry.documentKind,
+        }, branchCanonicalId);
+      }
+    }
   }
   for (const scenario of holder.parsed.scenarios) {
     const localId = scenario.localId;
@@ -1117,6 +1233,57 @@ function collectReferences(parsedByPath, usableEntries, definitionOccurrences, n
             specSlug: entry.specSlug,
           });
         }
+      }
+    } else if (holder.kind === "BPMN") {
+      for (const element of holder.parsed.elements) {
+        const canonicalId = `${entry.specSlug}:${element.id}`;
+        if (!nodeById.has(canonicalId)) continue;
+        pending.push({
+          rank: 0,
+          startOffset: element.span.startOffset,
+          sourceCanonicalId: documentCanonicalId,
+          rawTarget: canonicalId,
+          requestedEdgeType: "DECLARES",
+          span: element.span,
+          specSlug: entry.specSlug,
+        });
+      }
+      for (const trace of holder.parsed.traces) {
+        const sourceCanonicalId = `${entry.specSlug}:${trace.elementId}`;
+        if (!nodeById.has(sourceCanonicalId)) continue;
+        let rawTarget = trace.ref;
+        const rowMatch = /^([a-z0-9]+(?:-[a-z0-9]+)*):(DMN-[1-9][0-9]*)#R([1-9][0-9]*)$/u.exec(rawTarget);
+        if (rowMatch) {
+          const tableCanonicalId = `${rowMatch[1]}:${rowMatch[2]}`;
+          const tableNode = nodeById.get(tableCanonicalId);
+          const rowNumber = Number(rowMatch[3]);
+          if (tableNode && rowNumber >= 1 && rowNumber <= (tableNode.attributes.rules ?? 0)) {
+            rawTarget = tableCanonicalId;
+          }
+        }
+        pending.push({
+          rank: 4,
+          startOffset: trace.span.startOffset,
+          sourceCanonicalId,
+          rawTarget,
+          requestedEdgeType: "BPMN_TRACE",
+          span: trace.span,
+          specSlug: entry.specSlug,
+        });
+      }
+    } else if (holder.kind === "DMN") {
+      for (const table of holder.parsed.tables) {
+        const canonicalId = `${entry.specSlug}:${table.localId}`;
+        if (!nodeById.has(canonicalId)) continue;
+        pending.push({
+          rank: 0,
+          startOffset: table.span.startOffset,
+          sourceCanonicalId: documentCanonicalId,
+          rawTarget: canonicalId,
+          requestedEdgeType: "DECLARES",
+          span: table.span,
+          specSlug: entry.specSlug,
+        });
       }
     }
 

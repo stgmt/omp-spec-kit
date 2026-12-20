@@ -1,5 +1,5 @@
 /**
- * Register the three bundled guidance skills from the package at load time.
+ * Register the bundled guidance skills from the package at load time.
  *
  * The bodies are read from the installed package, so a package upgrade changes
  * the instructions without leaving a stale copy in `~/.agents/skills`. Raw
@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mapToolNamesInText } from "./tool-names.js";
 
-export const SKILL_NAMES = Object.freeze(["spec-inventory", "spec-elicitation", "engineering-anti-bike"]);
+export const SKILL_NAMES = Object.freeze(["spec-inventory", "spec-elicitation", "engineering-anti-bike", "bpmn-process-authoring"]);
 const packageRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 function unquote(value) {

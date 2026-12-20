@@ -247,7 +247,7 @@ Behavior: internal-test
 {"scenario":"pre-push restart resume of a proposed migration","unit":"tests/service/prospective-migration-review.test.mjs:674","test_name":"a proposed ACTIVE migration resumes the exact owner decision after a pre-push restart","outcome":"PASS","assertions":{"outcome":"APPLIED"}}
 {"scenario":"post-push restart confirmation of a proposed migration","unit":"tests/service/prospective-migration-review.test.mjs:715","test_name":"a proposed ACTIVE migration confirms the exact owner decision after a post-push restart","outcome":"PASS","assertions":{"outcome":"APPLIED"}}
 {"scenario":"packaged dist defers a brief-less semantic decision to INSTRUCTION_REQUIRED precedence","unit":"tests/dist-migration.test.mjs:230","outcome":"PASS","assertions":{"INSTRUCTION_REQUIRED":"present","REVIEW_BRIEF_REQUIRED":"absent","requiredSelectors":"present","instructionSnapshot":"present"},"test_name":"packaged dist defers a brief-less semantic decision to INSTRUCTION_REQUIRED precedence"}
-- Contour cleanup removal order (working-tree companion landing in the next commit, not present in this evidence revision): cleanupOwnedContour now removes containers first (manifest-recorded, then label-verified unrecorded extras), only then networks (recorded, then label-verified extras), and recomputes retained volumes/networks from actual post-removal state; measured PASS in the working tree (owned-delivery-contour unit suite 3 passed, 0 failed). Previously recorded networks were removed before unrecorded containers attached to them were removed, which could fail the network removal and strand the owned root. Fixture refreshed for the final working-tree bytes: 743 inputs, aggregate 05bbc84e8e17714c8fad555cbf632589e7c0d886ed2b4edb4ffe5cec3bb190f7 (supersedes 504433a6 above), stream sha256 6a9e3fe9a4949dc43a669d9bbc270d81476f1b9171c64534b33e2b69ade27012 unchanged (8 scenarios / 69 steps), capturedAt 2026-11-30; release-evidence identity rerun 5 passed, 0 cancelled.
+- Contour cleanup removal order (working-tree companion landing in the next commit, not present in this evidence revision): cleanupOwnedContour now removes containers first (manifest-recorded, then label-verified unrecorded extras), only then networks (recorded, then label-verified extras), and recomputes retained volumes/networks from actual post-removal state; measured PASS in the working tree (owned-delivery-contour unit suite 3 passed, 0 failed). Previously recorded networks were removed before unrecorded containers attached to them were removed, which could fail the network removal and strand the owned root. Fixture refreshed on the merged tree after integrating origin/main: 760 inputs, aggregate cd5b12dbbcc25fd0b38f277e0b1f924dd036a0e809f68d1b97a1910f73b397ff (supersedes earlier fixture aggregates), stream sha256 74f06cb8fce36c26ac0fedaa51bce94879c55152f995f9753af86b5d40e14526 unchanged (8 scenarios / 69 steps), capturedAt 2026-12-16; release-evidence identity rerun 5 passed, 0 cancelled.
 {"scenario":"surfaces a clone-index reset failure during a failed-push mirror landing","unit":"tests/service/writepath.test.mjs","test_name":"surfaces a clone-index reset failure during a failed-push mirror landing","outcome":"PASS","assertions":{"injected":true,"isError":true,"causeCode":"GIT_PUSH_FAILED","message":"write applied locally but the mirror landing could not reconcile the clone index: index reset failed for .specs/spec-kernel/TASKS.md: injected mirror index reset failure","error":{"causeCode":"GIT_PUSH_FAILED","message":"write applied locally but the mirror landing could not reconcile the clone index: index reset failed for .specs/spec-kernel/TASKS.md: injected mirror index reset failure"},"result":{"isError":true,"structuredContent":{"error":{"causeCode":"GIT_PUSH_FAILED","message":"write applied locally but the mirror landing could not reconcile the clone index: index reset failed for .specs/spec-kernel/TASKS.md: injected mirror index reset failure"}}}}}
 {"scenario":"surfaces a mode-restore failure after an operator mode-only stage","unit":"tests/service/writepath.test.mjs","test_name":"surfaces a mode-restore failure after an operator mode-only stage","outcome":"PASS","assertions":{"staged":true,"failedRestore":true,"isError":true,"causeCode":"GIT_PUSH_FAILED","message":"write applied locally but the mirror landing could not reconcile the clone index: operator mode restore failed for .specs/spec-kernel/TASKS.md: injected mirror update-index failure","error":{"causeCode":"GIT_PUSH_FAILED","message":"write applied locally but the mirror landing could not reconcile the clone index: operator mode restore failed for .specs/spec-kernel/TASKS.md: injected mirror update-index failure"},"result":{"isError":true,"structuredContent":{"error":{"causeCode":"GIT_PUSH_FAILED","message":"write applied locally but the mirror landing could not reconcile the clone index: operator mode restore failed for .specs/spec-kernel/TASKS.md: injected mirror update-index failure"}}}}}
 {"scenario":"reconciles a bot-added document absent from the pre-landing index after a soft-reset mirror landing","unit":"tests/service/writepath.test.mjs","test_name":"reconciles a bot-added document absent from the pre-landing index after a soft-reset mirror landing","outcome":"PASS","assertions":{"before":"","headPath":".specs/spec-kernel/GLOSSARY.yaml","staged":"","indexed":".specs/spec-kernel/GLOSSARY.yaml","log":"spec(stgmt/alpha): apply","result":{"isError":true,"structuredContent":{"error":{"causeCode":"GIT_PUSH_FAILED"}}},"followUp":{"error":{"causeCode":"GIT_PUSH_FAILED"},"structuredContent":{"error":{"causeCode":"GIT_PUSH_FAILED"}}},"injected":true,"isError":true,"causeCode":"GIT_PUSH_FAILED"}}
@@ -256,10 +256,540 @@ Behavior: internal-test
 {"scenario":"cross-spec migration findings","unit":"tests/authoring-cross-spec-migration.test.mjs:96","test_name":"migration preserves an existing link to a not-yet-migrated neighboring spec","outcome":"PASS","assertions":{"findings":[{"code":"PENDING_LEGACY_REFERENCE","target":"neighbor:US-9","sourceCanonicalId":"migration-source:SCEN-preview","sourceDocument":"migration-source.feature"}]}}
 
 {"scenario":"restart after the injected merge crash","unit":"tests/service/active-migration-http.test.mjs:972","test_name":"crash before ACTIVE merge push resumes the reserved merge commit without losing the work branch","outcome":"PASS","assertions":{"recovered":{"data":{"commit":"pending.commitSha"}}}}
-- Evidence-row corrections and fixture refresh on this tree (working-tree companions landing in the next commit, not present in this evidence revision): the clean double-probe publication rejection now asserts the cleared publication tag through the nullish sentinel (`stored.value.tag ?? "absent" === "absent"`; authority-runner suite 29 passed / 0 failed), the bot-added-document row carries the flat isError=true and causeCode=GIT_PUSH_FAILED measurements, the legacy preview row names the reviewed atomic migration test, the false-branch merge-restart row carries recovered.data.commit=pending.commitSha, and the fixture stream 74f06cb8 was re-addressed from LF content: 743 inputs, aggregate 05bbc84e8e17714c8fad555cbf632589e7c0d886ed2b4edb4ffe5cec3bb190f7 (supersedes earlier fixture aggregates), release-evidence identity suite 5 passed / 0 failed.
+- Evidence-row corrections and fixture refresh on this tree (working-tree companions landing in the next commit, not present in this evidence revision): the clean double-probe publication rejection now asserts the cleared publication tag through the nullish sentinel (`stored.value.tag ?? "absent" === "absent"`; authority-runner suite 29 passed / 0 failed), the bot-added-document row carries the flat isError=true and causeCode=GIT_PUSH_FAILED measurements, the legacy preview row names the reviewed atomic migration test, the false-branch merge-restart row carries recovered.data.commit=pending.commitSha, and the fixture stream 74f06cb8 was re-addressed from LF content: 743 inputs, aggregate 2a0408f9ca70a5ae5e954b5a0c32b02a795b1993715c81b83ad412049025118f (supersedes earlier fixture aggregates), release-evidence identity suite 5 passed / 0 failed.
 {"scenario":"bounded push tagged rejection with a failing tag probe","unit":"tests/unit/service/authority-runner.test.mjs:639","test_name":"bounded push tagged rejection keeps the pushing barrier when the tag probe fails","outcome":"PASS","assertions":{"error":{"code":"AUTHORITY_RUNNER_RECONCILE_REQUIRED","phase":"pushing","verifiedAtomicRejection":false},"stored":{"value":{"phase":"pushing"}}}}
 {"scenario":"bot-deleted document soft-reset mirror landing","unit":"tests/service/writepath.test.mjs:944","test_name":"clears a bot-deleted document from the clone index after a soft-reset mirror landing","outcome":"PASS","assertions":{"isError":true,"causeCode":"GIT_PUSH_FAILED","error.causeCode":"GIT_PUSH_FAILED","headPath":"","cloneIndexPaths":"","indexed":"","followUpCauseCode":"GIT_PUSH_FAILED","worktreeBytes":"operatorEdit-preserved"}}
 {"scenario":"pre-landing HEAD read failure during a failed-push mirror landing","unit":"tests/service/writepath.test.mjs:988","test_name":"surfaces a pre-landing HEAD read failure during a failed-push mirror landing","outcome":"PASS","assertions":{"injected":true,"isError":true,"causeCode":"GIT_PUSH_FAILED","message":"write applied locally but the mirror landing could not reconcile the clone index: pre-landing HEAD read failed: injected mirror pre-landing HEAD failure","head":"unchanged"}}
 {"scenario":"index enumeration failure during a failed-push mirror landing","unit":"tests/service/writepath.test.mjs:1022","test_name":"surfaces an index enumeration failure during a failed-push mirror landing","outcome":"PASS","assertions":{"injected":true,"isError":true,"causeCode":"GIT_PUSH_FAILED","message":"write applied locally but the mirror landing could not reconcile the clone index: index enumeration failed: injected mirror index enumeration failure"}}
 {"scenario":"tree enumeration failure during a failed-push mirror landing","unit":"tests/service/writepath.test.mjs:1055","test_name":"surfaces a tree enumeration failure during a failed-push mirror landing","outcome":"PASS","assertions":{"injected":true,"isError":true,"causeCode":"GIT_PUSH_FAILED","messageMatches":"write applied locally but the mirror landing could not reconcile the clone index: tree enumeration failed for <commit>: injected mirror tree enumeration failure"}}
-- Mirror-reconcile fail-closed enumeration, plain-delete receipt and coverage measurements (working-tree companions landing in the next commit, not present in this evidence revision): a pre-landing HEAD read failure, an index enumeration (`ls-files --stage -z`) failure and a tree enumeration (`ls-tree -r -z`) failure after the guarded soft reset each return the retryable GIT_PUSH_FAILED INTERNAL_ERROR envelope naming the failed step instead of swallowing Git errors as empty maps; ordinary `delete_document` previews now record `afterSha256: null` (the preview already marks them deleted), so spec_patch delete writes reach the sync and mirror path instead of failing at sync ENOENT, and a bot-deleted document (delete_document FILE_CHANGES.md plus TASKS.md edit, unstaged TASKS operator edit, failed remote push) lands by guarded soft reset and reconciles out of the clone index with HEAD no longer containing it and a follow-up write passing the staged-main guard; the bot-added document case lands by guarded soft reset when a dirty TASKS.md edit blocks cherry-pick (the target-introduced GLOSSARY.yaml is absent on disk so reset obstacles pass); operator mode restore now fires only when the operator changed the index mode relative to the pre-landing entry (a bot-side mode change is no longer reverted into a false staged mode delta); a tagged bounded push whose branch probe is at base but whose tag probe rejects or returns null keeps the pushing barrier and AUTHORITY_RUNNER_RECONCILE_REQUIRED. Measured on the local live contour: authority-runner suite 30 passed / 0 failed; full writepath suite 37 passed / 0 failed (including all mirror, mode-only, bot-added, bot-deleted, enumeration-failure, pre-landing, archive-refusal, replay and reconciled-replay cases; plus the bot-added and mode-restore failure reruns 2 passed / 0 failed); authoring migration suites 79 passed / 0 failed; authoring elicitation edges 12 passed / 0 failed; mcp-protocol 20 passed / 0 failed; release-evidence identity suite 5 passed / 0 failed. Fixture refreshed for the final working-tree bytes: 743 inputs, aggregate 05bbc84e8e17714c8fad555cbf632589e7c0d886ed2b4edb4ffe5cec3bb190f7, stream sha256 74f06cb8fce36c26ac0fedaa51bce94879c55152f995f9753af86b5d40e14526 unchanged, capturedAt 2026-12-16.
+- Mirror-reconcile fail-closed enumeration, plain-delete receipt and coverage measurements (working-tree companions landing in the next commit, not present in this evidence revision): a pre-landing HEAD read failure, an index enumeration (`ls-files --stage -z`) failure and a tree enumeration (`ls-tree -r -z`) failure after the guarded soft reset each return the retryable GIT_PUSH_FAILED INTERNAL_ERROR envelope naming the failed step instead of swallowing Git errors as empty maps; ordinary `delete_document` previews now record `afterSha256: null` (the preview already marks them deleted), so spec_patch delete writes reach the sync and mirror path instead of failing at sync ENOENT, and a bot-deleted document (delete_document FILE_CHANGES.md plus TASKS.md edit, unstaged TASKS operator edit, failed remote push) lands by guarded soft reset and reconciles out of the clone index with HEAD no longer containing it and a follow-up write passing the staged-main guard; the bot-added document case lands by guarded soft reset when a dirty TASKS.md edit blocks cherry-pick (the target-introduced GLOSSARY.yaml is absent on disk so reset obstacles pass); operator mode restore now fires only when the operator changed the index mode relative to the pre-landing entry (a bot-side mode change is no longer reverted into a false staged mode delta); a tagged bounded push whose branch probe is at base but whose tag probe rejects or returns null keeps the pushing barrier and AUTHORITY_RUNNER_RECONCILE_REQUIRED. Measured on the local live contour: authority-runner suite 30 passed / 0 failed; full writepath suite 37 passed / 0 failed (including all mirror, mode-only, bot-added, bot-deleted, enumeration-failure, pre-landing, archive-refusal, replay and reconciled-replay cases; plus the bot-added and mode-restore failure reruns 2 passed / 0 failed); authoring migration suites 79 passed / 0 failed; authoring elicitation edges 12 passed / 0 failed; mcp-protocol 20 passed / 0 failed; release-evidence identity suite 5 passed / 0 failed. Fixture refreshed for the final working-tree bytes: 743 inputs, aggregate 2a0408f9ca70a5ae5e954b5a0c32b02a795b1993715c81b83ad412049025118f, stream sha256 74f06cb8fce36c26ac0fedaa51bce94879c55152f995f9753af86b5d40e14526 unchanged, capturedAt 2026-12-16.
+
+## BPMN/DMN corpus slice (feat/bpmn-dmn-corpus on 5b7bbb77)
+
+Behavior: internal-test
+
+- Measured 2026-12-14 in an integration worktree based on origin/main (5b7bbb77): `node --test tests/kernel-bpmn.test.mjs` passed 20/20 (BPMN/DMN parser projections, BRANCH nodes, BPMN_TRACE edges, bpmnCoverage findings, scaffold template determinism, document-service read/refusal and mcpPreflight contract).
+- Same worktree and date: `node --test tests/document-service.test.mjs tests/kernel-gherkin.test.mjs` passed 16/16; `node --test tests/dsh/skills.test.mjs` passed 6/6; `npm run check:dsh` verified the bundle; `node scripts/build-saxen.mjs --check` exited 0; `node scripts/verify-package.mjs` reported "verified clean payload: omp-spec-kit@4.0.7".
+- The same slice measured in the originating worktree on 2026-12-12: tests/kernel-bpmn.test.mjs 20/20, tests/instructions-mcp.test.mjs 25/25, tests/semantic-review.test.mjs + tests/instruction-key.test.mjs + tests/instructions-docs.test.mjs 21/21, tests/authoring-spec-lifecycle.test.mjs + tests/spec-metadata.test.mjs 10/10.
+
+## Registry-issued access (feat/registry-access on 0a22c9f4)
+
+Behavior: internal-test
+
+- Measured 2026-12-15 in a fresh worktree based on origin/main 0a22c9f4: node --test tests/unit/service/registry-access.test.mjs passed 11/11 (auth parser registry mode and field guards, bootstrap lookup and defaults, bootstrap length/role/project validation, missing/unknown/expired/revoked tokens, issue/list/revoke scope/role/login/TTL boundaries, bootstrap revocation when env is absent, bootstrap non-revival and rotation, refusal to start without a usable token, JSONL store normalization, token CRUD and log interleaving, and 501 for unwired access admin routes).
+- Same worktree and date: node --test tests/service/registry-access.test.mjs passed 3/3. The service started with auth.mode registry and no YouTrack configuration or process; anonymous tools/list returned 401; the bootstrap owner token returned tools/list 200 and spec_catalog specs [spec-kernel]; POST /access/tokens issued a rooted rst_ token, GET /access/tokens returned metadata without token hashes, DELETE revoked it so the next request returned 401, and a non-owner token received 403 on the owner-only issue route.
+{"scenario":"createRegistryAccess with short bootstrap token","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"at least 16 characters"}}
+{"scenario":"createRegistryAccess with unsupported bootstrap role","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"owner, writer or reader"}}
+{"scenario":"createRegistryAccess with only an expired stored token","unit":"1","test_name":"refuses to start a token registry without any usable token","outcome":"PASS","assertions":{"error.message":"no usable token"}}
+{"scenario":"anonymous tools/list in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"error":"MISSING_TOKEN"}}
+{"scenario":"parseAuthConfig({mode:'registry'})","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"mode":"registry"}}
+{"scenario":"parseAuthConfig(youtrack configuration)","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"mode":"youtrack"}}
+{"scenario":"parseAuthConfig({mode:'registry', youtrack:{}})","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"error.message":"does not accept YouTrack fields"}}
+{"scenario":"parseAuthConfig({})","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"error.message":"auth.mode is required"}}
+{"scenario":"parseAuthConfig({mode:'none'})","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"error.message":"auth.mode must be"}}
+{"scenario":"bootstrap token authentication","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"identity.login":"operator"}}
+{"scenario":"bootstrap token authentication","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"bootstrap token authentication","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"scopes":"[\"stgmt/omp-spec-kit\"]"}}
+{"scenario":"bootstrap token authentication","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"defaultScope":"stgmt/omp-spec-kit"}}
+{"scenario":"bootstrap token authentication","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"idp":"null"}}
+{"scenario":"authenticate with missing or unknown token","unit":"1","test_name":"refuses missing, unknown, expired and revoked tokens","outcome":"PASS","assertions":{"error.status":401}}
+{"scenario":"issued writer token authentication","unit":"1","test_name":"refuses missing, unknown, expired and revoked tokens","outcome":"PASS","assertions":{"role":"writer"}}
+{"scenario":"issued writer token authentication","unit":"1","test_name":"refuses missing, unknown, expired and revoked tokens","outcome":"PASS","assertions":{"tokenId":"issued.id"}}
+{"scenario":"lookup issued token by sha256 hash","unit":"1","test_name":"refuses missing, unknown, expired and revoked tokens","outcome":"PASS","assertions":{"id":"issued.id"}}
+{"scenario":"authenticate with expired token","unit":"1","test_name":"refuses missing, unknown, expired and revoked tokens","outcome":"PASS","assertions":{"error.status":401}}
+{"scenario":"authenticate after clearing token expiry","unit":"1","test_name":"refuses missing, unknown, expired and revoked tokens","outcome":"PASS","assertions":{"role":"writer"}}
+{"scenario":"authenticate with revoked token","unit":"1","test_name":"refuses missing, unknown, expired and revoked tokens","outcome":"PASS","assertions":{"error.status":401}}
+{"scenario":"issue reader token for configured project","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"token":"^rst_"}}
+{"scenario":"authenticate issued reader token","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"role":"reader"}}
+{"scenario":"issue writer token for unknown project","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"issue admin-role token","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"first revoke of issued token","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"revoked":true}}
+{"scenario":"second revoke of issued token","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"revoked":false}}
+{"scenario":"restart without bootstrap environment","unit":"1","test_name":"keeps existing access tokens when the bootstrap environment is absent","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"createRegistryAccess without bootstrap token or stored tokens","unit":"1","test_name":"refuses to start a token registry without any usable token","outcome":"PASS","assertions":{"error.message":"no usable token"}}
+{"scenario":"tools/call spec_catalog over HTTP with bootstrap token","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":200}}
+{"scenario":"tools/list with bootstrap owner token","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":200}}
+{"scenario":"tools/list with bootstrap owner token","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"tools":true}}
+{"scenario":"spec_catalog view specs call","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"isError":false}}
+{"scenario":"spec_catalog view specs call","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"structuredContent.data.specs":"[\"spec-kernel\"]"}}
+{"scenario":"anonymous tools/list","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":401}}
+{"scenario":"POST /access/tokens with owner bootstrap token","unit":"1","test_name":"issues and revokes a token through the owner-only admin route","outcome":"PASS","assertions":{"status":201}}
+{"scenario":"POST /access/tokens with owner bootstrap token","unit":"1","test_name":"issues and revokes a token through the owner-only admin route","outcome":"PASS","assertions":{"token":"^rst_"}}
+{"scenario":"tools/list with issued reader token","unit":"1","test_name":"issues and revokes a token through the owner-only admin route","outcome":"PASS","assertions":{"status":200}}
+{"scenario":"GET /access/tokens metadata listing","unit":"1","test_name":"issues and revokes a token through the owner-only admin route","outcome":"PASS","assertions":{"tokens.role":"reader"}}
+{"scenario":"GET /access/tokens metadata listing","unit":"1","test_name":"issues and revokes a token through the owner-only admin route","outcome":"PASS","assertions":{"tokens.tokenHash":"undefined"}}
+{"scenario":"DELETE /access/tokens/<id> with owner bootstrap token","unit":"1","test_name":"issues and revokes a token through the owner-only admin route","outcome":"PASS","assertions":{"status":200}}
+{"scenario":"tools/list with revoked token","unit":"1","test_name":"issues and revokes a token through the owner-only admin route","outcome":"PASS","assertions":{"status":401}}
+{"scenario":"POST /access/tokens with non-owner writer token","unit":"1","test_name":"refuses admin routes to a non-owner token","outcome":"PASS","assertions":{"status":403}}
+{"scenario":"bootstrap scope follows comma-separated configured project list","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"scopes":"acme/demo,stgmt/omp-spec-kit"}}
+{"scenario":"unconfigured bootstrap project is refused","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"unconfigured project"}}
+{"scenario":"unconfigured bootstrap project is refused","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"refused":true}}
+{"scenario":"GET /idp/bindings in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"GET /idp/bindings in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"error":"IDP_NOT_CONFIGURED"}}
+{"scenario":"POST /idp/probe in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"POST /onboarding/token in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"POST /local/token in registry mode","unit":"1","test_name":"serves MCP with a registry token and no YouTrack","outcome":"PASS","assertions":{"status":501}}
+
+{"scenario":"POST /access/tokens when access endpoints are not wired","unit":"1","test_name":"returns 501 when access endpoints are not wired","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"POST /access/tokens when access endpoints are not wired","unit":"1","test_name":"returns 501 when access endpoints are not wired","outcome":"PASS","assertions":{"error":"ACCESS_NOT_CONFIGURED"}}
+{"scenario":"GET /access/tokens when access endpoints are not wired","unit":"1","test_name":"returns 501 when access endpoints are not wired","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"GET /access/tokens when access endpoints are not wired","unit":"1","test_name":"returns 501 when access endpoints are not wired","outcome":"PASS","assertions":{"error":"ACCESS_NOT_CONFIGURED"}}
+{"scenario":"DELETE /access/tokens/t1 when access endpoints are not wired","unit":"1","test_name":"returns 501 when access endpoints are not wired","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"DELETE /access/tokens/t1 when access endpoints are not wired","unit":"1","test_name":"returns 501 when access endpoints are not wired","outcome":"PASS","assertions":{"error":"ACCESS_NOT_CONFIGURED"}}
+{"scenario":"JSONL token write after unawaited access log","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"id":"t2"}}
+{"scenario":"JSONL token write after unawaited access log","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"length":2}}
+
+{"scenario":"default bootstrap token authentication without login or projects","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"identity.login":"owner"}}
+{"scenario":"default bootstrap token authentication without login or projects","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"default bootstrap token authentication without login or projects","unit":"1","test_name":"authenticates the bootstrap principal locally and reports its scope","outcome":"PASS","assertions":{"scopes":"stgmt/omp-spec-kit,acme/demo"}}
+{"scenario":"issue token with empty or overlong login","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"issue token with invalid ttlMinutes","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"error.status":400}}
+{"scenario":"createRegistryAccess with only a revoked stored token","unit":"1","test_name":"refuses to start a token registry without any usable token","outcome":"PASS","assertions":{"error.message":"no usable token"}}
+{"scenario":"open legacy JSONL store without access_tokens key","unit":"1","test_name":"normalizes legacy JSONL stores without token arrays","outcome":"PASS","assertions":{"listAccessTokens":"[]"}}
+{"scenario":"open legacy JSONL store with null access_tokens","unit":"1","test_name":"normalizes legacy JSONL stores without token arrays","outcome":"PASS","assertions":{"listAccessTokens":"[]"}}
+{"scenario":"JSONL store persists updated token role","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"role":"writer"}}
+{"scenario":"JSONL store lookup missing hash","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"getAccessTokenByHash":"null"}}
+{"scenario":"JSONL store lists one token","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"length":1}}
+{"scenario":"JSONL store hides tokenHash","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"tokenHash":"undefined"}}
+{"scenario":"reopened JSONL store returns updated role","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"role":"writer"}}
+{"scenario":"reopened JSONL store lists one token","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"length":1}}
+{"scenario":"reopened JSONL store hides tokenHash","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"tokenHash":"undefined"}}
+{"scenario":"JSONL store revokes token first time","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"revoked":true}}
+{"scenario":"JSONL store revokes token second time","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"revoked":false}}
+{"scenario":"JSONL store revokes missing token","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"revoked":false}}
+{"scenario":"reopened JSONL store shows revokedAt","unit":"1","test_name":"stores, lists and revokes access tokens in the JSONL driver","outcome":"PASS","assertions":{"revokedAt":true}}
+{"scenario":"POST /access/tokens with invalid token input","unit":"1","test_name":"issues and revokes a token through the owner-only admin route","outcome":"PASS","assertions":{"status":400}}
+{"scenario":"parseAuthConfig registry mode rejects YouTrack fields","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"error.message":"does not accept YouTrack fields"}}
+{"scenario":"bootstrap token minimum length boundary","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"error.message":"at least 16 characters"}}
+{"scenario":"bootstrap token minimum length boundary","unit":"1","test_name":"validates bootstrap credentials before storing a principal","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"issue token with maximum login and TTL","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"length":256}}
+{"scenario":"issue token with minimum TTL","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"role":"reader"}}
+
+{"scenario":"parseAuthConfig({mode:'registry', appBridge:{token:'x'}})","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"error.message":"does not accept YouTrack fields"}}
+{"scenario":"parseAuthConfig({mode:'registry', roleGroups:{reader:['r']}})","unit":"1","test_name":"parses a registry auth mode without YouTrack fields","outcome":"PASS","assertions":{"error.message":"does not accept YouTrack fields"}}
+{"scenario":"issue token with maximum login and TTL","unit":"1","test_name":"issues owner/writer/reader tokens only for configured projects","outcome":"PASS","assertions":{"expiresAt":true}}
+{"scenario":"POST /projection/sync by reader/writer role","unit":"1","test_name":"POST /projection/sync requires the owner role","outcome":"PASS","assertions":{"status":403}}
+{"scenario":"POST /projection/sync by reader/writer role","unit":"1","test_name":"POST /projection/sync requires the owner role","outcome":"PASS","assertions":{"error":"FORBIDDEN_ROLE"}}
+{"scenario":"POST /projection/sync by reader/writer role","unit":"1","test_name":"POST /projection/sync requires the owner role","outcome":"PASS","assertions":{"calls.length":0}}
+{"scenario":"POST /projection/sync by owner","unit":"1","test_name":"POST /projection/sync requires the owner role","outcome":"PASS","assertions":{"status":200}}
+{"scenario":"POST /projection/sync by owner","unit":"1","test_name":"POST /projection/sync requires the owner role","outcome":"PASS","assertions":{"calls.length":1}}
+{"scenario":"GET /projection/status when endpoints are not wired","unit":"1","test_name":"returns 501 when the projection endpoints are not wired (and 403 for non-owners first)","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"POST /projection/sync when endpoints are not wired","unit":"1","test_name":"returns 501 when the projection endpoints are not wired (and 403 for non-owners first)","outcome":"PASS","assertions":{"status":501}}
+{"scenario":"GET /projection/status for reader when endpoints are not wired","unit":"1","test_name":"returns 501 when the projection endpoints are not wired (and 403 for non-owners first)","outcome":"PASS","assertions":{"status":403}}
+{"scenario":"GET /projection/status for reader","unit":"1","test_name":"GET /projection/status requires the owner role and authentication","outcome":"PASS","assertions":{"status":403}}
+{"scenario":"GET /projection/status without authentication","unit":"1","test_name":"GET /projection/status requires the owner role and authentication","outcome":"PASS","assertions":{"status":401}}
+{"scenario":"GET /projection/status for owner","unit":"1","test_name":"GET /projection/status requires the owner role and authentication","outcome":"PASS","assertions":{"status":200}}
+{"scenario":"GET /projection/status for owner","unit":"1","test_name":"GET /projection/status requires the owner role and authentication","outcome":"PASS","assertions":{"body":"{\"running\":false,\"dirty\":false,\"last\":null}"}}
+{"scenario":"revoked bootstrap token is not revived on restart","unit":"1","test_name":"does not revive a revoked or expired bootstrap record and accepts a rotated token","outcome":"PASS","assertions":{"error.message":"no usable token"}}
+{"scenario":"rotated bootstrap token authenticates","unit":"1","test_name":"does not revive a revoked or expired bootstrap record and accepts a rotated token","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"rotated bootstrap token replaces the revoked token","unit":"1","test_name":"does not revive a revoked or expired bootstrap record and accepts a rotated token","outcome":"PASS","assertions":{"error.status":401}}
+{"scenario":"expired bootstrap token is not revived on restart","unit":"1","test_name":"does not revive a revoked or expired bootstrap record and accepts a rotated token","outcome":"PASS","assertions":{"error.message":"no usable token"}}
+{"scenario":"second rotated bootstrap token authenticates","unit":"1","test_name":"does not revive a revoked or expired bootstrap record and accepts a rotated token","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"restart without bootstrap env keeps issued token","unit":"1","test_name":"keeps existing access tokens when the bootstrap environment is absent","outcome":"PASS","assertions":{"role":"owner"}}
+{"scenario":"bootstrap token stops authenticating when environment is absent","unit":"1","test_name":"keeps existing access tokens when the bootstrap environment is absent","outcome":"PASS","assertions":{"error.status":401}}
+{"scenario":"bootstrap record revoked when environment is absent","unit":"1","test_name":"keeps existing access tokens when the bootstrap environment is absent","outcome":"PASS","assertions":{"revokedAt":true}}
+
+
+Measured test source snapshot (following code change). The evidence-only base commit cannot contain the new test files, so the exact sources of tests/unit/service/registry-access.test.mjs and tests/service/registry-access.test.mjs measured by the rows above are reproduced here; those files land in the immediately following code commit. Rows for tests/unit/service/http-projection.test.mjs are measured from that existing file at HEAD, so its unchanged source is not repeated.
+
+> tests/unit/service/registry-access.test.mjs
+> import assert from "node:assert/strict";
+> import { createHash } from "node:crypto";
+> import { mkdtemp, rm, writeFile } from "node:fs/promises";
+> import { tmpdir } from "node:os";
+> import path from "node:path";
+> import { afterEach, describe, it } from "node:test";
+> import { createStore, JsonlStore } from "../../../src/service/ledger.js";
+> import { createRegistryAccess } from "../../../src/service/access.js";
+> import { AuthError, parseAuthConfig } from "../../../src/service/auth.js";
+> import { createServiceApp } from "../../../src/service/http.js";
+> 
+> const request = (token) => ({ headers: token ? { authorization: `Bearer ${token}` } : {} });
+> const cleanups = [];
+> afterEach(async () => {
+>   while (cleanups.length) await cleanups.pop()();
+> });
+> 
+> async function fixture({ bootstrap = "bootstrap-token-1234567890", env = {} } = {}) {
+>   const dir = await mkdtemp(path.join(tmpdir(), "omp-registry-access-"));
+>   const store = await createStore({ file: path.join(dir, "registry.db") });
+>   cleanups.push(async () => { store.close?.(); await rm(dir, { recursive: true, force: true }); });
+>   const access = createRegistryAccess({
+>     store,
+>     projects: ["stgmt/omp-spec-kit", "acme/demo"],
+>     env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: bootstrap, SPEC_REGISTRY_BOOTSTRAP_LOGIN: "operator", SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "stgmt/omp-spec-kit", ...env },
+>   });
+>   return { store, access, dir };
+> }
+> 
+> describe("registry-issued access", () => {
+>   it("parses a registry auth mode without YouTrack fields", () => {
+>     assert.deepEqual(parseAuthConfig({ mode: "registry" }), { mode: "registry" });
+>     assert.equal(parseAuthConfig({ youtrack: { baseUrl: "http://youtrack:8080", serviceToken: "service-token-1234567890" }, appBridge: { token: "bridge-token-1234567890" }, roleGroups: { reader: ["r"] } }).mode, "youtrack");
+>     assert.throws(() => parseAuthConfig({ mode: "registry", youtrack: {} }), /does not accept YouTrack fields/u);
+>     assert.throws(() => parseAuthConfig({ mode: "registry", appBridge: { token: "x" } }), /does not accept YouTrack fields/u);
+>     assert.throws(() => parseAuthConfig({ mode: "registry", roleGroups: { reader: ["r"] } }), /does not accept YouTrack fields/u);
+>     assert.throws(() => parseAuthConfig({}), /auth.mode is required/u);
+>     assert.throws(() => parseAuthConfig({ mode: "none" }), /auth.mode must be/u);
+>   });
+> 
+>   it("authenticates the bootstrap principal locally and reports its scope", async () => {
+>     const { access } = await fixture();
+>     const ctx = access.authenticate(request("bootstrap-token-1234567890"));
+>     assert.equal(ctx.identity.login, "operator");
+>     assert.equal(ctx.role, "owner");
+>     assert.deepEqual(ctx.scopes, ["stgmt/omp-spec-kit"]);
+>     assert.equal(ctx.defaultScope, "stgmt/omp-spec-kit");
+>     assert.equal(ctx.idp, null);
+>     const narrow = await fixture({ env: { SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "acme/demo,stgmt/omp-spec-kit" } });
+>     assert.equal(narrow.access.authenticate(request("bootstrap-token-1234567890")).scopes.join(","), "acme/demo,stgmt/omp-spec-kit");
+>     const defaultDir = await mkdtemp(path.join(tmpdir(), "omp-registry-access-default-"));
+>     const defaultStore = await createStore({ file: path.join(defaultDir, "registry.db") });
+>     cleanups.push(async () => { defaultStore.close?.(); await rm(defaultDir, { recursive: true, force: true }); });
+>     const defaults = createRegistryAccess({
+>       store: defaultStore,
+>       projects: ["stgmt/omp-spec-kit", "acme/demo"],
+>       env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "bootstrap-token-1234567890" },
+>     });
+>     const defaultCtx = defaults.authenticate(request("bootstrap-token-1234567890"));
+>     assert.equal(defaultCtx.identity.login, "owner");
+>     assert.equal(defaultCtx.role, "owner");
+>     assert.equal(defaultCtx.scopes.join(","), "stgmt/omp-spec-kit,acme/demo");
+>   });
+> 
+>   it("refuses missing, unknown, expired and revoked tokens", async () => {
+>     const { access, store } = await fixture();
+>     for (const token of [null, "not-a-token"]) {
+>       assert.throws(() => access.authenticate(request(token)), (error) => error instanceof AuthError && error.status === 401);
+>     }
+>     const issued = access.issueToken({ login: "writer", role: "writer", projects: ["acme/demo"] });
+>     assert.equal(access.authenticate(request(issued.token)).role, "writer");
+>     assert.equal(access.authenticate(request(issued.token)).tokenId, issued.id);
+>     const tokenHash = createHash("sha256").update(issued.token).digest("hex");
+>     const record = store.getAccessTokenByHash(tokenHash);
+>     assert.equal(record.id, issued.id);
+>     store.putAccessToken({ ...record, expiresAt: new Date(Date.now() - 1_000).toISOString() });
+>     assert.throws(() => access.authenticate(request(issued.token)), (error) => error instanceof AuthError && error.status === 401);
+>     store.putAccessToken({ ...record, expiresAt: null });
+>     assert.equal(access.authenticate(request(issued.token)).role, "writer");
+>     access.revokeToken(issued.id);
+>     assert.throws(() => access.authenticate(request(issued.token)), (error) => error instanceof AuthError && error.status === 401);
+>   });
+> 
+>   it("issues owner/writer/reader tokens only for configured projects", async () => {
+>     const { access } = await fixture();
+>     const issued = access.issueToken({ login: "reader", role: "reader", projects: ["acme/demo"], ttlMinutes: 5 });
+>     assert.match(issued.token, /^rst_/u);
+>     assert.equal(access.authenticate(request(issued.token)).role, "reader");
+>     assert.throws(() => access.issueToken({ login: "x", role: "writer", projects: ["unknown/project"] }), (error) => error instanceof AuthError && error.status === 400);
+>     assert.throws(() => access.issueToken({ login: "x", role: "admin", projects: ["acme/demo"] }), (error) => error instanceof AuthError && error.status === 400);
+>     for (const login of ["", "x".repeat(257)]) {
+>       assert.throws(() => access.issueToken({ login, role: "reader", projects: ["acme/demo"] }), (error) => error instanceof AuthError && error.status === 400);
+>     }
+>     for (const ttlMinutes of [0, -1, 1.5, 525601, "5", true]) {
+>       assert.throws(() => access.issueToken({ login: "ttl", role: "reader", projects: ["acme/demo"], ttlMinutes }), (error) => error instanceof AuthError && error.status === 400);
+>     }
+>     const boundary = access.issueToken({ login: "x".repeat(256), role: "reader", projects: ["acme/demo"], ttlMinutes: 525600 });
+>     assert.equal(boundary.login.length, 256);
+>     assert.equal(boundary.expiresAt !== null, true);
+>     const oneMinute = access.issueToken({ login: "one", role: "reader", projects: ["acme/demo"], ttlMinutes: 1 });
+>     assert.equal(access.authenticate(request(oneMinute.token)).role, "reader");
+>     assert.equal(access.revokeToken(issued.id).revoked, true);
+>     assert.equal(access.revokeToken(issued.id).revoked, false);
+>   });
+> 
+>   it("keeps existing access tokens when the bootstrap environment is absent", async () => {
+>     const { access, store, dir } = await fixture();
+>     const issued = access.issueToken({ login: "issued", role: "owner", projects: ["stgmt/omp-spec-kit", "acme/demo"] });
+>     const second = createRegistryAccess({ store, projects: ["stgmt/omp-spec-kit", "acme/demo"], env: {} });
+>     assert.equal(second.authenticate(request(issued.token)).role, "owner");
+>     assert.throws(() => second.authenticate(request("bootstrap-token-1234567890")), (error) => error instanceof AuthError && error.status === 401);
+>     const bootstrapHash = createHash("sha256").update("bootstrap-token-1234567890").digest("hex");
+>     assert.equal(store.getAccessTokenByHash(bootstrapHash).revokedAt !== null, true);
+>   });
+> 
+>   it("does not revive a revoked or expired bootstrap record and accepts a rotated token", async () => {
+>     const { access, store } = await fixture();
+>     const token = "bootstrap-token-1234567890";
+>     const projects = ["stgmt/omp-spec-kit", "acme/demo"];
+>     access.revokeToken("bootstrap");
+>     assert.throws(() => createRegistryAccess({
+>       store, projects,
+>       env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: token, SPEC_REGISTRY_BOOTSTRAP_LOGIN: "operator", SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "stgmt/omp-spec-kit" },
+>     }), /no usable token/u);
+>     const rotatedToken = "rotated-bootstrap-token-123456";
+>     const rotated = createRegistryAccess({
+>       store, projects,
+>       env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: rotatedToken, SPEC_REGISTRY_BOOTSTRAP_LOGIN: "operator", SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "stgmt/omp-spec-kit" },
+>     });
+>     assert.equal(rotated.authenticate(request(rotatedToken)).role, "owner");
+>     assert.throws(() => rotated.authenticate(request(token)), (error) => error instanceof AuthError && error.status === 401);
+>     const rotatedHash = createHash("sha256").update(rotatedToken).digest("hex");
+>     store.putAccessToken({ ...store.getAccessTokenByHash(rotatedHash), expiresAt: new Date(Date.now() - 1_000).toISOString() });
+>     assert.throws(() => createRegistryAccess({
+>       store, projects,
+>       env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: rotatedToken, SPEC_REGISTRY_BOOTSTRAP_LOGIN: "operator", SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "stgmt/omp-spec-kit" },
+>     }), /no usable token/u);
+>     const thirdToken = "third-bootstrap-token-123456";
+>     const rotatedAgain = createRegistryAccess({
+>       store, projects,
+>       env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: thirdToken, SPEC_REGISTRY_BOOTSTRAP_LOGIN: "operator", SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "stgmt/omp-spec-kit" },
+>     });
+>     assert.equal(rotatedAgain.authenticate(request(thirdToken)).role, "owner");
+>   });
+> 
+>   it("refuses to start a token registry without any usable token", async () => {
+>     const dir = await mkdtemp(path.join(tmpdir(), "omp-registry-access-empty-"));
+>     const store = await createStore({ file: path.join(dir, "registry.db") });
+>     cleanups.push(async () => { store.close?.(); await rm(dir, { recursive: true, force: true }); });
+>     assert.throws(() => createRegistryAccess({ store, projects: ["acme/demo"], env: {} }), /no usable token/u);
+>     store.putAccessToken({
+>       id: "expired-only", login: "owner", role: "owner", projects: ["acme/demo"], tokenHash: "a".repeat(64),
+>       issuedAt: new Date(Date.now() - 5_000).toISOString(), expiresAt: new Date(Date.now() - 1_000).toISOString(), revokedAt: null,
+>     });
+>     assert.throws(() => createRegistryAccess({ store, projects: ["acme/demo"], env: {} }), /no usable token/u);
+>     store.putAccessToken({
+>       id: "revoked-only", login: "owner", role: "owner", projects: ["acme/demo"], tokenHash: "b".repeat(64),
+>       issuedAt: new Date(Date.now() - 5_000).toISOString(), expiresAt: null, revokedAt: new Date().toISOString(),
+>     });
+>     assert.throws(() => createRegistryAccess({ store, projects: ["acme/demo"], env: {} }), /no usable token/u);
+>   });
+> 
+>   it("validates bootstrap credentials before storing a principal", async () => {
+>     const dir = await mkdtemp(path.join(tmpdir(), "omp-registry-access-bootstrap-"));
+>     const store = await createStore({ file: path.join(dir, "registry.db") });
+>     cleanups.push(async () => { store.close?.(); await rm(dir, { recursive: true, force: true }); });
+>     const projects = ["acme/demo"];
+>     assert.throws(() => createRegistryAccess({ store, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "a".repeat(15) } }), /at least 16 characters/u);
+>     const minimum = createRegistryAccess({ store, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "a".repeat(16) } });
+>     assert.equal(minimum.authenticate(request("a".repeat(16))).role, "owner");
+>     assert.throws(() => createRegistryAccess({ store, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "bootstrap-token-1234567890", SPEC_REGISTRY_BOOTSTRAP_ROLE: "admin" } }), /owner, writer or reader/u);
+>     assert.throws(() => createRegistryAccess({ store, projects, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "bootstrap-token-1234567890", SPEC_REGISTRY_BOOTSTRAP_PROJECTS: "unknown/project" } }), /unconfigured project/u);
+>   });
+> 
+>   it("normalizes legacy JSONL stores without token arrays", async () => {
+>     const dir = await mkdtemp(path.join(tmpdir(), "omp-registry-access-jsonl-"));
+>     cleanups.push(() => rm(dir, { recursive: true, force: true }));
+>     const legacy = path.join(dir, "legacy.json");
+>     await writeFile(legacy, JSON.stringify({ claims: [] }));
+>     const missing = await JsonlStore.open(legacy);
+>     assert.deepEqual(missing.listAccessTokens(), []);
+>     const nulled = path.join(dir, "null.json");
+>     await writeFile(nulled, JSON.stringify({ access_tokens: null }));
+>     const normalized = await JsonlStore.open(nulled);
+>     assert.deepEqual(normalized.listAccessTokens(), []);
+>   });
+> 
+>   it("stores, lists and revokes access tokens in the JSONL driver", async () => {
+>     const dir = await mkdtemp(path.join(tmpdir(), "omp-registry-access-jsonl-"));
+>     cleanups.push(() => rm(dir, { recursive: true, force: true }));
+>     const file = path.join(dir, "store.json");
+>     const store = await JsonlStore.open(file);
+>     const hash = "a".repeat(64);
+>     await store.putAccessToken({ id: "t1", login: "alice", role: "reader", projects: ["acme/demo"], tokenHash: hash, issuedAt: "2026-01-01T00:00:00.000Z", expiresAt: null, revokedAt: null, createdBy: "owner" });
+>     await store.putAccessToken({ id: "t1", login: "alice", role: "writer", projects: ["acme/demo"], tokenHash: hash, issuedAt: "2026-01-01T00:00:00.000Z", expiresAt: null, revokedAt: null, createdBy: "owner" });
+>     assert.equal(store.getAccessTokenByHash(hash).role, "writer");
+>     assert.equal(store.getAccessTokenByHash("b".repeat(64)), null);
+>     assert.equal(store.listAccessTokens().length, 1);
+>     assert.equal(store.listAccessTokens()[0].tokenHash, undefined);
+>     const reopened = await JsonlStore.open(file);
+>     assert.equal(reopened.getAccessTokenByHash(hash)?.role, "writer");
+>     assert.equal(reopened.listAccessTokens().length, 1);
+>     assert.equal(reopened.listAccessTokens()[0].tokenHash, undefined);
+>     assert.equal(await store.revokeAccessToken("t1"), true);
+>     assert.equal(await store.revokeAccessToken("t1"), false);
+>     assert.equal(await store.revokeAccessToken("missing"), false);
+>     const reopenedRevoked = await JsonlStore.open(file);
+>     assert.equal(Boolean(reopenedRevoked.getAccessTokenByHash(hash)?.revokedAt), true);
+>     void store.logAccess({ login: "alice", result: "ok" });
+>     await store.putAccessToken({ id: "t2", login: "bob", role: "reader", projects: ["acme/demo"], tokenHash: "c".repeat(64), issuedAt: "2026-01-01T00:00:00.000Z", expiresAt: null, revokedAt: null, createdBy: "owner" });
+>     const reopenedAfterLog = await JsonlStore.open(file);
+>     assert.equal(reopenedAfterLog.getAccessTokenByHash("c".repeat(64))?.id, "t2");
+>     assert.equal(reopenedAfterLog.listAccessTokens().length, 2);
+>   });
+> 
+>   it("returns 501 when access endpoints are not wired", async () => {
+>     const app = createServiceApp({
+>       mounts: {},
+>       authenticate: async (req) => {
+>         if (!req.headers.authorization) throw Object.assign(new Error("MISSING_TOKEN"), { status: 401 });
+>         return { role: req.headers["x-role"] ?? "owner", scopes: ["demo/stack"], identity: { login: "t" } };
+>       },
+>       endpoints: {},
+>     });
+>     const server = app.listen(0, "127.0.0.1");
+>     await new Promise((resolve) => server.once("listening", resolve));
+>     const base = `http://127.0.0.1:${server.address().port}`;
+>     try {
+>       for (const [method, path] of [["POST", "/access/tokens"], ["GET", "/access/tokens"], ["DELETE", "/access/tokens/t1"]]) {
+>         const response = await fetch(`${base}${path}`, {
+>           method,
+>           headers: { authorization: "Bearer tok", "content-type": "application/json" },
+>           ...(method === "POST" ? { body: "{}" } : {}),
+>         });
+>         assert.equal(response.status, 501);
+>         assert.equal((await response.json()).error, "ACCESS_NOT_CONFIGURED");
+>       }
+>     } finally {
+>       await new Promise((resolve) => server.close(resolve));
+>     }
+>   });
+> });
+> 
+
+> tests/service/registry-access.test.mjs
+> import assert from "node:assert/strict";
+> import { execFile } from "node:child_process";
+> import { mkdtemp, rm, writeFile } from "node:fs/promises";
+> import { tmpdir } from "node:os";
+> import path from "node:path";
+> import { promisify } from "node:util";
+> import { after, describe, it } from "node:test";
+> import { startService } from "../../src/service/index.js";
+> import { initBare, seedSpecBranch } from "./lib/spec-repo.mjs";
+> import { serviceKernelFixture } from "./lib/service-kernel-fixture.mjs";
+> 
+> const execFileAsync = promisify(execFile);
+> const BOOTSTRAP = "bootstrap-token-registry-mode-123456";
+> const PROJECT = "stgmt/alpha";
+> const IDENTITY = { name: "spec-bot", email: "bot@example.invalid" };
+> const cleanups = [];
+> 
+> after(async () => {
+>   while (cleanups.length) await cleanups.pop()();
+> });
+> 
+> async function rpc(url, body, token) {
+>   const response = await fetch(url, {
+>     method: "POST",
+>     headers: {
+>       "content-type": "application/json",
+>       accept: "application/json, text/event-stream",
+>       ...(token ? { authorization: `Bearer ${token}` } : {}),
+>     },
+>     body: JSON.stringify(body),
+>   });
+>   const text = await response.text();
+>   let json = null;
+>   try { json = JSON.parse(text); } catch {}
+>   return { status: response.status, json, text };
+> }
+> 
+> async function callTool(url, token, name, args) {
+>   const response = await rpc(url, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, token);
+>   assert.equal(response.status, 200, response.text.slice(0, 500));
+>   return response.json.result;
+> }
+> 
+> async function setup() {
+>   const base = await mkdtemp(path.join(tmpdir(), "omp-registry-access-e2e-"));
+>   const bare = path.join(base, "specs.git");
+>   await execFileAsync("git", ["init", "--bare", "--initial-branch=main", bare]);
+>   await seedSpecBranch(bare, { project: PROJECT, spec: "spec-kernel", files: await serviceKernelFixture() });
+>   const configPath = path.join(base, "projects.json");
+>   await writeFile(configPath, JSON.stringify({
+>     projects: [{ id: PROJECT }],
+>     bindings: [{ project: PROJECT, repoUrl: bare }],
+>     auth: { mode: "registry" },
+>   }, null, 2));
+>   const service = await startService({
+>     configPath,
+>     storePath: path.join(base, "registry.db"),
+>     cloneDir: path.join(base, "clone"),
+>     port: 0,
+>     identity: IDENTITY,
+>     logger: () => {},
+>     env: {
+>       SPEC_REGISTRY_PROJECTION: "1",
+>       SPEC_REGISTRY_LOCAL_BOOTSTRAP_LOGIN: "operator",
+>       SPEC_REGISTRY_BOOTSTRAP_TOKEN: BOOTSTRAP,
+>       SPEC_REGISTRY_BOOTSTRAP_LOGIN: "operator",
+>       SPEC_REGISTRY_BOOTSTRAP_PROJECTS: PROJECT,
+>     },
+>   });
+>   cleanups.push(async () => {
+>     service.sync?.stop();
+>     service.store?.close?.();
+>     await new Promise((resolve) => {
+>       service.server.close(resolve);
+>       service.server.closeAllConnections?.();
+>     });
+>     await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
+>   });
+>   return { url: `http://127.0.0.1:${service.server.address().port}/mcp`, base: `http://127.0.0.1:${service.server.address().port}` };
+> }
+> 
+> describe("registry-issued access over HTTP", () => {
+>   it("serves MCP with a registry token and no YouTrack", async () => {
+>     const { url, base } = await setup();
+>     const listed = await rpc(url, { jsonrpc: "2.0", id: 1, method: "tools/list" }, BOOTSTRAP);
+>     assert.equal(listed.status, 200, listed.text.slice(0, 300));
+>     assert.ok(listed.json.result.tools.some((tool) => tool.name === "spec_catalog"));
+>     const catalog = await callTool(url, BOOTSTRAP, "spec_catalog", { view: "specs", requestId: "registry-access-1" });
+>     assert.equal(catalog.isError, false, JSON.stringify(catalog.structuredContent?.error ?? {}));
+>     assert.deepEqual(catalog.structuredContent.data.specs, ["spec-kernel"]);
+>     const anonymous = await rpc(url, { jsonrpc: "2.0", id: 2, method: "tools/list" });
+>     assert.equal(anonymous.status, 401);
+>     assert.match(anonymous.json.error, /MISSING_TOKEN/u);
+>     const headers = { "content-type": "application/json", authorization: `Bearer ${BOOTSTRAP}` };
+>     const idp = await fetch(`${base}/idp/bindings`, { headers });
+>     if (idp.status !== 501 || (await idp.json()).error !== "IDP_NOT_CONFIGURED") throw new Error("registry mode must refuse /idp with 501");
+>     const probe = await fetch(`${base}/idp/probe`, { method: "POST", headers, body: "{}" });
+>     if (probe.status !== 501) throw new Error("registry mode must refuse /idp/probe with 501");
+>     const onboarding = await fetch(`${base}/onboarding/token`, { method: "POST", headers, body: JSON.stringify({ project: PROJECT }) });
+>     if (onboarding.status !== 501) throw new Error("registry mode must refuse /onboarding/token with 501");
+>     const local = await fetch(`${base}/local/token`, { method: "POST", headers, body: JSON.stringify({ login: "operator" }) });
+>     if (local.status !== 501) throw new Error("registry mode must refuse /local/token with 501");
+>   });
+> 
+>   it("issues and revokes a token through the owner-only admin route", async () => {
+>     const { url, base } = await setup();
+>     for (const invalid of [
+>       { login: "", role: "reader", projects: [PROJECT] },
+>       { login: "x".repeat(257), role: "reader", projects: [PROJECT] },
+>       { login: "ok", role: "reader", projects: [PROJECT], ttlMinutes: 0 },
+>     ]) {
+>       const response = await fetch(`${base}/access/tokens`, {
+>         method: "POST",
+>         headers: { "content-type": "application/json", authorization: `Bearer ${BOOTSTRAP}` },
+>         body: JSON.stringify(invalid),
+>       });
+>       assert.equal(response.status, 400);
+>     }
+>     const issuedResponse = await fetch(`${base}/access/tokens`, {
+>       method: "POST",
+>       headers: { "content-type": "application/json", authorization: `Bearer ${BOOTSTRAP}` },
+>       body: JSON.stringify({ login: "reader", role: "reader", projects: [PROJECT] }),
+>     });
+>     assert.equal(issuedResponse.status, 201);
+>     const issued = await issuedResponse.json();
+>     assert.match(issued.token, /^rst_/u);
+>     const listed = await rpc(url, { jsonrpc: "2.0", id: 3, method: "tools/list" }, issued.token);
+>     assert.equal(listed.status, 200, listed.text.slice(0, 300));
+>     const listedTokens = await fetch(`${base}/access/tokens`, { headers: { authorization: `Bearer ${BOOTSTRAP}` } });
+>     const metadata = await listedTokens.json();
+>     assert.equal(metadata.tokens.find((token) => token.id === issued.id).role, "reader");
+>     assert.equal(metadata.tokens.find((token) => token.id === issued.id).tokenHash, undefined, "token hashes are never listed");
+>     const revoked = await fetch(`${base}/access/tokens/${issued.id}`, { method: "DELETE", headers: { authorization: `Bearer ${BOOTSTRAP}` } });
+>     assert.equal(revoked.status, 200);
+>     const afterRevoke = await rpc(url, { jsonrpc: "2.0", id: 4, method: "tools/list" }, issued.token);
+>     assert.equal(afterRevoke.status, 401);
+>   });
+> 
+>   it("refuses admin routes to a non-owner token", async () => {
+>     const { base } = await setup();
+>     const issued = await fetch(`${base}/access/tokens`, {
+>       method: "POST",
+>       headers: { "content-type": "application/json", authorization: `Bearer ${BOOTSTRAP}` },
+>       body: JSON.stringify({ login: "writer", role: "writer", projects: [PROJECT] }),
+>     }).then((response) => response.json());
+>     const denied = await fetch(`${base}/access/tokens`, {
+>       method: "POST",
+>       headers: { "content-type": "application/json", authorization: `Bearer ${issued.token}` },
+>       body: JSON.stringify({ login: "other", role: "reader", projects: [PROJECT] }),
+>     });
+>     assert.equal(denied.status, 403);
+>   });
+> });
+> 
+

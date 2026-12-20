@@ -422,6 +422,101 @@ function runArchivalProof(graph, args) {
   return operationSuccess({ kind: "archival-proof", spec: args.spec, complete, verdict, incompleteReason: complete ? null : graph.valid === true ? "SPEC_LAYOUT_INCOMPLETE" : "GRAPH_INVALID", liveInboundReferences: uniqueReferences, count: uniqueReferences.length });
 }
 
+/**
+ * Opt-in BPMN coverage declaration check (FR-7): reads the `Process-Model:`
+ * line from README text supplied by the adapter and reports declaration,
+ * document, geometry, and DMN-attachment findings from the graph. This
+ * check never feeds readiness or graph validation verdicts.
+ */
+export function bpmnCoverage(graph, spec, readmeText) {
+  if (typeof spec !== "string" || !isValidSpecSlug(spec)) return operationError("INVALID_PARAMETER", "spec must be a valid specification slug", { parameter: "spec" });
+  if (!specSlugs(graph).includes(spec)) return operationError("NOT_FOUND", `specification not found: ${spec}`, { specSlug: spec });
+
+  const findings = [];
+  const push = (code, severity, message, canonicalId = null) => {
+    findings.push({ code, severity, message, ...(canonicalId ? { canonicalId } : {}) });
+  };
+
+  const flagLines = typeof readmeText === "string"
+    ? readmeText.split(/\r?\n/u).filter((line) => /^Process-Model:/u.test(line))
+    : [];
+  const flagValues = flagLines.map((line) => line.replace(/^Process-Model:\s*/u, "").trim());
+  if (flagValues.length === 0) {
+    push("BPMN_COVERAGE_FLAG_MISSING", "warning", "no Process-Model line in README.md; the process model is not required for this specification");
+  }
+  if (flagValues.length > 1) {
+    push("BPMN_COVERAGE_FLAG_DUPLICATED", "warning", `${flagValues.length} Process-Model lines in README.md; exactly one is expected`);
+  }
+
+  let required = false;
+  let exempt = false;
+  let exemptionReason = null;
+  const first = flagValues[0] ?? "";
+  if (first === "required") {
+    required = true;
+  } else if (/^exempt:/u.test(first)) {
+    const reason = first.slice("exempt:".length).trim();
+    if (reason) {
+      exempt = true;
+      exemptionReason = reason;
+    } else {
+      push("BPMN_COVERAGE_EXEMPTION_REASON_MISSING", "error", "Process-Model exemption requires a reason after \"exempt:\"");
+    }
+  } else if (first !== "") {
+    push("BPMN_COVERAGE_FLAG_MALFORMED", "error", `Process-Model value "${first.slice(0, 80)}" is neither "required" nor "exempt: <reason>"`);
+  }
+
+  const bpmnDocument = (graph.documents ?? []).find((document) => document.specSlug === spec && document.documentKind === "BPMN_PROCESS") ?? null;
+  if (required && !bpmnDocument) {
+    push("BPMN_COVERAGE_DOCUMENT_MISSING", "error", `specification declares Process-Model: required but ${spec}-process.bpmn is absent`);
+  }
+
+  const severity = required ? "error" : "warning";
+  if (bpmnDocument) {
+    const incomplete = (graph.diagnostics ?? []).some((diagnostic) =>
+      diagnostic.code === "BPMN_DI_INCOMPLETE" && diagnostic.span?.path === bpmnDocument.path);
+    if (incomplete) {
+      push("BPMN_COVERAGE_DI_INCOMPLETE", severity, "BPMN elements or flows lack diagram entries (BPMN_DI_INCOMPLETE)");
+    }
+
+    const nodes = graph.nodes.filter((node) => node.specSlug === spec && node.kind === "BPMN_ELEMENT");
+    const flows = nodes.filter((node) => node.attributes?.elementType === "sequenceFlow");
+    const gateways = nodes.filter((node) => /Gateway$/u.test(node.attributes?.elementType ?? ""));
+    const tableIds = new Set(graph.nodes.filter((node) => node.specSlug === spec && node.kind === "DECISION_TABLE").map((node) => node.canonicalId));
+    const boundToTable = (canonicalId) => (graph.edges ?? []).some((edge) =>
+      edge.type === "BPMN_TRACE" && edge.from === canonicalId && tableIds.has(edge.to));
+
+    for (const gateway of gateways) {
+      const outgoing = flows.filter((flow) => flow.attributes?.flowSource === gateway.localId);
+      const conditional = outgoing.filter((flow) => typeof flow.attributes?.condition === "string" && flow.attributes.condition.trim() !== "");
+      if (outgoing.length < 2 || conditional.length === 0) continue;
+      const gatewayBound = boundToTable(gateway.canonicalId);
+      const unbound = conditional.filter((flow) => !boundToTable(flow.canonicalId));
+      if (!gatewayBound && unbound.length === conditional.length) {
+        push("DMN_GATEWAY_UNATTACHED", severity, `gateway ${gateway.localId} has conditional flows but no DMN table attached (omp:trace to DMN-<n>)`, gateway.canonicalId);
+      } else if (!gatewayBound || unbound.length > 0) {
+        const missing = [
+          ...(gatewayBound ? [] : [`gateway ${gateway.localId}`]),
+          ...unbound.map((flow) => `flow ${flow.localId}`),
+        ].join(", ");
+        push("DMN_FLOW_UNBOUND", severity, `partial DMN attachment for gateway ${gateway.localId}: missing row trace on ${missing}`, gateway.canonicalId);
+      }
+    }
+  }
+
+  const errorCount = findings.filter((finding) => finding.severity === "error").length;
+  return operationSuccess({
+    kind: "bpmn-coverage",
+    spec,
+    status: required ? "required" : exempt ? "exempt" : "not-required",
+    exemptionReason,
+    document: bpmnDocument?.path ?? null,
+    findings,
+    errorCount,
+    warningCount: findings.length - errorCount,
+  });
+}
+
 function statusForSpec(graph, spec) {
   const nodes = graph.nodes.filter((node) => node.specSlug === spec);
   const tasks = nodes.filter((node) => node.kind === "TASK");

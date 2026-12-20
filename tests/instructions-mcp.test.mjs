@@ -10,7 +10,7 @@ import { spawnMcpServer } from "./helpers/mcp-world.mjs";
 import { removeTempRepo } from "./helpers/kernel-world.mjs";
 import { spec as migrationSpec, oldStory, oldCase, oldFeature, migrationInput } from "./helpers/migration-fixture.mjs";
 import { prepareGuidedPatch, applyGuidedPatch } from "../src/mcp/guided-client.js";
-import { DOCUMENT_KINDS } from "../src/kernel/types.js";
+import { DOCUMENT_KINDS, NODE_KINDS } from "../src/kernel/types.js";
 
 let project;
 let server;
@@ -115,7 +115,7 @@ test("every advertised selector delivers its exact text and invalid selectors ar
   // Every document role plus the two lifecycle guides; derived so a new
   // document kind cannot silently shrink the catalog.
   assert.equal(seenRoles.size, DOCUMENT_KINDS.length + 2);
-  assert.equal(seenKinds.size, 16);
+  assert.equal(seenKinds.size, NODE_KINDS.length);
   assert.ok(catalog.data.selectors.some((s) => s.documentKind === "FILE_CHANGES" && s.entityKind === "FILE" && s.action === "read"));
   assert.ok(catalog.data.selectors.some((s) => s.documentKind === "ROADMAP" && s.entityKind === "ROADMAP" && s.action === "read"));
   for (const selector of [

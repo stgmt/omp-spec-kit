@@ -11,7 +11,7 @@ import { realpathSync } from "node:fs";
 import { KERNEL_SCHEMA_VERSION, buildKernelGraph, query } from "../kernel/index.js";
 import { ENTITY_TYPE_DESCRIPTORS, EDGE_TYPE_DESCRIPTORS } from "../kernel/types.js";
 import { readRepositorySpecs } from "../kernel/adapters/fs.js";
-import { EXTENDED_OPERATIONS, executeExtendedQuery } from "../kernel/query/extended.js";
+import { EXTENDED_OPERATIONS, executeExtendedQuery, bpmnCoverage } from "../kernel/query/extended.js";
 import { allSpecSlugs, completenessFor } from "../kernel/query/layout.js";
 import { DOCUMENT_OPERATIONS, executeDocumentOperation } from "./document-service.js";
 import { createAuthoringService } from "../authoring/service.js";
@@ -756,6 +756,35 @@ export function createSpecService(root, context = {}) {
           cursor: effectiveArgs.cursor ?? null,
         });
         return withProvenance({ ...q, operation: "inspect", requestId });
+      }
+
+      if (check === "bpmnCoverage") {
+        // The Process-Model declaration lives in README text, which the graph
+        // does not carry; the adapter supplies it, the kernel judges. Pages
+        // through the whole file: readSpecDoc refuses an unpaged read over
+        // 500 lines, and the declaration may sit below that boundary.
+        const pageSize = 500;
+        const pages = [];
+        let offset = 1;
+        let totalLines = 0;
+        for (;;) {
+          const docRes = await executeDocumentOperation(resolvedRoot, "readSpecDoc", {
+            spec: effectiveArgs.spec, doc: "README.md", offset, limit: pageSize,
+          }, { stage, provenance });
+          if (!docRes.ok) break;
+          pages.push(docRes.data.content ?? "");
+          totalLines = docRes.data.totalLines ?? pages.length * pageSize;
+          if (docRes.data.startLine - 1 + (docRes.data.lines ?? 0) >= totalLines) break;
+          if (pages.length >= 20) break;
+          offset = docRes.data.startLine + (docRes.data.lines ?? 0);
+        }
+        const readmeText = pages.length > 0 ? pages.join("\n") : null;
+        const coverage = bpmnCoverage(state.graph, effectiveArgs.spec, readmeText);
+        return withProvenance(
+          coverage.ok
+            ? makeSuccessEnvelope({ graph: state.graph, operation: "inspect", requestId, data: coverage.data })
+            : makeErrorEnvelope({ operation: "inspect", requestId, code: coverage.error.code, message: coverage.error.message, extra: coverage.error })
+        );
       }
 
       let extOp = check;

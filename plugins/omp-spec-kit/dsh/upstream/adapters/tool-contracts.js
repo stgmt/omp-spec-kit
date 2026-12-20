@@ -324,6 +324,10 @@ export const TOOL_CONTRACTS = Object.freeze([
         description: "Check whether a specification has live inbound references from other specifications.",
         fields: Object.freeze([field("spec", "string")]),
       }),
+      bpmnCoverage: Object.freeze({
+        description: "Check the opt-in BPMN coverage declaration (Process-Model: required or exempt: reason in README.md), process document presence and diagram completeness, and DMN attachment of conditional gateways. Findings are reported without affecting readiness or validation verdicts.",
+        fields: Object.freeze([field("spec", "string")]),
+      }),
       validation: Object.freeze({
         description: "Run bounded graph validation and return verdict, scope counts, and filtered diagnostics.",
         fields: Object.freeze([

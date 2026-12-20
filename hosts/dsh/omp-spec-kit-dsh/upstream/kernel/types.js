@@ -42,6 +42,8 @@ export const DOCUMENT_KINDS = Object.freeze([
   "GLOSSARY",
   "PROCESS_BRIEF",
   "ROADMAP",
+  "BPMN_PROCESS",
+  "DMN_DECISIONS",
 ]);
 
 export const GHERKIN_DOCUMENT_KINDS = Object.freeze(["USER_STORIES", "USE_CASES"]);
@@ -51,9 +53,13 @@ export const GHERKIN_DOCUMENT_KINDS = Object.freeze(["USER_STORIES", "USE_CASES"
 // the graph only declares the document until that validator lands.
 export const YAML_DOCUMENT_KINDS = Object.freeze(["GLOSSARY", "PROCESS_BRIEF"]);
 
+// XML documents (BPMN process, DMN decisions) are canonical text parsed by
+// their own structural parsers, never by the Markdown parser.
+export const XML_DOCUMENT_KINDS = Object.freeze(["BPMN_PROCESS", "DMN_DECISIONS"]);
+
 export const MARKDOWN_DOCUMENT_KINDS = Object.freeze(
   DOCUMENT_KINDS.filter(
-    (kind) => !GHERKIN_DOCUMENT_KINDS.includes(kind) && !YAML_DOCUMENT_KINDS.includes(kind),
+    (kind) => !GHERKIN_DOCUMENT_KINDS.includes(kind) && !YAML_DOCUMENT_KINDS.includes(kind) && !XML_DOCUMENT_KINDS.includes(kind),
   ),
 );
 
@@ -61,6 +67,8 @@ export function canonicalDocumentFilename(kind, spec) {
   if (kind === "USER_STORIES") return `${spec}-user-stories.feature`;
   if (kind === "USE_CASES") return `${spec}-use-cases.feature`;
   if (kind === "SCHEMA") return `${spec}_SCHEMA.md`;
+  if (kind === "BPMN_PROCESS") return `${spec}-process.bpmn`;
+  if (kind === "DMN_DECISIONS") return `${spec}-decisions.dmn`;
   if (kind === "ROADMAP" && !spec?.startsWith("roadmap-")) return null;
   return Object.hasOwn(FIXED_DOCUMENT_FILES, kind) ? FIXED_DOCUMENT_FILES[kind] : null;
 }
@@ -157,6 +165,21 @@ export const ENTITY_TYPE_DESCRIPTORS = Object.freeze([
     label: "Schema Entity",
     description: "Structured schema entity or contract definition.",
   }),
+  Object.freeze({
+    kind: "BPMN_ELEMENT",
+    label: "BPMN Element",
+    description: "Flow node or sequence flow of a specification's BPMN process model, keyed by its BPMN id.",
+  }),
+  Object.freeze({
+    kind: "BRANCH",
+    label: "Gherkin Branch",
+    description: "Declared branch outcome of a use case, addressable as <slug>:UC-<n>#<branch-id>.",
+  }),
+  Object.freeze({
+    kind: "DECISION_TABLE",
+    label: "Decision Table",
+    description: "DMN decision table of a specification's decisions document (DMN-<n>).",
+  }),
 ]);
 
 export const EDGE_TYPE_DESCRIPTORS = Object.freeze([
@@ -200,6 +223,11 @@ export const EDGE_TYPE_DESCRIPTORS = Object.freeze([
     label: "Contains",
     description: "Aggregate containment relationship from a roadmap spec node to its member entities.",
   }),
+  Object.freeze({
+    type: "BPMN_TRACE",
+    label: "BPMN Trace",
+    description: "Trace link from a BPMN element to a specification entity named in its omp:trace extension.",
+  }),
 ]);
 
 export const NODE_KINDS = Object.freeze(
@@ -231,12 +259,26 @@ export const EDGE_ENDPOINT_MATRIX = Object.freeze({
   },
   DECLARES: { from: ["DOCUMENT"], toExcept: ["DOCUMENT"] },
   CONTAINS: { from: ["ROADMAP"], toExcept: ["ROADMAP", "DOCUMENT"] },
+  BPMN_TRACE: {
+    from: ["BPMN_ELEMENT"],
+    to: [
+      "FUNCTIONAL_REQUIREMENT",
+      "NON_FUNCTIONAL_REQUIREMENT",
+      "ACCEPTANCE_CRITERION",
+      "USER_STORY",
+      "USE_CASE",
+      "BRANCH",
+      "SCENARIO",
+      "DECISION_TABLE",
+    ],
+  },
 });
 
 // AuthoredLocalId roles and their exact grammars (case-sensitive, no normalization).
 export const LOCAL_ID_ROLES = Object.freeze({
   USER_STORY: { kind: "USER_STORY", re: /^US-[1-9][0-9]*$/ },
   USE_CASE: { kind: "USE_CASE", re: /^UC-[1-9][0-9]*$/ },
+  BRANCH: { kind: "BRANCH", re: /^UC-[1-9][0-9]*#[a-z0-9]+(?:-[a-z0-9]+)*$/ },
   RESEARCH_FINDING: { kind: "RESEARCH_FINDING", re: /^RF-[1-9][0-9]*$/ },
   RISK: { kind: "RISK", re: /^RISK-[1-9][0-9]*$/ },
   FUNCTIONAL_REQUIREMENT: { kind: "FUNCTIONAL_REQUIREMENT", re: /^FR-[1-9][0-9]*$/ },
@@ -246,6 +288,7 @@ export const LOCAL_ID_ROLES = Object.freeze({
   },
   ACCEPTANCE_CRITERION: { kind: "ACCEPTANCE_CRITERION", re: /^AC-(?:[1-9][0-9]*|NFR-[A-Z][A-Z0-9-]*-[1-9][0-9]*)\.[1-9][0-9]*$/ },
   DECISION: { kind: "DECISION", re: /^DEC-[1-9][0-9]*$/ },
+  DECISION_TABLE: { kind: "DECISION_TABLE", re: /^DMN-[1-9][0-9]*(?:#R[1-9][0-9]*)?$/ },
   TASK: { kind: "TASK", re: /^TASK-[1-9][0-9]*$/ },
   FILE_CHANGE: { kind: "FILE_CHANGE", re: /^FC-[1-9][0-9]*$/ },
   FIXTURE: { kind: "FIXTURE", re: /^FIXTURE-[1-9][0-9]*$/ },
@@ -256,6 +299,10 @@ export const LOCAL_ID_ROLES = Object.freeze({
   // heading-derived definition (no document kind lists it in
   // DOCUMENT_DEFINITION_ROLES).
   ROADMAP: { kind: "ROADMAP", re: /^ROADMAP$/ },
+  // BPMN element ids are author-chosen NCNames (Task_1, Flow_1, ...); this
+  // permissive grammar is deliberately last so every specific role above
+  // wins first. It only gates canonical-ID formation for BPMN elements.
+  BPMN_ELEMENT: { kind: "BPMN_ELEMENT", re: /^[A-Za-z_][A-Za-z0-9_.-]*$/ },
 });
 
 // DocumentKind -> definition roles allowed (empty = no authored definitions).
@@ -275,6 +322,8 @@ export const DOCUMENT_DEFINITION_ROLES = Object.freeze({
   FIXTURES: ["FIXTURE"],
   SCHEMA: ["SCHEMA_ENTITY"],
   ROADMAP: [],
+  BPMN_PROCESS: [],
+  DMN_DECISIONS: [],
 });
 
 // Definition heading productions per role.
@@ -418,6 +467,14 @@ export const DIAGNOSTIC_CODES = Object.freeze([
   "INVALID_AC_PARENT",
   "INVARIANT_VIOLATION",
   "DIAGNOSTIC_LIMIT_REACHED",
+  "BPMN_MALFORMED",
+  "BPMN_UNSAFE_XML",
+  "BPMN_DI_INCOMPLETE",
+  "BPMN_ENGINE_EXTENSION",
+  "DMN_MALFORMED",
+  "DMN_UNSAFE_XML",
+  "DMN_HIT_POLICY_MISSING",
+  "DMN_ENGINE_EXTENSION",
 ]);
 
 export const DIAGNOSTIC_SEVERITIES = Object.freeze(["ERROR", "WARNING", "INFO"]);
@@ -455,6 +512,14 @@ export const DIAGNOSTIC_DEFAULT_SEVERITY = Object.freeze({
   INVALID_AC_PARENT: "WARNING",
   INVARIANT_VIOLATION: "ERROR",
   DIAGNOSTIC_LIMIT_REACHED: "WARNING",
+  BPMN_MALFORMED: "ERROR",
+  BPMN_UNSAFE_XML: "ERROR",
+  BPMN_DI_INCOMPLETE: "WARNING",
+  BPMN_ENGINE_EXTENSION: "WARNING",
+  DMN_MALFORMED: "ERROR",
+  DMN_UNSAFE_XML: "ERROR",
+  DMN_HIT_POLICY_MISSING: "WARNING",
+  DMN_ENGINE_EXTENSION: "WARNING",
 });
 
 // Closed remediation keys.
@@ -490,6 +555,14 @@ export const REMEDIATIONS = Object.freeze({
   INVALID_AC_PARENT: "align-ac-parent-numbering",
   INVARIANT_VIOLATION: "report-kernel-defect",
   DIAGNOSTIC_LIMIT_REACHED: "reduce-diagnostic-volume",
+  BPMN_MALFORMED: "fix-bpmn-xml",
+  BPMN_UNSAFE_XML: "remove-doctype-and-external-entities",
+  BPMN_DI_INCOMPLETE: "generate-diagram-geometry",
+  BPMN_ENGINE_EXTENSION: "use-descriptive-subset",
+  DMN_MALFORMED: "fix-dmn-xml",
+  DMN_UNSAFE_XML: "remove-doctype-and-external-entities",
+  DMN_HIT_POLICY_MISSING: "declare-hit-policy",
+  DMN_ENGINE_EXTENSION: "use-descriptive-subset",
 });
 
 export const QUERY_OPERATIONS = Object.freeze([

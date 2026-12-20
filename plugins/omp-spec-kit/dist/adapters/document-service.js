@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { lstat, readdir, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
-import { isValidSpecSlug } from "../kernel/identity.js";
+import { isValidSpecSlug, marksmanSlug } from "../kernel/identity.js";
 import { KERNEL_SCHEMA_VERSION } from "../kernel/types.js";
 import { specificationDirectoryDigest } from "../authoring/transactions.js";
 import { PLUGIN_VERSION } from "./plugin-version.js";
@@ -13,7 +13,7 @@ const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
 const MAX_SECTION_LINES = 500;
 const MAX_SNAPSHOT_FILES = 4096;
 const MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;
-const TEXT_EXTENSIONS = new Set([".md", ".feature", ".json", ".yaml"]);
+const TEXT_EXTENSIONS = new Set([".md", ".feature", ".json", ".yaml", ".bpmn", ".dmn"]);
 const MIME_TYPES = Object.freeze({
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -57,16 +57,6 @@ function safeRelativePath(relative) {
 
 function slashPath(relative) {
   return relative.split(path.sep).join("/");
-}
-
-function marksmanSlug(text) {
-  return text
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s-]+/gu, "")
-    .trim()
-    .replace(/\s+/gu, "-")
-    .replace(/-+/gu, "-")
-    .replace(/^-+|-+$/gu, "");
 }
 
 async function containedSpecDirectory(root, spec) {

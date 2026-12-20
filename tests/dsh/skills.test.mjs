@@ -35,8 +35,8 @@ describe("DSH runtime skills", () => {
       logger: { warn() {} },
     };
     apply(ctx);
-    assert.equal(liveRegistrations.length, 3);
-    assert.equal(globalRegistrations.length, 3);
+    assert.equal(liveRegistrations.length, SKILL_NAMES.length);
+    assert.equal(globalRegistrations.length, SKILL_NAMES.length);
     assert.equal(created !== undefined, true);
     const agent = {
       ctx: {
@@ -45,13 +45,13 @@ describe("DSH runtime skills", () => {
       },
     };
     created({ agent });
-    assert.equal(agentRegistrations.length, 3);
+    assert.equal(agentRegistrations.length, SKILL_NAMES.length);
     assert.deepEqual(agentRegistrations.map((skill) => skill.name), SKILL_NAMES);
     assert.equal(agentRegistrations[0].source, "runtime");
   });
 
 
-  it("loads the three package-owned skills with frontmatter metadata", () => {
+  it("loads the package-owned skills with frontmatter metadata", () => {
     const skills = loadRuntimeSkills();
     assert.deepEqual(skills.map((skill) => skill.name), SKILL_NAMES);
     for (const skill of skills) {

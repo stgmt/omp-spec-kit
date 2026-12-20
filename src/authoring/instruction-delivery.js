@@ -17,7 +17,10 @@ function seal(payload, secret) {
   return `${body}.${sign(body, secret)}`;
 }
 function open(token, secret) {
-  if (typeof token !== "string" || token.length > 8192) return null;
+  // Sealed tokens carry the scope, proposal hash and every required guide
+  // version. With the full document/entity guide matrix that payload can
+  // exceed 8 KiB, so the envelope bound is 32 KiB.
+  if (typeof token !== "string" || token.length > 32768) return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
   const expected = Buffer.from(sign(parts[0], secret), "utf8");

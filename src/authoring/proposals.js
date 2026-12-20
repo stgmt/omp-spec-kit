@@ -15,7 +15,7 @@ import {
   YAML_DOCUMENT_KINDS,
   isLegacySpecificationDocument, SPEC_STATUS_VALUES,
 } from "../kernel/types.js";
-import { criterionId, criterionParent, extractReferenceTarget, isValidSpecSlug } from "../kernel/identity.js";
+import { criterionId, criterionParent, extractReferenceTarget, isValidSpecSlug, marksmanSlug } from "../kernel/identity.js";
 import { validateMetadata } from "../kernel/query/extended.js";
 import {
   READINESS_LEVELS,
@@ -31,6 +31,7 @@ import { applyTypedGherkinCreate } from "./typed-gherkin.js";
 import { approveSemanticReviews, semanticReviewRegion, replaceSemanticReviewRegion, semanticReviewTargets, missingSemanticReviews, localApprovedSemanticReviews, hasLocalMigrationApproval } from "./semantic-review.js";
 import { localProposedMigrationHash } from "./proposed-migration-review.js";
 import { isPreservedLinkRewrite } from "./instruction-delivery.js";
+import { bpmnProcessTemplate } from "./bpmn-template.js";
 import { scanBlocks, splitLinesKeepEnds } from "../kernel/parsers/md-blocks.js";
 import { parseSpecMetadata, specMetadataIssue } from "../kernel/parsers/spec-metadata.js";
 import { assembleRoadmap as assembleRoadmapContent } from "../kernel/roadmap/assemble.js";
@@ -81,16 +82,6 @@ function isPublishedVersionBump(change, context) {
     const [valueStart, valueEnd] = oldFields[0].indices[1];
     return before.slice(0, valueStart) + newFields[0][1] + before.slice(valueEnd) === after;
   } catch { return false; }
-}
-
-function marksmanSlug(text) {
-  return text
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s-]+/gu, "")
-    .trim()
-    .replace(/\s+/gu, "-")
-    .replace(/-+/gu, "-")
-    .replace(/^-+|-+$/gu, "");
 }
 
 function reasonValid(reason) {
@@ -335,7 +326,21 @@ export function normalizeLegacySpecStatus(text) {
   return applyOperation(text, { kind: "replace_spec_status", status: status.normalizedValue.toLowerCase(), [LOCAL_STATUS_NORMALIZATION]: true });
 }
 
-export function applyOperation(text, operation) {
+// One request's comment timestamp stays stable between its preview and apply,
+// so the reviewed proposalHash is not invalidated by crossing a minute boundary.
+const commentStamps = new Map();
+function commentStamp(requestId) {
+  const key = typeof requestId === "string" && requestId !== "" ? requestId : null;
+  if (key !== null && commentStamps.has(key)) return commentStamps.get(key);
+  const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
+  if (key !== null) {
+    commentStamps.set(key, stamp);
+    if (commentStamps.size > 1000) commentStamps.delete(commentStamps.keys().next().value);
+  }
+  return stamp;
+}
+
+export function applyOperation(text, operation, options = {}) {
   const kind = operation.kind;
   if (kind === "replace_document") {
     if (typeof operation.content !== "string")
@@ -364,7 +369,7 @@ export function applyOperation(text, operation) {
         // Move a legacy list field to root prose. Replacing the marker in
         // place could turn it into a lazy continuation of a neighboring item.
         const ending = text[field.end] === "\n" || text[field.end] === "\r" ? 1 : 0;
-        return applyOperation(text.slice(0, field.start) + text.slice(field.end + ending), operation);
+        return applyOperation(text.slice(0, field.start) + text.slice(field.end + ending), operation, options);
       }
       const [, leading, trailing, carriageReturn] = /^([ \t]*).*?([ \t]*)(\r?)$/u.exec(field.raw.slice(field.prefix.length));
       return { ok: true, text: text.slice(0, field.start) + "Status:" + leading + operation.status.toUpperCase() + trailing + carriageReturn +
@@ -495,6 +500,11 @@ export function applyOperation(text, operation) {
       for (let cursor = heading + 1; cursor < end; cursor += 1) {
         if (/^[ ]{0,3}(?:[-*][ \t]+)?(?:\*\*)?[A-Za-z][^:]*:/u.test(lines[cursor])) at = cursor + 1;
       }
+      // A field value may continue on following non-blank lines (for example
+      // Done When bullets). Insert after those continuation lines so they do
+      // not become part of the new reference field.
+      while (at < end && lines[at].trim() !== "" &&
+        !/^[ ]{0,3}(?:[-*][ \t]+)?(?:\*\*)?[A-Za-z][^:]*:/u.test(lines[at])) at += 1;
       lines.splice(at, 0, `- **${name}:** ${value}`);
       end += 1;
     };
@@ -539,7 +549,7 @@ export function applyOperation(text, operation) {
       }
     }
     const actor = typeof operation.actor === "string" && operation.actor.trim() ? operation.actor.trim() : "agent";
-    const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
+    const stamp = commentStamp(options.requestId);
     // The comment lives in the task block, so the registry stays the single store.
     let insertAt = end;
     while (insertAt > heading + 1 && lines[insertAt - 1].trim() === "") insertAt -= 1;
@@ -989,15 +999,21 @@ export function operationForFacade(name, input, context = {}) {
     const title = typeof input.title === "string" && input.title.trim() ? input.title.trim() : spec;
     const docs = [];
     for (const kind of DOCUMENT_KINDS) {
+      // DMN decisions have no scaffold template: a heading body is not a DMN
+      // document, so the kind is skipped until an authored template lands.
+      // BPMN receives a real XML template below.
+      if (kind === "DMN_DECISIONS") continue;
       const document = canonicalDocumentFilename(kind, spec);
       if (!document) continue;
-      const content = GHERKIN_DOCUMENT_KINDS.includes(kind)
-        ? `Feature: ${title.replace(/\s+/gu, " ")}\n`
-        : YAML_DOCUMENT_KINDS.includes(kind)
-          ? kind === "GLOSSARY"
-            ? "schema: omp-spec-kit/glossary@1\nterms: {}\n"
-            : "schema: omp-spec-kit/process-brief@1\n"
-          : `# ${title}${kind === "SCHEMA" ? " Schema" : ""}\n\nStatus: DRAFT\n`;
+      const content = kind === "BPMN_PROCESS"
+        ? bpmnProcessTemplate(spec)
+        : GHERKIN_DOCUMENT_KINDS.includes(kind)
+          ? `Feature: ${title.replace(/\s+/gu, " ")}\n`
+          : YAML_DOCUMENT_KINDS.includes(kind)
+            ? kind === "GLOSSARY"
+              ? "schema: omp-spec-kit/glossary@1\nterms: {}\n"
+              : "schema: omp-spec-kit/process-brief@1\n"
+            : `# ${title}${kind === "SCHEMA" ? " Schema" : ""}\n\nStatus: DRAFT\n`;
       docs.push({ kind: "replace_document", document, content });
     }
     return { spec, reason, operations: docs };
@@ -1689,7 +1705,7 @@ export class ProposalCompiler {
       const intermediateBytes = priorChange?.afterBytes ?? current.bytes;
       const transformed = typed
         ? applyTypedGherkinCreate({ operation, currentText: intermediateBytes.toString("utf8"), spec })
-        : applyOperation(intermediateBytes.toString("utf8"), operation);
+        : applyOperation(intermediateBytes.toString("utf8"), operation, { requestId: input.requestId });
       if (!transformed.ok) return error(transformed.code, transformed.message, { document: operation.document });
       const newline = current.bytes.toString("utf8").includes("\r\n") ? "\r\n" : "\n";
       // README replacement supplies exact bytes. Rewriting its newlines would

@@ -2,7 +2,7 @@
   "schema": "review-evidence@1",
   "provider": "local release, service and DSH Docker E2E measurements",
   "records": "records.md",
-  "sha256": "0ff706d07feb20e1f3bab3b29506f01b2be1602297c4e547ab5ef87d6b53c235",
+  "sha256": "b8ff479ce9bb73bf64b977e7557edd423d94de62621a87f20c51942c43f0e096",
   "scope": [
     ".github/**",
     "docs/**",
@@ -117,6 +117,22 @@
     "tests/tool-surface-mutation-runner.test.mjs",
     "tests/tool-surface-mutation-safety.test.mjs",
     "tests/unit/service/codex-loader.test.mjs",
-    "tests/unit/service/create-scaffold-branch.test.mjs"
+    "tests/unit/service/create-scaffold-branch.test.mjs",
+    "hosts/dsh/omp-spec-kit-dsh/lib/skills.js",
+    "hosts/dsh/omp-spec-kit-dsh/skills/**",
+    "plugins/omp-spec-kit/skills/**",
+    "scripts/build-saxen.mjs",
+    "src/adapters/query-service.js",
+    "src/authoring/**",
+    "src/kernel/**",
+    "tests/dsh/fixtures/probe.mjs",
+    "tests/dsh/skills.test.mjs",
+    "tests/kernel-bpmn*.test.mjs",
+    "config/projects.example.json",
+    "config/projects.youtrack.example.json",
+    "deploy/docker-compose.yml",
+    "docs/registry-access.md",
+    "tests/unit/service/registry-access.test.mjs",
+    "tests/unit/service/http-projection.test.mjs"
   ]
 }
