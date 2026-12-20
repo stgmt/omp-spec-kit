@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "cd5b12dbbcc25fd0b38f277e0b1f924dd036a0e809f68d1b97a1910f73b397ff",
+  "aggregateSha256": "65f72ca11b046bc970070e9732714f1b883593c14b81c9ca9baadb04027c9ad4",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -325,8 +325,8 @@
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/kernel/vendor/markdown-it.js",
-      "bytes": 156290,
-      "sha256": "6226981446e6e3611f1164fe3581af0fa6ebd99f3828b30ea3b89c5fdeaa75a1"
+      "bytes": 154241,
+      "sha256": "a2283e9347fcaaf3a61125b64531c85dcdfce9ac20937dc929e468b67054eb94"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/kernel/vendor/saxen.js",
@@ -1230,8 +1230,8 @@
     },
     {
       "path": "src/kernel/vendor/markdown-it.js",
-      "bytes": 156290,
-      "sha256": "6226981446e6e3611f1164fe3581af0fa6ebd99f3828b30ea3b89c5fdeaa75a1"
+      "bytes": 154241,
+      "sha256": "a2283e9347fcaaf3a61125b64531c85dcdfce9ac20937dc929e468b67054eb94"
     },
     {
       "path": "src/kernel/vendor/saxen.js",
