@@ -579,6 +579,7 @@ export function applyOperation(text, operation, options = {}) {
     if (!replacement.ok) return replacement;
     return { ok: true, text: replacement.text };
   }
+  if (README_SECTION_EDITS.has(kind)) return applyReadmeSectionEdit(text, operation);
   const selector = operation.heading ?? operation.section;
   const selected = headingRange(text, selector);
   if (!selected) return { ok: false, code: "VALIDATION_FAILED", message: `heading not found: ${selector ?? "<missing>"}` };

@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "dea6634ce25ecc9585279bb2054f688ceed47e87506dd5e79e866274fc6e4f4a",
+  "aggregateSha256": "206501154cef3447170fb148795c1d05b230a7fcd74886162640dacb7285531f",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -945,8 +945,8 @@
     },
     {
       "path": "src/authoring/proposals.js",
-      "bytes": 114639,
-      "sha256": "e38f456e1bce88f017e79bb4bdc9ab57fbeaf71113855c71879dd0fa64d283ce"
+      "bytes": 114725,
+      "sha256": "f2702eab560fae023e92a4351b2741b555bd313381f84d825fbf2b7d50d0aef7"
     },
     {
       "path": "src/authoring/proposed-migration-review.js",
@@ -3000,8 +3000,8 @@
     },
     {
       "path": "tests/service/authority-publish-transfer-edges.test.mjs",
-      "bytes": 15206,
-      "sha256": "604f0a7a0cbd26a71310c09744f83659daaed1cf6d38f7332a0e4ad91e8a4ed8"
+      "bytes": 15459,
+      "sha256": "1401fc74a9d1ef86f37e1a2bc7fb498364d14db8a3fcf8a83457fb0456411a79"
     },
     {
       "path": "tests/service/combined-transfer-cancel-http.test.mjs",

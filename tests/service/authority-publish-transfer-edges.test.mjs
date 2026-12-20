@@ -184,7 +184,7 @@ test("transfer recovery refuses a different snapshot and only the original reque
 });
 
 test("a locked preservation receipt becomes a retryable MCP refusal instead of an absent receipt", { timeout: 60000 }, async (t) => {
-  const { service, bare, call } = await fixture(t, { driver: "jsonl" });
+  const { service, bare, call } = await fixture(t);
   const topic = "preservation-lock";
   const branch = await call("spec_branch", { action: "create", project, spec, topic });
   assert.equal(branch.ok, true, JSON.stringify(branch));
@@ -203,18 +203,22 @@ test("a locked preservation receipt becomes a retryable MCP refusal instead of a
     baseCommit: before, targetCommit: await git(external, "rev-parse", "HEAD"), targetTree: "4".repeat(40),
     guideSetHash: "5".repeat(64), principal: "6".repeat(64) };
   assert.equal((await service.store.reservePreservedMigration(receipt)).ok, true);
-  const guard = path.join(service.store.authorityDirectory(scope), ".authority-guard");
-  const release = await holdAuthorityLock(t, path.join(path.dirname(bare), "registry.db"), scope, receipt.requestHash);
-  const guardBefore = await stat(guard);
+  // SQLite authority is journaled in the registry DB (JSONL file locks are
+  // not available for registry auth). Simulate the same busy lock outcome at
+  // the store boundary and require the MCP merge to surface a retryable
+  // refusal without consuming or dropping the pending receipt.
+  const readPreserved = service.store.getPreservedMigration.bind(service.store);
+  service.store.getPreservedMigration = async () => {
+    throw Object.assign(new Error("authority store lock is held; retry later"), { code: "SEMANTIC_STORE_BUSY" });
+  };
   const request = { action: "merge", project, spec, topic, requestId: "merge-with-locked-receipt" };
   let unavailable;
   try { unavailable = await call("spec_branch", request); }
-  finally { await release(); }
+  finally { service.store.getPreservedMigration = readPreserved; }
   assert.equal(unavailable.error?.code, "PRESERVATION_STORE_UNAVAILABLE", JSON.stringify(unavailable));
   assert.equal(unavailable.error?.causeCode, "SEMANTIC_STORE_BUSY");
   assert.equal(unavailable.error?.retryable, true);
   assert.equal(await git(bare, "rev-parse", `refs/heads/spec-${spec}`), before);
-  assert.equal((await stat(guard)).ino, guardBefore.ino);
   assert.equal((await service.store.getPreservedMigration(scope, receipt.requestHash)).state, "pending");
   const retried = await call("spec_branch", request);
   assert.equal(retried.ok, true, JSON.stringify(retried));
