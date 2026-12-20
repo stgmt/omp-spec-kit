@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -222,6 +222,27 @@ describe("pipeline inspect adapter", () => {
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("spec-grill adapted reference", () => {
+  it("keeps the upstream reference structure and source header while adapting targets to YAML and MCP", async () => {
+    const text = await readFile(new URL("../plugins/omp-spec-kit/skills/spec-grill/SKILL.md", import.meta.url), "utf8");
+    assert.match(text, /^---\nname: spec-grill\ndescription: .*reference grill-with-docs family/su);
+    assert.match(text, /Adapted copy\. Source: reference skills `grill-with-docs`, `grilling`, `domain-modeling`, `GLOSSARY-FORMAT` and `ADR-FORMAT`; copied 2026-12-20\./u);
+    // Preserved grilling method from the reference, not an invented questionnaire.
+    assert.match(text, /frontier\*\* is every decision whose\s+prerequisites are already settled/u);
+    assert.match(text, /Ask the whole frontier in one round:\s+number each question and give your recommended answer\. Then wait for the\s+owner's answers before the next round\./u);
+    assert.match(text, /Do not record or\s+act on the answers until the owner confirms you have reached a shared\s+understanding\./u);
+    // Preserved domain-modeling discipline adapted to canonical YAML/DEC destinations.
+    assert.match(text, /Challenge against the glossary/u);
+    assert.match(text, /Sharpen fuzzy language/u);
+    assert.match(text, /Offer decisions sparingly/u);
+    assert.match(text, /schema: omp-spec-kit\/glossary@1/u);
+    assert.match(text, /## DEC-<n>: <title>/u);
+    assert.match(text, /replaces `docs\/adr`/u);
+    assert.doesNotMatch(text, /Call the Skill tool twice/u);
+    assert.doesNotMatch(text, /write (?:a |the )?`?GLOSSARY\.md`?/iu);
   });
 });
 
