@@ -302,7 +302,7 @@ test("crash after protecting the tag but before reservation safely resumes the s
   await ctx.stop();
   const gitUrl = pathToFileURL(path.resolve("src/service/git.js")).href;
   const serviceUrl = pathToFileURL(path.resolve("src/service/index.js")).href;
-  const script = `import {GitClient} from ${JSON.stringify(gitUrl)}; const original=GitClient.prototype.run; GitClient.prototype.run=async function(args,options){const value=await original.call(this,args,options); if(args[0]==='update-ref'&&args[1].startsWith('refs/omp-spec-kit/pending/')) process.exit(46); return value}; const {startService}=await import(${JSON.stringify(serviceUrl)}); const service=await startService({configPath:process.argv[1],cloneDir:process.argv[2],storeFile:process.argv[3],port:0,identity:${JSON.stringify(identity)},logger:()=>{},env:process.env}); process.stdout.write('READY:'+service.server.address().port+'\\n');`;
+  const script = `import {GitClient} from ${JSON.stringify(gitUrl)}; const original=GitClient.prototype.run; GitClient.prototype.run=async function(args,options){const value=await original.call(this,args,options); const i=args.indexOf('update-ref'); if(i>=0&&args[i+1]?.startsWith('refs/omp-spec-kit/pending/')) process.exit(46); return value}; const {startService}=await import(${JSON.stringify(serviceUrl)}); const service=await startService({configPath:process.argv[1],cloneDir:process.argv[2],storeFile:process.argv[3],port:0,identity:${JSON.stringify(identity)},logger:()=>{},env:process.env}); process.stdout.write('READY:'+service.server.address().port+'\\n');`;
   const child = spawn(process.execPath, ["--experimental-sqlite", "--input-type=module", "-e", script, ctx.options.configPath, ctx.options.cloneDir, ctx.options.storeFile], { env: ctx.options.env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   t.after(() => { if (child.exitCode === null) child.kill("SIGKILL"); });
   let childError = "";
@@ -387,7 +387,7 @@ test(beforeReservation ? "crash before ACTIVE merge reservation resumes the prot
   const gitUrl = pathToFileURL(path.resolve("src/service/git.js")).href;
   const serviceUrl = pathToFileURL(path.resolve("src/service/index.js")).href;
   const injection = beforeReservation
-    ? "const original=GitClient.prototype.run; GitClient.prototype.run=async function(args,options){const result=await original.call(this,args,options); if(args[0]==='update-ref'&&args[1].startsWith('refs/omp-spec-kit/pending/')) process.exit(47); return result}"
+    ? "const original=GitClient.prototype.run; GitClient.prototype.run=async function(args,options){const result=await original.call(this,args,options); const i=args.indexOf('update-ref'); if(i>=0&&args[i+1]?.startsWith('refs/omp-spec-kit/pending/')) process.exit(47); return result}"
     : "const original=GitClient.prototype.runBounded; GitClient.prototype.runBounded=function(args,options){if(args[0]==='push'&&args.includes('--atomic')) process.exit(44); return original.call(this,args,options)}";
   const script = `import {GitClient} from ${JSON.stringify(gitUrl)}; ${injection}; const {startService}=await import(${JSON.stringify(serviceUrl)}); const service=await startService({configPath:process.argv[1],cloneDir:process.argv[2],storeFile:process.argv[3],port:0,identity:${JSON.stringify(identity)},logger:()=>{},env:process.env}); process.stdout.write('READY:'+service.server.address().port+'\\n');`;
   const child = spawn(process.execPath, ["--experimental-sqlite", "--input-type=module", "-e", script, ctx.options.configPath, ctx.options.cloneDir, ctx.options.storeFile], { env: ctx.options.env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
@@ -422,6 +422,21 @@ test(beforeReservation ? "crash before ACTIVE merge reservation resumes the prot
   assert.equal(await git(mirrorDir, ["rev-parse", `${pending.tagObject}^{}`]), pending.commitSha);
   await ctx.restart();
   const recovered = await tool(ctx.url, ctx.auth.owner, "spec_branch", mergeArgs);
+  if (!beforeReservation) {
+    // The child died before its atomic push landed. The authority runner must
+    // fail closed instead of blindly repeating an operation with unknown
+    // outcome; the remote branch, tag and ledger remain unchanged until an
+    // operator reconciles the recorded host/ref/commit diagnostic.
+    assert.equal(recovered.ok, false, JSON.stringify(recovered));
+    assert.equal(recovered.error?.code, "AUTHORITY_RUNNER_RECONCILE_REQUIRED");
+    assert.equal(recovered.error?.phase, "pushing");
+    assert.equal(recovered.error?.ref, `refs/heads/${branch}`);
+    assert.equal(await git(ctx.bare, ["rev-parse", branch]), ctx.oldHead);
+    await assert.rejects(git(ctx.bare, ["rev-parse", "--verify", tagRef("1.0.1")]));
+    assert.equal(ctx.service.store.getLedger(`${project}/${spec}`).some((row) => row.version === "1.0.1"), false);
+    assert.equal(await git(ctx.bare, ["rev-parse", workBranch]), topicHead, "the reviewed work branch is preserved");
+    return;
+  }
   assert.equal(recovered.ok, true, JSON.stringify(recovered.error));
   assert.equal(recovered.data.commit, pending.commitSha);
   assert.equal(await git(ctx.bare, ["rev-parse", branch]), pending.commitSha);

@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "274ec091d0ff85294c3f4fcbddbf2c8a351122e202996f82e34b1c54f4c8e2f9",
+  "aggregateSha256": "61c48596a8ef70ee682302bbf6a5dcd7f94eb3d132a3cb3d187fed02efcd06fa",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -1580,8 +1580,8 @@
     },
     {
       "path": "tests/authoring-task-links-review.test.mjs",
-      "bytes": 13783,
-      "sha256": "b4a8cdecc9d991379b919f8777ec20d66d0c72ad75e1087c5f65da8db881359c"
+      "bytes": 14029,
+      "sha256": "18fe44548063a63e986a744f432bfce215560e72e129f1dbb730596f9ba68f61"
     },
     {
       "path": "tests/authoring-task-requirements.test.mjs",
@@ -2990,8 +2990,8 @@
     },
     {
       "path": "tests/service/active-migration-http.test.mjs",
-      "bytes": 36098,
-      "sha256": "e8d1f9f78d1ec35c398259f003153aebcbd1c3ae9418cdd50c610629567776bd"
+      "bytes": 37137,
+      "sha256": "97efc2913a6687b17d21f2a6199708eac3944a3719dae34a00dc7ea161c7283c"
     },
     {
       "path": "tests/service/archive-force-dispatch.test.mjs",
@@ -3125,8 +3125,8 @@
     },
     {
       "path": "tests/service/publish.test.mjs",
-      "bytes": 32973,
-      "sha256": "f2a4eccca7882baff4d709fb589dc64bcdae5153f1b4edb6d1d4d53376d22778"
+      "bytes": 31532,
+      "sha256": "dd9759be3a56445ad8cb39d370952ae2ce4bebc57bfb5435781fdfff480572ff"
     },
     {
       "path": "tests/service/registry-access.test.mjs",

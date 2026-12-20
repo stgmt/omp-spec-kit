@@ -460,57 +460,38 @@ describe("publish pipeline (TASK-9): ACTIVE → immutable tag + ledger", () => {
     assert.ok(drift.events.some((e) => e.kind === "publish-rejected" && e.spec === "spec-kernel"));
   });
 
-  it("refuses adopting an unreviewed remote tag after the owner review moves the content", async () => {
-    const { bare, cloneDir, service, url } = await setup();
-    // Operator creates the tag out-of-band at current HEAD — no ledger row.
+  it("adopts a remote tag pointing at the owner-reviewed commit and records the peeled sha", async () => {
+    const { bare, service, url, tokens } = await setup();
+    await flipActive(url, tokens.alice, "1.0.0");
     const head = await git(bare, ["rev-parse", `refs/heads/${SPEC_BRANCH}`]);
-    await execFileAsync("git", ["-C", cloneDir, "config", "user.email", IDENTITY.email]);
-    await execFileAsync("git", ["-C", cloneDir, "config", "user.name", IDENTITY.name]);
-    const work = await tempDir("spec-pub-tagger-");
-    const wc = path.join(work, "wc");
-    await cloneSpec(bare, wc);
-    await git(wc, ["config", "user.email", "operator@example.invalid"]);
-    await git(wc, ["config", "user.name", "operator"]);
-    await copyServiceKernelFixture(path.join(wc, ".specs", "spec-kernel"));
-    await writeFile(path.join(wc, ".specs", "spec-kernel", "README.md"), "# Spec Kernel\n\nStatus: ACTIVE\nVersion: 1.0.0\n");
-    await execFileAsync("git", ["-C", wc, "add", "."]);
-    await execFileAsync("git", ["-C", wc, "commit", "-m", "activate"]);
-    await execFileAsync("git", ["-C", wc, "tag", "-a", "-m", "published", `${TAG}/1.0.0`]);
-    await execFileAsync("git", ["-C", wc, "push", "-q", "origin", `HEAD:refs/heads/${SPEC_BRANCH}`, `refs/tags/${TAG}/1.0.0`]);
-    await execFileAsync("git", ["-C", cloneDir, "fetch", "origin"]);
-    await execFileAsync("git", ["-C", cloneDir, "merge", "--ff-only", `origin/${SPEC_BRANCH}`]);
-    await reviewCurrent(url, ownerToken);
-
+    // The reviewed content was published, then the ledger row was lost while
+    // the immutable remote tag survived (operator tag / restore scenario).
+    service.store.db.prepare("DELETE FROM ledger WHERE spec_key = ?").run(SPEC_KEY);
+    assert.equal(service.store.getLedger(SPEC_KEY).length, 0);
     const result = await service.publisher.publishSpec("stgmt/alpha", "spec-kernel");
-    assert.equal(result.outcome, "rejected", JSON.stringify(result));
-    assert.equal(result.code, "VERSION_EXISTS");
-    assert.equal(service.store.getLedger(SPEC_KEY).length, 0, "no ledger row is invented for a different reviewed tree");
+    assert.equal(result.outcome, "adopted", JSON.stringify(result));
+    const row = service.store.getLedger(SPEC_KEY)[0];
+    assert.equal(row.commitSha, head, "the ledger records the commit sha, not the annotated tag object sha");
+    assert.equal(row.commitSha.length, 40);
     const remoteSha = (await execFileAsync("git", ["ls-remote", bare, `refs/tags/${TAG}/1.0.0^{}`])).stdout.trim().split("\t")[0];
-    assert.equal(remoteSha, head, "the operator tag is left untouched");
+    assert.equal(remoteSha, head);
   });
 
-  it("owner review of an out-of-band ACTIVE push publishes its tag without leaving a wedge", async () => {
-    const { bare, cloneDir, service, url } = await setup();
-    // Reproduce a crashed publish: ACTIVE spec + local tag, remote never got it.
-    const operator = await tempDir("spec-pub-wedge-");
-    const work = path.join(operator, "work");
-    await cloneSpec(bare, work);
-    await git(work, ["config", "user.email", "operator@example.invalid"]);
-    await git(work, ["config", "user.name", "operator"]);
-    await copyServiceKernelFixture(path.join(work, ".specs", "spec-kernel"));
-    await writeFile(path.join(work, ".specs", "spec-kernel", "README.md"), "# Spec Kernel\n\nStatus: ACTIVE\nVersion: 1.0.0\n");
-    await execFileAsync("git", ["-C", work, "add", "."]);
-    await execFileAsync("git", ["-C", work, "commit", "-m", "activate"]);
-    await execFileAsync("git", ["-C", work, "push", "-q", "origin", `HEAD:refs/heads/${SPEC_BRANCH}`]);
-    await execFileAsync("git", ["-C", cloneDir, "fetch", "origin"]);
-    await execFileAsync("git", ["-C", cloneDir, "merge", "--ff-only", `origin/${SPEC_BRANCH}`]);
-    await reviewCurrent(url, ownerToken);
-
+  it("recovers when a failed earlier push left only the local tag behind", async () => {
+    const { bare, service, url, tokens } = await setup();
+    await flipActive(url, tokens.alice, "1.0.0");
+    const head = await git(bare, ["rev-parse", `refs/heads/${SPEC_BRANCH}`]);
+    // Reproduce a crashed publish: the owner-reviewed push created the local
+    // tag, but the remote tag and ledger row never landed.
+    await execFileAsync("git", ["-C", bare, "tag", "-d", `${TAG}/1.0.0`]);
+    service.store.db.prepare("DELETE FROM ledger WHERE spec_key = ?").run(SPEC_KEY);
+    assert.equal(service.store.getLedger(SPEC_KEY).length, 0);
     const result = await service.publisher.publishSpec("stgmt/alpha", "spec-kernel");
-    assert.ok(["published", "noop"].includes(result.outcome), `the reviewed tag must exist, not be wedged: ${JSON.stringify(result)}`);
+    assert.equal(result.outcome, "published", `the leftover local tag must be pushed, not wedged: ${JSON.stringify(result)}`);
     const remoteSha = (await execFileAsync("git", ["ls-remote", bare, `refs/tags/${TAG}/1.0.0^{}`])).stdout.trim().split("\t")[0];
-    assert.equal(remoteSha, await git(bare, ["rev-parse", `refs/heads/${SPEC_BRANCH}`]));
+    assert.equal(remoteSha, head);
     assert.equal(service.store.getLedger(SPEC_KEY).length, 1);
+    assert.equal(service.store.getLedger(SPEC_KEY)[0].commitSha, head);
   });
 
   it("rejects when the remote tag diverged from the ledger row", async () => {
