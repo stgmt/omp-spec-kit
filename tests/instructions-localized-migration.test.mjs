@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { promisify } from "node:util";
 import { spawnMcpServer } from "./helpers/mcp-world.mjs";
 import { removeTempRepo } from "./helpers/kernel-world.mjs";
-import { spec, oldStory, oldCase, migrationInput, useCase } from "./helpers/migration-fixture.mjs";
+import { spec, oldStory, oldCase, migrationInput, migrationMap, useCase } from "./helpers/migration-fixture.mjs";
 import { prepareGuidedPatch, applyGuidedPatch } from "../src/mcp/guided-client.js";
 import { normalizeMigrationDialect } from "../src/authoring/migration-dialect.js";
 
@@ -91,10 +91,8 @@ async function proposal(call) {
   const feature = `${spec}.feature`;
   const featureHash = list.data.files.find((file) => file.path === feature).sha256;
   const story = `${spec}-user-stories.feature`;
-  const map = (sourceStartLine, sourceEndLine, targetStartLine, targetEndLine) => ({
-    sourceDocument: feature, sourceSha256: featureHash, sourceStartLine, sourceEndLine,
-    targetDocument: story, targetStartLine, targetEndLine,
-  });
+  const map = (sourceStartLine, sourceEndLine, targetStartLine, targetEndLine) =>
+    migrationMap({ [feature]: featureHash })(feature, sourceStartLine, sourceEndLine, story, targetStartLine, targetEndLine);
   const line = (text, part) => text.split("\n").findIndex((value) => value.includes(part)) + 1;
   const last = (text) => text.trimEnd().split("\n").length;
   const sourceBackground = line(localized, "Предыстория:");
@@ -187,10 +185,8 @@ test("an incomplete spec with a localized canonical-named file can migrate", asy
     operations: [{ kind: "replace_document", document: "README.md", content: "# Normal\n\nStatus: DRAFT\n\nMore detail.\n" }] });
   assert.equal(unaffected.error?.code, "INSTRUCTION_REQUIRED", JSON.stringify(unaffected.error));
   const hashes = Object.fromEntries(list.data.files.map((file) => [file.path, file.sha256]));
-  const map = (document, sourceStartLine, sourceEndLine, targetStartLine, targetEndLine) => ({
-    sourceDocument: document, sourceSha256: hashes[document], sourceStartLine, sourceEndLine,
-    targetDocument: document, targetStartLine, targetEndLine,
-  });
+  const map = (document, sourceStartLine, sourceEndLine, targetStartLine, targetEndLine) =>
+    migrationMap(hashes)(document, sourceStartLine, sourceEndLine, document, targetStartLine, targetEndLine);
   const args = { intent: "migrateSpec", spec, requestId: "localized-canonical",
     reason: "Preserve localized source while converting the dialect", snapshot: list.data.snapshot,
     operations: [{ kind: "replace_document", document: stories, content: target },

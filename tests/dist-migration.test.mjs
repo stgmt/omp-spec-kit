@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createTempRepo, removeTempRepo } from "./helpers/kernel-world.mjs";
 import { spawnMcpServer } from "./helpers/mcp-world.mjs";
 import { patchWithMcpInstructions } from "./helpers/instruction-client.mjs";
-import { spec, storyDoc, caseDoc, oldStory, oldCase, oldFeature, story, useCase, migrationInput } from "./helpers/migration-fixture.mjs";
+import { spec, storyDoc, caseDoc, oldStory, oldCase, oldFeature, story, useCase, migrationInput, migrationMap } from "./helpers/migration-fixture.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const distServer = path.join(repo, "plugins", "omp-spec-kit", "dist", "mcp", "server.js");
@@ -122,10 +122,7 @@ test("packaged stdio MCP reads and migrates one legacy specification without exe
   const largeStory = story.replace("    Benefit: Safety\n", `    Benefit: Safety\n    ${context}\n`);
   const input = migrationInput({ snapshot: list.data.snapshot, files: list.data.files });
   const storySourceHash = input.mapping.find((item) => item.sourceDocument === "USER_STORIES.md").sourceSha256;
-  input.mapping.push({
-    sourceDocument: "USER_STORIES.md", sourceSha256: storySourceHash,
-    sourceStartLine: 6, sourceEndLine: 6, targetDocument: storyDoc, targetStartLine: 8, targetEndLine: 8,
-  });
+  input.mapping.push(migrationMap({ "USER_STORIES.md": storySourceHash })("USER_STORIES.md", 6, 6, storyDoc, 8, 8));
   input.mapping = input.mapping.map((item) => item.sourceDocument === `${spec}.feature` && item.sourceStartLine === 2
     ? { ...item, targetStartLine: item.targetStartLine + 1, targetEndLine: item.targetEndLine + 1 }
     : item);

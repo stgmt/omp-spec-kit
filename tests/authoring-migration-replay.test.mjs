@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { migrationMap } from "./helpers/migration-fixture.mjs";
 import { spawn } from "node:child_process";
 import { access, mkdtemp, mkdir, readFile, realpath, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -48,10 +49,8 @@ async function setup(t) {
   })) await writeFile(path.join(dir, name), text);
   const source = await specificationDirectoryDigest(root, spec);
   const hashes = Object.fromEntries(source.files.map((file) => [file.path, file.sha256]));
-  const map = (sourceDocument, sourceStartLine, sourceEndLine, targetStartLine, targetEndLine) => ({
-    sourceDocument, sourceSha256: hashes[sourceDocument], sourceStartLine, sourceEndLine,
-    targetDocument: storyDoc, targetStartLine, targetEndLine,
-  });
+  const mapToStory = migrationMap(hashes);
+  const map = (sourceDocument, sourceStartLine, sourceEndLine, targetStartLine, targetEndLine) => mapToStory(sourceDocument, sourceStartLine, sourceEndLine, storyDoc, targetStartLine, targetEndLine);
   const base = {
     intent: "migrateSpec", spec, requestId: "durable-migration-1", reason: "Preserve the existing specification",
     snapshot: source.digest,

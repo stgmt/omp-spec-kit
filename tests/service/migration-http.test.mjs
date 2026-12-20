@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { migrationMap } from "../helpers/migration-fixture.mjs";
 import { execFile } from "node:child_process";
 import { access, chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,6 +7,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { test } from "node:test";
 import { startService } from "../../src/service/index.js";
+import { GitClient } from "../../src/service/git.js";
 import { specWorkBranchName } from "../../src/service/spec-binding.js";
 import { commitToSpecBranch, seedSpecBranch } from "./lib/spec-repo.mjs";
 import { startMigrationAuthMock } from "./lib/migration-http-auth.mjs";
@@ -148,9 +150,7 @@ async function inventory(ctx, topic) {
 
 function migration(inventoryData, topic) {
   const hashes = Object.fromEntries(inventoryData.files.map((item) => [item.path, item.sha256]));
-  const map = (sourceDocument, sourceStartLine, sourceEndLine, targetDocument, targetStartLine, targetEndLine) => ({
-    sourceDocument, sourceSha256: hashes[sourceDocument], sourceStartLine, sourceEndLine, targetDocument, targetStartLine, targetEndLine,
-  });
+  const map = migrationMap(hashes);
   return {
     intent: "migrateSpec", project, spec, ...(topic ? { topic } : {}), requestId: `migrate-${topic ?? "canonical"}`,
     reason: "Migrate this specification", snapshot: inventoryData.snapshot,
@@ -313,10 +313,7 @@ test("hosted HTTP MCP migrates a 7 MiB legacy story through preview and apply", 
   const targetStory = story.replace("    Benefit: Safety\n", `    Benefit: Safety\n    Context: ${largeContext}\n`);
   const proposal = migration(inventoryData);
   const sourceHash = proposal.mapping.find((item) => item.sourceDocument === "USER_STORIES.md").sourceSha256;
-  proposal.mapping.push({
-    sourceDocument: "USER_STORIES.md", sourceSha256: sourceHash, sourceStartLine: 6, sourceEndLine: 6,
-    targetDocument: storyDoc, targetStartLine: 8, targetEndLine: 8,
-  });
+  proposal.mapping.push(migrationMap({ "USER_STORIES.md": sourceHash })("USER_STORIES.md", 6, 6, storyDoc, 8, 8));
   proposal.mapping = proposal.mapping.map((item) => item.sourceDocument === oldFeatureDoc && item.sourceStartLine === 2
     ? { ...item, targetStartLine: item.targetStartLine + 1, targetEndLine: item.targetEndLine + 1 }
     : item);
@@ -432,6 +429,46 @@ test("migration refuses an unrelated staged binding without modifying it", async
   assert.equal(await readFile(filename, "utf8"), userBytes);
   assert.equal(await git(worktree.cwd, ["diff", "--cached", "--", ".spec-kit.json"]), staged);
   assert.equal(await remoteFile(ctx, branch, "USER_STORIES.md"), oldStory.trimEnd());
+});
+
+test("migration refuses any staged main-checkout path before opening the write intent", async (t) => {
+  const ctx = await setup(t);
+  const data = await inventory(ctx);
+  const { args, hash } = await preview(ctx, data);
+  const worktree = await ctx.service.mounts.worktreeFor(project, spec, { preserveChanges: true });
+  const filename = path.join(worktree.cwd, ".specs", spec, "FR.md");
+  const userBytes = `${await readFile(filename, "utf8")}\nUnrelated staged edit\n`;
+  await writeFile(filename, userBytes);
+  await git(worktree.cwd, ["add", "--", `.specs/${spec}/FR.md`]);
+  const staged = await git(worktree.cwd, ["diff", "--cached"]);
+  const before = await git(ctx.bare, ["rev-parse", branch]);
+  const result = await tool(ctx.url, ctx.owner, "spec_patch", { ...args, expectedProposalHash: hash, dryRun: false });
+  assert.equal(result.ok, false, JSON.stringify(result));
+  assert.equal(result.error?.causeCode, "SPEC_WORKTREE_DIRTY", JSON.stringify(result));
+  assert.equal(await git(ctx.bare, ["rev-parse", branch]), before);
+  assert.equal(await readFile(filename, "utf8"), userBytes);
+  assert.equal(await git(worktree.cwd, ["diff", "--cached"]), staged);
+});
+
+test("migration refuses fail-closed when the staged-index read itself fails", async (t) => {
+  const ctx = await setup(t);
+  const data = await inventory(ctx);
+  const { args, hash } = await preview(ctx, data);
+  const before = await git(ctx.bare, ["rev-parse", branch]);
+  const original = GitClient.prototype.run;
+  GitClient.prototype.run = async function (command, options) {
+    if (command[0] === "diff" && command.includes("--cached")) throw new Error("injected staged-read failure");
+    return original.call(this, command, options);
+  };
+  let result;
+  try {
+    result = await tool(ctx.url, ctx.owner, "spec_patch", { ...args, expectedProposalHash: hash, dryRun: false });
+  } finally {
+    GitClient.prototype.run = original;
+  }
+  assert.equal(result.ok, false, JSON.stringify(result));
+  assert.equal(result.error?.causeCode, "SPEC_WORKTREE_DIRTY", JSON.stringify(result));
+  assert.equal(await git(ctx.bare, ["rev-parse", branch]), before);
 });
 
 test("merge refuses an unrelated staged binding without modifying it", async (t) => {

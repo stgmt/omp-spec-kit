@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { migrationMap } from "../helpers/migration-fixture.mjs";
 import { execFile, spawn } from "node:child_process";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -122,7 +123,7 @@ async function migration(ctx, version = null, topic = null) {
   const inventory = await tool(ctx, ctx.auth.owner, "spec_documents", { action: "list", project, spec, includeSnapshot: true, ...(topic ? { topic } : {}) });
   assert.equal(inventory.ok, true, JSON.stringify(inventory.error));
   const hashes = Object.fromEntries(inventory.data.files.map((file) => [file.path, file.sha256]));
-  const map = (sourceDocument, sourceStartLine, sourceEndLine, targetDocument, targetStartLine, targetEndLine) => ({ sourceDocument, sourceSha256: hashes[sourceDocument], sourceStartLine, sourceEndLine, targetDocument, targetStartLine, targetEndLine });
+  const map = migrationMap(hashes);
   return {
     intent: "migrateSpec", project, spec, ...(topic ? { topic } : {}), requestId: "active-migration-request", reason: "Migrate published spec", snapshot: inventory.data.snapshot,
     fieldDecisions: Object.entries({ Boundary: "MCP", Trigger: "Request", Precondition: "An edit exists", Success: "The diff appears", "Step:inspect": "Inspect the edit", "Branch:ok": "inspect | An edit exists | The diff appears | end", "ScenarioRef:ok": "SCEN-preview" })

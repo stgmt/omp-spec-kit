@@ -124,10 +124,27 @@ export function contourEnvironment(data, manifestPath) {
   };
 }
 
-function checkResources(data, actual, run, { allowNew = false } = {}) {
+function checkResources(data, actual, run, { allowNew = false, requireRecordedPresent = false } = {}) {
   for (const kind of RESOURCE_KEYS) {
     const expected = [...data.resources[kind]].sort();
+    // Parallel suites mutate the contour under the docker lock and record
+    // resources only after their mutation finishes; a concurrent verify
+    // can legitimately observe labelled-but-unrecorded resources. Recorded
+    // resources must still all exist (deletions are never tolerated).
+    const supersetOk = expected.every((item) => actual[kind].includes(item));
     if (!allowNew && JSON.stringify(actual[kind]) !== JSON.stringify(expected)) throw new Error(`owned delivery ${kind} changed or are unrecorded`);
+    if (requireRecordedPresent && !supersetOk) throw new Error(`owned delivery ${kind} changed or are unrecorded`);
+    if (requireRecordedPresent) {
+      // Labelled extras are concurrent-suite resources; unlabelled extras
+      // are unrecorded foreign state and keep the original classification.
+      for (const item of actual[kind]) {
+        if (expected.includes(item)) continue;
+        const labels = labelsFor(kind, item, run);
+        if (labels?.["com.docker.compose.project"] !== data.project || labels?.[OWNER_LABEL] !== data.id) {
+          throw new Error(`owned delivery ${kind} changed or are unrecorded`);
+        }
+      }
+    }
     for (const item of actual[kind]) {
       const labels = labelsFor(kind, item, run);
       if (labels?.["com.docker.compose.project"] !== data.project || labels?.[OWNER_LABEL] !== data.id) {
@@ -141,7 +158,7 @@ export function verifyOwnedContour({ env = process.env, run = dockerCommand } = 
   const owner = readManifest(env);
   localDocker(run);
   const actual = resources(owner.data.project, run);
-  checkResources(owner.data, actual, run);
+  checkResources(owner.data, actual, run, { allowNew: true, requireRecordedPresent: true });
   for (const [key, tag] of [["git", owner.data.gitImage], ["service", owner.data.serviceImage]]) {
     if (imageId(tag, run) !== (owner.data.images?.[key] ?? null)) throw new Error("owned delivery image tag changed or is unrecorded");
   }
@@ -153,6 +170,12 @@ export function verifyOwnedContour({ env = process.env, run = dockerCommand } = 
  * this contour; a partially used contour is preserved and refused. */
 export function claimFreshLiveContour({ env = process.env, run = dockerCommand } = {}) {
   const owner = verifyOwnedContour({ env, run });
+  // The tolerant verify accepts labelled-but-unrecorded resources from
+  // concurrent suites; a claimable fresh contour must have none at all.
+  const actual = resources(owner.project, run);
+  if (RESOURCE_KEYS.some((key) => actual[key].length !== 0)) {
+    throw new Error("live app suite requires an unused owned contour; preserving existing state");
+  }
   if (RESOURCE_KEYS.some((key) => owner.resources[key].length !== 0) ||
       owner.images?.git !== null || owner.images?.service !== null ||
       readdirSync(owner.artifacts).length !== 0 ||
@@ -368,9 +391,20 @@ function removeOwnRoot(root) {
 export function cleanupOwnedContour({ env = process.env, run = dockerCommand } = {}) {
   let retained, root;
   withOwnedDockerMutation((data) => {
+    // Containers first: a network cannot be removed while containers are
+    // still attached to it, including labelled-but-unrecorded containers
+    // from concurrent suites. Only then remove networks, and recompute
+    // retained from actual state rather than the manifest.
     if (data.resources.containers.length) run(["rm", "-f", ...data.resources.containers]);
+    const owned = (kind, item) => {
+      const labels = labelsFor(kind, item, run);
+      return labels?.["com.docker.compose.project"] === data.project && labels?.[OWNER_LABEL] === data.id;
+    };
+    for (const item of resources(data.project, run).containers) if (owned("containers", item)) run(["rm", "-f", item]);
     if (data.resources.networks.length) run(["network", "rm", ...data.resources.networks]);
-    retained = { volumes: [...data.resources.volumes], networks: [] };
+    for (const item of resources(data.project, run).networks) if (owned("networks", item)) run(["network", "rm", item]);
+    const after = resources(data.project, run);
+    retained = { volumes: [...after.volumes], networks: [...after.networks] };
     root = data.root;
   }, { env, run });
   if (retained.volumes.length || retained.networks.length) {

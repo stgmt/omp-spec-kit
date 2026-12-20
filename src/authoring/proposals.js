@@ -1606,7 +1606,7 @@ export class ProposalCompiler {
       const preview = {
         document,
         beforeSha256: sha256(beforeBytes),
-        afterSha256: sha256(afterBytes),
+        afterSha256: deleteAfter ? null : sha256(afterBytes),
         unifiedDiff: diff.text,
         diffTruncated: diff.truncated,
       };

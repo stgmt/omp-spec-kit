@@ -770,6 +770,11 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
       });
       try {
         scratchScope = authorityScope({ project, spec, topic, worktree });
+        // Staged operator changes in the main checkout are never part of a
+        // service write (scratch isolation would silently strand them):
+        // refuse before staging anything, preserving index and bytes.
+        const stagedMain = (await worktree.git.run(["diff", "--cached", "--name-only", "-z"], { cwd: worktree.cwd }).catch(() => ({ stdout: "staged" }))).stdout;
+        if (stagedMain.trim()) throw Object.assign(new Error("the checkout has staged changes that are not part of this write; reconcile the checkout before retrying"), { code: "SPEC_WORKTREE_DIRTY" });
         const payloadHash = sha256(canonicalJson({ project, spec, topic, args: { ...args, dryRun: false }, principal: instructionPrincipal(ctx) }));
         // A replay-advanced intent (recordReconciledBase) is bound to the
         // replay tip, not the current remote tip; resume it from its own
@@ -1419,6 +1424,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
         // mirror the scratch commit into the main worktree (best-effort,
         // conflicts leave the clone untouched for manual reconciliation).
         if (mainWorktreeCwd && committedHead) {
+          let mirrorReconcileFailure = null;
           await git.run(["-c", `user.name=${identity.name}`, "-c", `user.email=${identity.email}`,
             "cherry-pick", committedHead], { cwd: mainWorktreeCwd }).catch(async () => {
             await git.run(["cherry-pick", "--abort"], { cwd: mainWorktreeCwd }).catch(() => {});
@@ -1432,9 +1438,111 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
             const isAncestor = await git.run(["merge-base", "--is-ancestor", "HEAD", committedHead], { cwd: mainWorktreeCwd })
               .then(() => true).catch(() => false);
             if (isAncestor && await noResetObstacles({ git, cwd: mainWorktreeCwd, target: committedHead }).catch(() => false)) {
-              await git.run(["reset", "--soft", committedHead], { cwd: mainWorktreeCwd }).catch(() => {});
+              let preLandingHead;
+              try {
+                preLandingHead = await git.revParse("HEAD", { cwd: mainWorktreeCwd });
+              } catch (headError) {
+                mirrorReconcileFailure = `pre-landing HEAD read failed: ${headError.message}`;
+                return;
+              }
+              try {
+                await git.run(["reset", "--soft", committedHead], { cwd: mainWorktreeCwd });
+              } catch (resetError) {
+                mirrorReconcileFailure = `soft reset failed: ${resetError.message}`;
+                return;
+              }
+              // Soft reset leaves the pre-landing index staged against the
+              // new HEAD; reconcile ONLY service-owned index entries (index
+              // blob already equals the landed bot blob, or the path was
+              // deleted by the bot commit) back to HEAD. Operator staging
+              // on those paths is left untouched for the next write guard.
+              const reconcilePaths = [`.specs/${spec}`, ".spec-kit.json",
+                ...(receipt.archive === undefined ? [] : [`.specs/archive/${spec}`])];
+              let indexEntries;
+              try {
+                indexEntries = (await git.run(["ls-files", "--stage", "-z", "--", ...reconcilePaths], { cwd: mainWorktreeCwd }))
+                  .stdout.split("\0").filter(Boolean);
+              } catch (indexError) {
+                mirrorReconcileFailure = `index enumeration failed: ${indexError.message}`;
+                return;
+              }
+              const indexByPath = new Map();
+              for (const entry of indexEntries) {
+                const match = /^(\d{6}) ([0-9a-f]{40,64}) \d\t([\s\S]+)$/u.exec(entry);
+                if (match) indexByPath.set(match[3], { mode: match[1], oid: match[2] });
+              }
+              // Paths added by the bot commit (archive destinations, new
+              // documents) have no index entry yet; enumerate the bot tree
+              // too so their staged deletions reconcile as well. Modes are
+              // compared as well as oids: a mode-only delta is not the
+              // service delta and must stay staged for the guard.
+              const treeByPath = async (ref) => {
+                let entries;
+                try {
+                  entries = (await git.run(["ls-tree", "-r", "-z", ref, "--", ...reconcilePaths], { cwd: mainWorktreeCwd }))
+                    .stdout.split("\0").filter(Boolean);
+                } catch (treeError) {
+                  throw new Error(`tree enumeration failed for ${ref}: ${treeError.message}`);
+                }
+                const byPath = new Map();
+                for (const entry of entries) {
+                  const match = /^(\d{6}) blob ([0-9a-f]{40,64})\t([\s\S]+)$/u.exec(entry);
+                  if (match) byPath.set(match[3], { mode: match[1], oid: match[2] });
+                }
+                return byPath;
+              };
+              let botByPath, preByPath;
+              try {
+                botByPath = await treeByPath(committedHead);
+                preByPath = await treeByPath(preLandingHead);
+              } catch (treeError) {
+                mirrorReconcileFailure = treeError.message;
+                return;
+              }
+              const safePaths = [];
+              const modeRestores = [];
+              for (const entryPath of new Set([...indexByPath.keys(), ...botByPath.keys()])) {
+                const indexEntry = indexByPath.get(entryPath) ?? null;
+                const botEntry = botByPath.get(entryPath) ?? null;
+                const preEntry = preByPath.get(entryPath) ?? null;
+                if ((botEntry !== null && indexEntry !== null && indexEntry.oid === botEntry.oid && indexEntry.mode === botEntry.mode) ||
+                    (preEntry !== null && indexEntry !== null && indexEntry.oid === preEntry.oid &&
+                      ((botEntry !== null && botEntry.oid !== preEntry.oid) || indexEntry.mode === preEntry.mode)) ||
+                    (indexEntry === null && botEntry !== null && preEntry === null)) {
+                  safePaths.push(entryPath);
+                  // Content reconciles to the bot entry, but an operator
+                  // mode-only stage on this path is operator intent, not
+                  // service delta: restore it after the reset so only the
+                  // deliberate mode delta remains staged.
+                  if (indexEntry !== null && botEntry !== null && preEntry !== null &&
+                      indexEntry.oid === preEntry.oid && indexEntry.mode !== preEntry.mode) {
+                    modeRestores.push({ entryPath, mode: indexEntry.mode, oid: botEntry.oid });
+                  }
+                }
+              }
+              for (const safePath of safePaths) {
+                try {
+                  await git.run(["reset", "-q", "--", safePath], { cwd: mainWorktreeCwd });
+                } catch (resetError) {
+                  mirrorReconcileFailure = `index reset failed for ${safePath}: ${resetError.message}`;
+                  return;
+                }
+              }
+              for (const { entryPath, mode, oid } of modeRestores) {
+                try {
+                  await git.run(["update-index", "--add", "--cacheinfo", `${mode},${oid},${entryPath}`], { cwd: mainWorktreeCwd });
+                } catch (restoreError) {
+                  mirrorReconcileFailure = `operator mode restore failed for ${entryPath}: ${restoreError.message}`;
+                  return;
+                }
+              }
             }
           });
+          if (mirrorReconcileFailure) {
+            return { envelope: errorEnvelope("specPatch", requestId, "INTERNAL_ERROR",
+              `write applied locally but the mirror landing could not reconcile the clone index: ${mirrorReconcileFailure}`,
+              { retryable: true, causeCode: "GIT_PUSH_FAILED", specSlug: spec }) };
+          }
         }
         return {
           envelope: errorEnvelope("specPatch", requestId, "INTERNAL_ERROR", `write applied locally but the push to the specs repo failed: ${error.message}`, {

@@ -492,6 +492,7 @@ describe("write path over POST /mcp (live-verified identity)", () => {
     assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
     assert.equal(result.structuredContent.error.retryable, true);
     assert.match(await git(cloneDir, ["log", "--format=%s", "-1"]), /spec\(stgmt\/alpha\): apply/u);
+    assert.equal(await git(cloneDir, ["diff", "--cached", "--name-only"]), "", "mirror landing must leave the clone index reconciled to HEAD");
   });
 
   it("preserves uncommitted clone edits when the mirror fallback cannot land the bot commit", async () => {
@@ -535,6 +536,175 @@ describe("write path over POST /mcp (live-verified identity)", () => {
     assert.equal(cherryPickHead, false, "no cherry-pick may be left in progress");
   });
 
+  it("reconciles only the service index delta after a mirror landing, preserving operator staging", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    const tasksPath = path.join(cloneDir, ".specs", "spec-kernel", "TASKS.md");
+    const readmePath = path.join(cloneDir, ".specs", "spec-kernel", "README.md");
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    // During the failed push: stage an operator edit to the very file the
+    // bot patch touches (TASKS.md) plus an unrelated staged README edit.
+    const original = GitClient.prototype.run;
+    let stagedTasks = null;
+    GitClient.prototype.run = async function (command, options) {
+      if (stagedTasks === null && command[0] === "ls-remote") {
+        stagedTasks = `${await readFile(tasksPath, "utf8")}\nOperator staged tail\n`;
+        await writeFile(tasksPath, stagedTasks);
+        await execFileAsync("git", ["-C", cloneDir, "add", "--", ".specs/spec-kernel/TASKS.md"]);
+        await writeFile(readmePath, `${await readFile(readmePath, "utf8")}\nOperator README tail\n`);
+        await execFileAsync("git", ["-C", cloneDir, "add", "--", ".specs/spec-kernel/README.md"]);
+      }
+      return original.call(this, command, options);
+    };
+    let result;
+    try {
+      result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-mirror-index" }));
+    } finally {
+      GitClient.prototype.run = original;
+    }
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
+    assert.match(await git(cloneDir, ["log", "--format=%s", "-1"]), /spec\(stgmt\/alpha\): apply/u, "mirror must land the bot commit by soft reset");
+    // git cherry-pick --abort restores conflicted worktree files from the
+    // index by design; the operator staging itself (the index entry) is
+    // what per-path reconcile must preserve.
+    assert.ok(stagedTasks !== null, "injection must have staged the operator edits");
+    const stagedPaths = (await git(cloneDir, ["diff", "--cached", "--name-only"])).split(/\r?\n/u).filter(Boolean);
+    assert.deepEqual([...stagedPaths].sort(), [".specs/spec-kernel/README.md", ".specs/spec-kernel/TASKS.md"], `only operator staging may remain staged, got ${JSON.stringify(stagedPaths)}`);
+    assert.ok(stagedPaths.includes(".specs/spec-kernel/README.md"), `operator README staging must remain staged, got ${JSON.stringify(stagedPaths)}`);
+  });
+
+  it("clears the landed service delta from the clone index after a soft-reset mirror landing", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    const tasksPath = path.join(cloneDir, ".specs", "spec-kernel", "TASKS.md");
+    const operatorEdit = `${await readFile(tasksPath, "utf8")}\nOperator unstaged tail\n`;
+    await writeFile(tasksPath, operatorEdit);
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    const result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-mirror-reset" }));
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
+    assert.match(await git(cloneDir, ["log", "--format=%s", "-1"]), /spec\(stgmt\/alpha\): apply/u, "mirror must land the bot commit by soft reset");
+    assert.equal(await git(cloneDir, ["diff", "--cached", "--name-only"]), "", "landed service delta must be reconciled out of the clone index");
+    assert.equal(await readFile(tasksPath, "utf8"), operatorEdit, "operator unstaged worktree bytes must survive the landing");
+  });
+
+  it("refuses the archive mirror landing safely when reset obstacles remain, preserving operator staging", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    const tasksPath = path.join(cloneDir, ".specs", "spec-kernel", "TASKS.md");
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    // During the failed push: stage an operator edit to TASKS.md (a path
+    // the archive bot commit deletes) so the mirror cherry-pick is blocked.
+    // Sync materialized the archived tree in the main worktree, so the
+    // reset-obstacle guard refuses the soft-reset fallback by design (the
+    // target introduces paths already on disk); the landing must not occur
+    // and the operator staging must survive untouched.
+    const original = GitClient.prototype.run;
+    let stagedTasks = null;
+    GitClient.prototype.run = async function (command, options) {
+      if (stagedTasks === null && command[0] === "ls-remote") {
+        stagedTasks = `${await readFile(tasksPath, "utf8")}\nOperator staged tail\n`;
+        await writeFile(tasksPath, stagedTasks);
+        await execFileAsync("git", ["-C", cloneDir, "add", "--", ".specs/spec-kernel/TASKS.md"]);
+      }
+      return original.call(this, command, options);
+    };
+    let result;
+    try {
+      result = await callTool(url, tokens.alice, "spec_patch", {
+        intent: "archiveSpec",
+        spec: "spec-kernel",
+        reason: "archive the fixture through a failed push",
+        dryRun: false,
+        requestId: "w-archive-mirror",
+      });
+    } finally {
+      GitClient.prototype.run = original;
+    }
+    assert.ok(stagedTasks !== null, "injection must have staged the operator edit");
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
+    assert.equal(await git(cloneDir, ["log", "--format=%s", "-1"]), "seed spec-spec-kernel", "no partial landing may occur when the obstacle guard refuses");
+    const stagedPaths = (await git(cloneDir, ["diff", "--cached", "--name-only"])).split(/\r?\n/u).filter(Boolean);
+    assert.deepEqual(stagedPaths, [".specs/spec-kernel/TASKS.md"], "operator staging must survive untouched");
+    const indexTree = await git(cloneDir, ["ls-files", "--stage", "--", ".specs/archive/spec-kernel"]);
+    assert.equal(indexTree, "", "archive documents must not be indexed without a landing");
+  });
+
+  it("preserves an operator mode-only staged change across a soft-reset mirror landing", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    const tasksPath = path.join(cloneDir, ".specs", "spec-kernel", "TASKS.md");
+    const readmeRel = ".specs/spec-kernel/README.md";
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    const original = GitClient.prototype.run;
+    let injected = false;
+    GitClient.prototype.run = async function (command, options) {
+      if (!injected && command[0] === "ls-remote") {
+        injected = true;
+        await writeFile(tasksPath, `${await readFile(tasksPath, "utf8")}\nOperator unstaged tail\n`);
+        await execFileAsync("git", ["-C", cloneDir, "update-index", "--chmod=+x", "--", readmeRel]);
+      }
+      return original.call(this, command, options);
+    };
+    let result;
+    try {
+      result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-mode-mirror" }));
+    } finally {
+      GitClient.prototype.run = original;
+    }
+    assert.ok(injected, "injection must have staged the operator mode change");
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
+    assert.match(await git(cloneDir, ["log", "--format=%s", "-1"]), /spec\(stgmt\/alpha\): apply/u, "mirror must land the bot commit by soft reset");
+    const stagedPaths = (await git(cloneDir, ["diff", "--cached", "--name-only"])).split(/\r?\n/u).filter(Boolean);
+    assert.deepEqual(stagedPaths, [readmeRel], "only the operator mode-only staging may remain staged after reconcile");
+    const readmeEntry = (await git(cloneDir, ["ls-files", "--stage", "--", readmeRel])).trim();
+    assert.match(readmeEntry, /^100755 /u, "operator mode change must survive the landing");
+  });
+
+  it("reconciles a mode-only staged entry on a bot-modified path after a soft-reset mirror landing", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    const tasksRel = ".specs/spec-kernel/TASKS.md";
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    const original = GitClient.prototype.run;
+    let injected = false;
+    GitClient.prototype.run = async function (command, options) {
+      if (!injected && command[0] === "ls-remote") {
+        injected = true;
+        await execFileAsync("git", ["-C", cloneDir, "update-index", "--chmod=+x", "--", tasksRel]);
+      }
+      return original.call(this, command, options);
+    };
+    let result;
+    try {
+      result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-mode-botpath" }));
+    } finally {
+      GitClient.prototype.run = original;
+    }
+    assert.ok(injected, "injection must have staged the operator mode change");
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent?.error?.causeCode, "GIT_PUSH_FAILED");
+    assert.match(await git(cloneDir, ["log", "--format=%s", "-1"]), /spec\(stgmt\/alpha\): apply/u, "mirror must land the bot commit by soft reset");
+    const stagedPaths = (await git(cloneDir, ["diff", "--cached", "--name-only"])).split(/\r?\n/u).filter(Boolean);
+    assert.deepEqual(stagedPaths, [tasksRel], "only the operator mode-only staging may remain staged after reconcile");
+    const tasksEntry = (await git(cloneDir, ["ls-files", "--stage", "--", tasksRel])).trim();
+    const headOid = (await git(cloneDir, ["rev-parse", `HEAD:${tasksRel}`])).trim();
+    assert.equal(tasksEntry, `100755 ${headOid} 0\t${tasksRel}`, "index TASKS entry must carry bot content with the operator mode restored");
+  });
+
   it("replays a clone commit whose content already landed on the remote under another SHA", async () => {
     const { bare, cloneDir, url, tokens } = await setup();
     await git(cloneDir, ["config", "user.email", "bot@example.invalid"]);
@@ -560,6 +730,140 @@ describe("write path over POST /mcp (live-verified identity)", () => {
     const log = await git(bare, ["log", "--format=%s", "-4", SPEC_BRANCH]);
     assert.match(log, /local-only: already landed content/u, "the became-empty replay must be preserved as an empty commit");
     assert.match(log, /apply/u, "the bot commit must land on top");
+  });
+
+  it("surfaces a clone-index reset failure during a failed-push mirror landing", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    const original = GitClient.prototype.run;
+    let injected = false;
+    GitClient.prototype.run = async function (command, options) {
+      if (!injected && command[0] === "reset" && command.includes("--")
+        && command.includes(".specs/spec-kernel/TASKS.md")) {
+        injected = true;
+        throw new Error("injected mirror index reset failure");
+      }
+      return original.call(this, command, options);
+    };
+    let result;
+    try {
+      result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-mirror-reset-failure" }));
+    } finally {
+      GitClient.prototype.run = original;
+    }
+    assert.ok(injected, "the mirror landing must attempt the per-path index reset");
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
+    assert.equal(result.structuredContent.error.message,
+      "write applied locally but the mirror landing could not reconcile the clone index: index reset failed for .specs/spec-kernel/TASKS.md: injected mirror index reset failure");
+  });
+
+  it("surfaces a mode-restore failure after an operator mode-only stage", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    const tasksRel = ".specs/spec-kernel/TASKS.md";
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    const original = GitClient.prototype.run;
+    let staged = false;
+    let failedRestore = false;
+    GitClient.prototype.run = async function (command, options) {
+      if (!staged && command[0] === "ls-remote") {
+        staged = true;
+        await execFileAsync("git", ["-C", cloneDir, "update-index", "--chmod=+x", "--", tasksRel]);
+      }
+      if (staged && !failedRestore && command[0] === "update-index" && command.includes("--cacheinfo")
+        && command.some((argument) => typeof argument === "string" && argument.includes(tasksRel))) {
+        failedRestore = true;
+        throw new Error("injected mirror update-index failure");
+      }
+      return original.call(this, command, options);
+    };
+    let result;
+    try {
+      result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-mirror-mode-failure" }));
+    } finally {
+      GitClient.prototype.run = original;
+    }
+    assert.ok(staged, "the operator mode change must be staged before the landing");
+    assert.ok(failedRestore, "the mirror landing must attempt the operator mode restore");
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
+    assert.equal(result.structuredContent.error.message,
+      "write applied locally but the mirror landing could not reconcile the clone index: operator mode restore failed for .specs/spec-kernel/TASKS.md: injected mirror update-index failure");
+  });
+
+  it("surfaces a soft-reset failure during a failed-push mirror landing", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    const original = GitClient.prototype.run;
+    let injected = false;
+    GitClient.prototype.run = async function (command, options) {
+      if (!injected && command[0] === "reset" && command[1] === "--soft") {
+        injected = true;
+        throw new Error("injected mirror soft reset failure");
+      }
+      return original.call(this, command, options);
+    };
+    let result;
+    try {
+      result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-mirror-soft-failure" }));
+    } finally {
+      GitClient.prototype.run = original;
+    }
+    assert.ok(injected, "the mirror landing must attempt the guarded soft reset");
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
+    assert.equal(result.structuredContent.error.message,
+      "write applied locally but the mirror landing could not reconcile the clone index: soft reset failed: injected mirror soft reset failure");
+  });
+
+  it("reconciles a bot-added document absent from the pre-landing index after a soft-reset mirror landing", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    const addedRel = ".specs/spec-kernel/GLOSSARY.yaml";
+    const before = await git(cloneDir, ["ls-files", "--", addedRel]);
+    assert.equal(before, "", "fixture must not have the new document in the pre-landing index");
+    const tasksPath = path.join(cloneDir, ".specs", "spec-kernel", "TASKS.md");
+    const operatorEdit = `${await readFile(tasksPath, "utf8")}\nOperator unstaged tail\n`;
+    await writeFile(tasksPath, operatorEdit);
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    const addition = "schema: omp-spec-kit/glossary@1\nterms: {}\n";
+    // The dirty TASKS.md blocks the cherry-pick of a bot commit that both
+    // edits TASKS.md and adds GLOSSARY.yaml; the guarded soft reset then
+    // lands the new document while GLOSSARY.yaml is absent from the
+    // pre-landing index and from disk, exercising the bot-added reconcile arm.
+    const result = await callTool(url, tokens.alice, "spec_patch", patchArgs({
+      requestId: "w-mirror-added-document",
+      operations: [
+        { kind: "replace_document", document: "GLOSSARY.yaml", content: addition },
+        { kind: "insert_at_eof", document: "TASKS.md", text: "\nbot added-document marker\n" },
+      ],
+    }));
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
+    assert.match(await git(cloneDir, ["log", "--format=%s", "-1"]), /spec\(stgmt\/alpha\): apply/u,
+      "mirror must land the bot commit by soft reset");
+    const headPath = await git(cloneDir, ["ls-tree", "-r", "--name-only", "HEAD", "--", addedRel]);
+    assert.equal(headPath, addedRel, "the bot-added document must exist in the landed HEAD");
+    const staged = await git(cloneDir, ["diff", "--cached", "--name-only"]);
+    assert.equal(staged, "",
+      "the bot-added path must reconcile out of the clone index instead of remaining a staged deletion");
+    const indexed = await git(cloneDir, ["ls-files", "--", addedRel]);
+    assert.equal(indexed, addedRel, "the bot-added document must be present in the clone index after reconciliation");
+    assert.equal(await readFile(tasksPath, "utf8"), operatorEdit, "operator worktree bytes must survive the landing");
+    const followUp = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-after-added-document" }));
+    assert.equal(followUp.structuredContent?.error?.causeCode, "GIT_PUSH_FAILED",
+      "a follow-up write must pass the staged-main guard and fail only on the missing remote");
   });
 
   it("refuses a replay that deletes a file the moved remote modified, preserving the clone", async () => {
@@ -618,6 +922,140 @@ describe("write path over POST /mcp (live-verified identity)", () => {
     assert.equal(replay.structuredContent.data.outcome, "APPLIED");
     assert.equal(await git(bare, ["rev-parse", SPEC_BRANCH]), before, "a reconciled replay must not create another commit");
     assert.equal(commit, before);
+  });
+
+  it("clears a bot-deleted document from the clone index after a soft-reset mirror landing", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    const deletedRel = ".specs/spec-kernel/FILE_CHANGES.md";
+    const tasksPath = path.join(cloneDir, ".specs", "spec-kernel", "TASKS.md");
+    const operatorEdit = `${await readFile(tasksPath, "utf8")}\nOperator unstaged tail\n`;
+    await writeFile(tasksPath, operatorEdit);
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    const result = await callTool(url, tokens.alice, "spec_patch", patchArgs({
+      requestId: "w-mirror-delete",
+      operations: [
+        { kind: "delete_document", document: "FILE_CHANGES.md" },
+        { kind: "insert_at_eof", document: "TASKS.md", text: "\nbot delete-landing marker\n" },
+      ],
+    }));
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED", JSON.stringify(result.structuredContent ?? {}).slice(0, 1200));
+    assert.match(await git(cloneDir, ["log", "--format=%s", "-1"]), /spec\(stgmt\/alpha\): apply/u, "mirror must land the deleting bot commit by soft reset");
+    assert.equal(await git(cloneDir, ["ls-tree", "-r", "--name-only", "HEAD", "--", deletedRel]), "", "landed HEAD must no longer contain the deleted document");
+    assert.equal(await git(cloneDir, ["diff", "--cached", "--name-only"]), "", "deleted-path index entry must reconcile out of the clone index");
+    assert.equal(await git(cloneDir, ["ls-files", "--", deletedRel]), "", "deleted document must be absent from the clone index");
+    assert.equal(await readFile(tasksPath, "utf8"), operatorEdit, "operator worktree bytes must survive the landing");
+    const followUp = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-after-deleted-document" }));
+    assert.equal(followUp.structuredContent?.error?.causeCode, "GIT_PUSH_FAILED",
+      "a follow-up write must pass the staged-main guard and fail only on the missing remote");
+  });
+
+  it("surfaces a pre-landing HEAD read failure during a failed-push mirror landing", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    const tasksPath = path.join(cloneDir, ".specs", "spec-kernel", "TASKS.md");
+    await writeFile(tasksPath, `${await readFile(tasksPath, "utf8")}\nOperator unstaged tail\n`);
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    const headBefore = await git(cloneDir, ["rev-parse", "HEAD"]);
+    const originalRun = GitClient.prototype.run;
+    const originalRevParse = GitClient.prototype.revParse;
+    let pickAborted = false;
+    let injected = false;
+    GitClient.prototype.run = async function (command, options) {
+      if (command[0] === "cherry-pick" && command.includes("--abort")) pickAborted = true;
+      return originalRun.call(this, command, options);
+    };
+    GitClient.prototype.revParse = async function (ref, options) {
+      if (pickAborted && !injected && ref === "HEAD") {
+        injected = true;
+        throw new Error("injected mirror pre-landing HEAD failure");
+      }
+      return originalRevParse.call(this, ref, options);
+    };
+    let result;
+    try {
+      result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-mirror-head-read-failure" }));
+    } finally {
+      GitClient.prototype.run = originalRun;
+      GitClient.prototype.revParse = originalRevParse;
+    }
+    assert.ok(injected, "the mirror landing must read the pre-landing HEAD");
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
+    assert.equal(result.structuredContent.error.message,
+      "write applied locally but the mirror landing could not reconcile the clone index: pre-landing HEAD read failed: injected mirror pre-landing HEAD failure");
+    assert.equal(await git(cloneDir, ["rev-parse", "HEAD"]), headBefore, "a failed pre-landing read must not move HEAD");
+  });
+
+  it("surfaces an index enumeration failure during a failed-push mirror landing", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    const tasksPath = path.join(cloneDir, ".specs", "spec-kernel", "TASKS.md");
+    await writeFile(tasksPath, `${await readFile(tasksPath, "utf8")}\nOperator unstaged tail\n`);
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    const originalRun = GitClient.prototype.run;
+    let softReset = false;
+    let injected = false;
+    GitClient.prototype.run = async function (command, options) {
+      const output = await originalRun.call(this, command, options);
+      if (command[0] === "reset" && command[1] === "--soft") softReset = true;
+      if (softReset && !injected && command[0] === "ls-files" && command.includes("--stage") && command.includes("--")) {
+        injected = true;
+        throw new Error("injected mirror index enumeration failure");
+      }
+      return output;
+    };
+    let result;
+    try {
+      result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-mirror-index-enumeration-failure" }));
+    } finally {
+      GitClient.prototype.run = originalRun;
+    }
+    assert.ok(injected, "the mirror landing must enumerate the landed index");
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
+    assert.equal(result.structuredContent.error.message,
+      "write applied locally but the mirror landing could not reconcile the clone index: index enumeration failed: injected mirror index enumeration failure");
+  });
+
+  it("surfaces a tree enumeration failure during a failed-push mirror landing", async () => {
+    const { bare, cloneDir, url, tokens } = await setup();
+    const tasksPath = path.join(cloneDir, ".specs", "spec-kernel", "TASKS.md");
+    await writeFile(tasksPath, `${await readFile(tasksPath, "utf8")}\nOperator unstaged tail\n`);
+    const parent = await realpath(path.dirname(bare));
+    const target = await realpath(bare);
+    assert.equal(path.relative(parent, target), "specs.git");
+    await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    const originalRun = GitClient.prototype.run;
+    let softReset = false;
+    let injected = false;
+    GitClient.prototype.run = async function (command, options) {
+      const output = await originalRun.call(this, command, options);
+      if (command[0] === "reset" && command[1] === "--soft") softReset = true;
+      if (softReset && !injected && command[0] === "ls-tree" && command.includes("--")) {
+        injected = true;
+        throw new Error("injected mirror tree enumeration failure");
+      }
+      return output;
+    };
+    let result;
+    try {
+      result = await callTool(url, tokens.alice, "spec_patch", patchArgs({ requestId: "w-mirror-tree-enumeration-failure" }));
+    } finally {
+      GitClient.prototype.run = originalRun;
+    }
+    assert.ok(injected, "the mirror landing must enumerate the landed bot tree");
+    assert.equal(result.isError, true, JSON.stringify(result.structuredContent ?? {}).slice(0, 800));
+    assert.equal(result.structuredContent.error.causeCode, "GIT_PUSH_FAILED");
+    assert.match(result.structuredContent.error.message,
+      /^write applied locally but the mirror landing could not reconcile the clone index: tree enumeration failed for [0-9a-f]{40}: injected mirror tree enumeration failure$/u);
   });
 });
 

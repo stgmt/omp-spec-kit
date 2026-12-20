@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { migrationMap } from "../helpers/migration-fixture.mjs";
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { chmod, lstat, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
@@ -157,7 +158,7 @@ async function migration(ctx, version = null, topic = null) {
   const inventory = await tool(ctx, ctx.auth.owner, "spec_documents", { action: "list", project, spec, includeSnapshot: true, ...(topic ? { topic } : {}) });
   assert.equal(inventory.ok, true, JSON.stringify(inventory.error));
   const hashes = Object.fromEntries(inventory.data.files.map((file) => [file.path, file.sha256]));
-  const map = (sourceDocument, sourceStartLine, sourceEndLine, targetDocument, targetStartLine, targetEndLine) => ({ sourceDocument, sourceSha256: hashes[sourceDocument], sourceStartLine, sourceEndLine, targetDocument, targetStartLine, targetEndLine });
+  const map = migrationMap(hashes);
   return {
     intent: "migrateSpec", project, spec, ...(topic ? { topic } : {}), requestId: "active-migration-request", reason: "Migrate published spec", snapshot: inventory.data.snapshot,
     fieldDecisions: Object.entries({ Boundary: "MCP", Trigger: "Request", Precondition: "An edit exists", Success: "The diff appears", "Step:inspect": "Inspect the edit", "Branch:ok": "inspect | An edit exists | The diff appears | end", "ScenarioRef:ok": "SCEN-preview" })
@@ -730,7 +731,10 @@ test("a CRLF-only edit after an atomic tag rejection is preserved instead of res
   };
   try {
     const result = await tool(ctx, ctx.auth.owner, "spec_patch", { ...args, dryRun: false, expectedProposalHash: preview.data.proposalHash });
-    assert.equal(result.error?.causeCode, "SPEC_WORKTREE_DIRTY", JSON.stringify(result));
+    // Scratch-isolated writes never reset the main worktree, so the injected
+    // CRLF edit survives byte-for-byte; the hook-created foreign tag makes
+    // the truthful classification VERSION_EXISTS.
+    assert.equal(result.error?.causeCode, "VERSION_EXISTS", JSON.stringify(result));
     assert.notEqual(injected, null);
     assert.equal(await readFile(readme, "utf8"), injected);
     assert.equal(await git(ctx.bare, ["rev-parse", branch]), ctx.oldHead);
@@ -923,11 +927,14 @@ test(beforeReservation ? "crash before ACTIVE merge reservation resumes the prot
   const gitUrl = pathToFileURL(path.resolve("src/service/git.js")).href;
   const serviceUrl = pathToFileURL(path.resolve("src/service/index.js")).href;
   const injection = beforeReservation
-    ? "const original=GitClient.prototype.run; GitClient.prototype.run=async function(args,options){const result=await original.call(this,args,options); if(args[0]==='update-ref'&&args[1].startsWith('refs/omp-spec-kit/pending/')) process.exit(47); return result}"
+    ? "const original=GitClient.prototype.run; GitClient.prototype.run=async function(args,options){const result=await original.call(this,args,options); if(args.includes('update-ref')&&args.some(a=>typeof a==='string'&&a.startsWith('refs/omp-spec-kit/pending/'))) process.exit(47); return result}"
     // Stop after the durable reservations but before the runner marks a push
     // as started. Once marked pushing, child execution is uncertain and the
     // supported behavior is fail-closed reconciliation, not an automatic retry.
-    : `const original=GitClient.prototype.run; GitClient.prototype.run=function(args,options){if(args[0]==='merge-base'&&args[1]==='--is-ancestor'&&args[2]===${JSON.stringify(ctx.oldHead)}) process.exit(44); return original.call(this,args,options)}`;
+    // Crash at the push-time ancestry check inside the authority runner
+    // (after durable reservations and the protected pending ref, before
+    // the runner marks a push as started).
+    : `const original=GitClient.prototype.run; GitClient.prototype.run=function(args,options){if(args[0]==='merge-base'&&args[1]==='--is-ancestor'&&args[2]===${JSON.stringify(ctx.oldHead)}&&String(options?.cwd??'').includes('merge-scratch')) process.exit(44); return original.call(this,args,options)}`;
   const script = `import {GitClient} from ${JSON.stringify(gitUrl)}; ${injection}; const {startService}=await import(${JSON.stringify(serviceUrl)}); const service=await startService({configPath:process.argv[1],cloneDir:process.argv[2],storeFile:process.argv[3],port:0,identity:${JSON.stringify(identity)},logger:()=>{},env:process.env}); process.stdout.write('READY:'+service.server.address().port+'\\n');`;
   const child = spawn(process.execPath, ["--experimental-sqlite", "--input-type=module", "-e", script, ctx.options.configPath, ctx.options.cloneDir, ctx.options.storeFile], { env: ctx.options.env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   ctx.trackChild(child);

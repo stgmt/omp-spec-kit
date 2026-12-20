@@ -125,8 +125,10 @@ test("bounded push resets onto a moved remote and retries under the same lease",
   const args = { store, scope: actualScope, requestHash, ref, baseCommit, targetCommit, targetTree: "9".repeat(40), worktree };
   await withAuthorityRunnerLease(args, async (lease) => {
     await assert.rejects(() => lease.runBoundedPush({ git: fake, cwd: root }), (error) => error.message === "synthetic stale push");
+    // Settled rejection with the remote still at base is proven nothing
+    // landed, so the lease resets to before-push immediately.
     const pushing = await store.getScopedAuthority("authority-runner", actualScope, requestHash);
-    assert.equal(pushing.value.phase, "pushing");
+    assert.equal(pushing.value.phase, "before-push");
     remoteTip = newBase;
     await lease.resetPushForReconcile({ rebasedOnto: newBase, targetCommit: newTarget, targetTree: "9".repeat(40) });
     const reset = await store.getScopedAuthority("authority-runner", actualScope, requestHash);
@@ -139,6 +141,52 @@ test("bounded push resets onto a moved remote and retries under the same lease",
   const released = await store.getScopedAuthority("authority-runner", actualScope, requestHash);
   assert.equal(released.value.state, "released");
   assert.equal(released.value.phase, "after-push");
+});
+
+test("bounded push timeout keeps the pushing barrier instead of resetting", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "authority-runner-timeout-"));
+  const store = await createStore({ file: path.join(root, "registry"), driver: "jsonl" });
+  t.after(async () => { await store.close(); await removeOwned(root); });
+  const repoUrl = path.join(root, "remote.git"), actualScope = { ...scope, repository: repositoryBindingId(repoUrl) };
+  const fake = {
+    run: async () => ({ stdout: "" }),
+    objectId: async () => "9".repeat(40),
+    lsRemote: async () => new Map([[ref, baseCommit]]),
+    runBounded: async (args) => {
+      if (args[0] === "push") throw Object.assign(new Error("synthetic push timeout"), { exitCode: "TIMEOUT", stdout: "" });
+      throw new Error(`unexpected bounded command ${args[0]}`);
+    },
+  };
+  const worktree = { repoUrl, cwd: root, git: fake };
+  const args = { store, scope: actualScope, requestHash, ref, baseCommit, targetCommit, targetTree: "9".repeat(40), worktree };
+  await assert.rejects(
+    () => withAuthorityRunnerLease(args, (lease) => lease.runBoundedPush({ git: fake, cwd: root })),
+    (error) => error.code === "AUTHORITY_RUNNER_RECONCILE_REQUIRED" && error.phase === "pushing" && error.verifiedAtomicRejection !== true,
+  );
+  assert.equal((await store.getScopedAuthority("authority-runner", actualScope, requestHash)).value.phase, "pushing");
+});
+
+test("bounded push settled rejection keeps the pushing barrier when the remote moved past base", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "authority-runner-moved-"));
+  const store = await createStore({ file: path.join(root, "registry"), driver: "jsonl" });
+  t.after(async () => { await store.close(); await removeOwned(root); });
+  const repoUrl = path.join(root, "remote.git"), actualScope = { ...scope, repository: repositoryBindingId(repoUrl) };
+  const fake = {
+    run: async () => ({ stdout: "" }),
+    objectId: async () => "9".repeat(40),
+    lsRemote: async () => new Map([[ref, "e".repeat(40)]]),
+    runBounded: async (args) => {
+      if (args[0] === "push") throw Object.assign(new Error("synthetic stale rejection"), { exitCode: 1, stdout: "" });
+      throw new Error(`unexpected bounded command ${args[0]}`);
+    },
+  };
+  const worktree = { repoUrl, cwd: root, git: fake };
+  const args = { store, scope: actualScope, requestHash, ref, baseCommit, targetCommit, targetTree: "9".repeat(40), worktree };
+  await assert.rejects(
+    () => withAuthorityRunnerLease(args, (lease) => lease.runBoundedPush({ git: fake, cwd: root })),
+    (error) => error.code === "AUTHORITY_RUNNER_RECONCILE_REQUIRED" && error.phase === "pushing" && error.verifiedAtomicRejection !== true,
+  );
+  assert.equal((await store.getScopedAuthority("authority-runner", actualScope, requestHash)).value.phase, "pushing");
 });
 
 for (const condition of ["partial", "missing-done", "timeout", "output-limit", "remote-failure", "contradictory", "remote-moved"]) {
@@ -172,9 +220,183 @@ for (const condition of ["partial", "missing-done", "timeout", "output-limit", "
     await assert.rejects(() => withAuthorityRunnerLease(args, (lease) => lease.runPublicationPush({ git: fake, cwd: root, tag })),
       (error) => error.code === "AUTHORITY_RUNNER_RECONCILE_REQUIRED" && error.phase === "pushing");
     assert.equal((await store.getScopedAuthority("authority-runner", actualScope, requestHash)).value.phase, "pushing");
-    assert.equal(probes, condition === "remote-moved" ? 2 : 0);
+    assert.equal(probes, condition === "remote-moved" ? 4 : (condition === "timeout" || condition === "output-limit" ? 0 : 2));
   });
 }
+
+for (const tagOnSecondProbe of [false, true]) {
+  test(`publication fallback ${tagOnSecondProbe ? "refuses when the tag appears on the second probe" : "verifies rejection when both probes show only the base branch"}`, async (t) => {
+    const root = await mkdtemp(path.join(tmpdir(), "authority-publication-fallback-"));
+    const store = await createStore({ file: path.join(root, "registry"), driver: "jsonl" });
+    t.after(async () => { await store.close(); await removeOwned(root); });
+    const repoUrl = path.join(root, "remote.git"), actualScope = { ...scope, repository: repositoryBindingId(repoUrl) };
+    const tag = { ref: "refs/tags/spec/team/project/demo/1.0.1", object: "e".repeat(40) };
+    let probes = 0;
+    const fake = {
+      revParse: async () => targetCommit,
+      objectId: async () => "9".repeat(40),
+      run: async () => ({ stdout: "" }),
+      runBounded: async (args, options) => {
+        if (args[0] === "ls-remote") {
+          probes += 1;
+          const tagLine = tagOnSecondProbe && probes >= 2 ? `${"f".repeat(40)}\t${tag.ref}\n` : "";
+          return { stdout: `${baseCommit}\t${ref}\n${tagLine}` };
+        }
+        await options.beforeSpawn();
+        throw Object.assign(new Error("synthetic hook decline"), { exitCode: 1, stdout: "" });
+      },
+    };
+    const worktree = { repoUrl, cwd: root, git: fake };
+    const args = { store, scope: actualScope, requestHash, ref, baseCommit, targetCommit, worktree };
+    if (!tagOnSecondProbe) {
+      await assert.rejects(() => withAuthorityRunnerLease(args, (lease) => lease.runPublicationPush({ git: fake, cwd: root, tag })),
+        (error) => error.message === "synthetic hook decline" && error.verifiedAtomicRejection === true);
+      const stored = await store.getScopedAuthority("authority-runner", actualScope, requestHash);
+      assert.equal(stored.value.state, "released");
+      assert.equal(stored.value.phase, "before-push");
+      assert.equal(stored.value.tag ?? "absent", "absent");
+      assert.equal(probes, 2);
+    } else {
+      await assert.rejects(() => withAuthorityRunnerLease(args, (lease) => lease.runPublicationPush({ git: fake, cwd: root, tag })),
+        (error) => error.code === "AUTHORITY_RUNNER_RECONCILE_REQUIRED" && error.phase === "pushing");
+      assert.equal((await store.getScopedAuthority("authority-runner", actualScope, requestHash)).value.phase, "pushing");
+      assert.equal(probes, 2);
+    }
+  });
+}
+
+test("publication fallback refuses when both probes show a moved branch and no tag", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "authority-publication-fallback-moved-"));
+  const store = await createStore({ file: path.join(root, "registry"), driver: "jsonl" });
+  t.after(async () => { await store.close(); await removeOwned(root); });
+  const repoUrl = path.join(root, "remote.git"), actualScope = { ...scope, repository: repositoryBindingId(repoUrl) };
+  const tag = { ref: "refs/tags/spec/team/project/demo/1.0.1", object: "e".repeat(40) };
+  let probes = 0;
+  const fake = {
+    revParse: async () => targetCommit,
+    objectId: async () => "9".repeat(40),
+    run: async () => ({ stdout: "" }),
+    runBounded: async (args, options) => {
+      if (args[0] === "ls-remote") {
+        probes += 1;
+        return { stdout: `${"d".repeat(40)}\t${ref}\n` };
+      }
+      await options.beforeSpawn();
+      throw Object.assign(new Error("synthetic hook decline"), { exitCode: 1, stdout: "" });
+    },
+  };
+  const worktree = { repoUrl, cwd: root, git: fake };
+  const args = { store, scope: actualScope, requestHash, ref, baseCommit, targetCommit, worktree };
+  await assert.rejects(() => withAuthorityRunnerLease(args, (lease) => lease.runPublicationPush({ git: fake, cwd: root, tag })),
+    (error) => error.code === "AUTHORITY_RUNNER_RECONCILE_REQUIRED" && error.phase === "pushing" && error.verifiedAtomicRejection !== true);
+  assert.equal((await store.getScopedAuthority("authority-runner", actualScope, requestHash)).value.phase, "pushing");
+  assert.equal(probes, 2);
+});
+
+test("bounded push settled rejection keeps the pushing barrier when the remote probe fails", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "authority-runner-probe-fail-"));
+  const store = await createStore({ file: path.join(root, "registry"), driver: "jsonl" });
+  t.after(async () => { await store.close(); await removeOwned(root); });
+  const repoUrl = path.join(root, "remote.git"), actualScope = { ...scope, repository: repositoryBindingId(repoUrl) };
+  const fake = {
+    run: async () => ({ stdout: "" }),
+    objectId: async () => "9".repeat(40),
+    lsRemote: async () => { throw new Error("synthetic ls-remote failure"); },
+    runBounded: async (args) => {
+      if (args[0] === "push") throw Object.assign(new Error("synthetic stale rejection"), { exitCode: 1, stdout: "" });
+      throw new Error(`unexpected bounded command ${args[0]}`);
+    },
+  };
+  const worktree = { repoUrl, cwd: root, git: fake };
+  const args = { store, scope: actualScope, requestHash, ref, baseCommit, targetCommit, targetTree: "9".repeat(40), worktree };
+  await assert.rejects(
+    () => withAuthorityRunnerLease(args, (lease) => lease.runBoundedPush({ git: fake, cwd: root })),
+    (error) => error.code === "AUTHORITY_RUNNER_RECONCILE_REQUIRED" && error.phase === "pushing" && error.verifiedAtomicRejection !== true,
+  );
+  assert.equal((await store.getScopedAuthority("authority-runner", actualScope, requestHash)).value.phase, "pushing");
+});
+
+test("bounded push with a landed tag keeps the pushing barrier despite the branch at base", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "authority-runner-tag-landed-"));
+  const store = await createStore({ file: path.join(root, "registry"), driver: "jsonl" });
+  t.after(async () => { await store.close(); await removeOwned(root); });
+  const repoUrl = path.join(root, "remote.git"), actualScope = { ...scope, repository: repositoryBindingId(repoUrl) };
+  const tag = { ref: "refs/tags/spec/team/project/demo/1.0.1", object: "e".repeat(40) };
+  const fake = {
+    run: async () => ({ stdout: "" }),
+    objectId: async () => "9".repeat(40),
+    lsRemote: async (pattern) => pattern === tag.ref
+      ? new Map([[tag.ref, tag.object]])
+      : new Map([[ref, baseCommit]]),
+    runBounded: async (args) => {
+      if (args[0] === "push") throw Object.assign(new Error("synthetic stale rejection"), { exitCode: 1, stdout: "" });
+      throw new Error(`unexpected bounded command ${args[0]}`);
+    },
+  };
+  const worktree = { repoUrl, cwd: root, git: fake };
+  const args = { store, scope: actualScope, requestHash, ref, baseCommit, targetCommit, targetTree: "9".repeat(40), tag, worktree };
+  await assert.rejects(
+    () => withAuthorityRunnerLease(args, (lease) => lease.runBoundedPush({ git: fake, cwd: root })),
+    (error) => error.code === "AUTHORITY_RUNNER_RECONCILE_REQUIRED" && error.phase === "pushing" && error.verifiedAtomicRejection !== true,
+  );
+  assert.equal((await store.getScopedAuthority("authority-runner", actualScope, requestHash)).value.phase, "pushing");
+});
+
+test("bounded push with an absent tag resets to before-push on a settled rejection", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "authority-runner-tag-absent-"));
+  const store = await createStore({ file: path.join(root, "registry"), driver: "jsonl" });
+  t.after(async () => { await store.close(); await removeOwned(root); });
+  const repoUrl = path.join(root, "remote.git"), actualScope = { ...scope, repository: repositoryBindingId(repoUrl) };
+  const tag = { ref: "refs/tags/spec/team/project/demo/1.0.1", object: "e".repeat(40) };
+  const fake = {
+    run: async () => ({ stdout: "" }),
+    objectId: async () => "9".repeat(40),
+    lsRemote: async (pattern) => pattern === ref
+      ? new Map([[ref, baseCommit]])
+      : new Map(),
+    runBounded: async (args) => {
+      if (args[0] === "push") throw Object.assign(new Error("synthetic stale rejection"), { exitCode: 1, stdout: "" });
+      throw new Error(`unexpected bounded command ${args[0]}`);
+    },
+  };
+  const worktree = { repoUrl, cwd: root, git: fake };
+  const args = { store, scope: actualScope, requestHash, ref, baseCommit, targetCommit, targetTree: "9".repeat(40), tag, worktree };
+  await assert.rejects(
+    () => withAuthorityRunnerLease(args, (lease) => lease.runBoundedPush({ git: fake, cwd: root })),
+    (error) => error.message === "synthetic stale rejection" && error.verifiedAtomicRejection === true,
+  );
+  const stored = await store.getScopedAuthority("authority-runner", actualScope, requestHash);
+  assert.equal(stored.value.phase, "before-push");
+  assert.equal(stored.value.pushMode, "none");
+});
+
+test("publication fallback refuses when the fallback probe itself fails", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "authority-publication-probe-fail-"));
+  const store = await createStore({ file: path.join(root, "registry"), driver: "jsonl" });
+  t.after(async () => { await store.close(); await removeOwned(root); });
+  const repoUrl = path.join(root, "remote.git"), actualScope = { ...scope, repository: repositoryBindingId(repoUrl) };
+  const tag = { ref: "refs/tags/spec/team/project/demo/1.0.1", object: "e".repeat(40) };
+  let probes = 0;
+  const fake = {
+    revParse: async () => targetCommit,
+    objectId: async () => "9".repeat(40),
+    run: async () => ({ stdout: "" }),
+    runBounded: async (args, options) => {
+      if (args[0] === "ls-remote") {
+        probes += 1;
+        throw new Error("synthetic probe failure");
+      }
+      await options.beforeSpawn();
+      throw Object.assign(new Error("synthetic hook decline"), { exitCode: 1, stdout: "" });
+    },
+  };
+  const worktree = { repoUrl, cwd: root, git: fake };
+  const args = { store, scope: actualScope, requestHash, ref, baseCommit, targetCommit, worktree };
+  await assert.rejects(() => withAuthorityRunnerLease(args, (lease) => lease.runPublicationPush({ git: fake, cwd: root, tag })),
+    (error) => error.code === "AUTHORITY_RUNNER_RECONCILE_REQUIRED" && error.phase === "pushing" && error.verifiedAtomicRejection !== true);
+  assert.equal((await store.getScopedAuthority("authority-runner", actualScope, requestHash)).value.phase, "pushing");
+  assert.equal(probes, 1);
+});
 
 test("a timeout during the queued pre-spawn hook never starts Git or leaves a pushing lease", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "authority-pre-spawn-timeout-"));
@@ -388,4 +610,36 @@ test("archive recovery checks the exact archive tree and rejects a mismatched tr
   assert.deepEqual(paths, [".specs/archive/demo"]);
   exact = true;
   assert.equal(await withAuthorityRunnerLease(args, async (lease) => assertAuthorityRunnerLease(lease, { store, scope: actualScope, requestHash })), "after-push");
+});
+
+test("bounded push tagged rejection keeps the pushing barrier when the tag probe fails", async (t) => {
+  for (const mode of ["reject", "null"]) {
+    const root = await mkdtemp(path.join(tmpdir(), `authority-runner-tag-probe-${mode}-`));
+    const store = await createStore({ file: path.join(root, "registry"), driver: "jsonl" });
+    t.after(async () => { await store.close(); await removeOwned(root); });
+    const repoUrl = path.join(root, "remote.git"), actualScope = { ...scope, repository: repositoryBindingId(repoUrl) };
+    const tag = { ref: "refs/tags/spec/team/project/demo/1.0.1", object: "e".repeat(40) };
+    const fake = {
+      run: async () => ({ stdout: "" }),
+      objectId: async () => "9".repeat(40),
+      lsRemote: async (pattern) => {
+        if (pattern === tag.ref) {
+          if (mode === "reject") throw new Error("synthetic tag ls-remote failure");
+          return null;
+        }
+        return new Map([[ref, baseCommit]]);
+      },
+      runBounded: async (args) => {
+        if (args[0] === "push") throw Object.assign(new Error("synthetic stale rejection"), { exitCode: 1, stdout: "" });
+        throw new Error(`unexpected bounded command ${args[0]}`);
+      },
+    };
+    const worktree = { repoUrl, cwd: root, git: fake };
+    const args = { store, scope: actualScope, requestHash, ref, baseCommit, targetCommit, targetTree: "9".repeat(40), tag, worktree };
+    await assert.rejects(
+      () => withAuthorityRunnerLease(args, (lease) => lease.runBoundedPush({ git: fake, cwd: root })),
+      (error) => error.code === "AUTHORITY_RUNNER_RECONCILE_REQUIRED" && error.phase === "pushing" && error.verifiedAtomicRejection !== true,
+    );
+    assert.equal((await store.getScopedAuthority("authority-runner", actualScope, requestHash)).value.phase, "pushing");
+  }
 });

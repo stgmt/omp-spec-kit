@@ -246,6 +246,23 @@ export async function withAuthorityRunnerLease({ store, scope, requestHash, ref,
           const saved = await store.compareAndSetScopedAuthority("authority-runner", scope, requestHash, acquired.digest, stopped);
           if (saved?.ok) { acquired.value = stopped; acquired.digest = saved.digest; error.verifiedAtomicRejection = true; }
         }
+        if (!confirmed && Number.isInteger(error?.exitCode) && error.exitCode !== 0) {
+          // Settled child rejection without the strict porcelain shape
+          // (e.g. pre-receive hook decline): a double probe proving both
+          // refs unchanged is conclusive proof nothing landed.
+          try {
+            let intact = true;
+            for (let check = 0; check < 2; check += 1) {
+              const refs = await probe();
+              if (refs.get(ref) !== baseCommit || refs.get(tag.ref) !== undefined) intact = false;
+            }
+            if (intact) {
+              const stopped = { ...acquired.value, phase: "before-push", pushMode: "none", targetTree: null, tag: null };
+              const saved = await store.compareAndSetScopedAuthority("authority-runner", scope, requestHash, acquired.digest, stopped);
+              if (saved?.ok) { acquired.value = stopped; acquired.digest = saved.digest; error.verifiedAtomicRejection = true; }
+            }
+          } catch {}
+        }
         throw error;
       }
       const finished = { ...acquired.value, phase: "after-push" };
@@ -278,7 +295,22 @@ export async function withAuthorityRunnerLease({ store, scope, requestHash, ref,
       let result;
       try { result = await git.runBounded(args, { cwd, timeoutMs: 30_000 }); }
       catch (error) {
-        if (!(await landed(acquired.value, scope, worktree))) throw error;
+        if (!(await landed(acquired.value, scope, worktree))) {
+          // Settled rejection with nothing landed (remote still at base)
+          // is conclusive: restore before-push so a same-request retry can
+          // resume instead of stranding the lease in "pushing" forever.
+          // TIMEOUT outcomes stay uncertain and keep the barrier.
+          if (Number.isInteger(error?.exitCode) && error.exitCode !== 0) {
+            const remote = await git.lsRemote(ref, { cwd }).catch(() => null);
+            const tagRemote = tag === null ? null : await git.lsRemote(tag.ref, { cwd }).catch(() => null);
+            if (remote?.get(ref) === baseCommit && (tag === null || (tagRemote instanceof Map && tagRemote.get(tag.ref) === undefined))) {
+              const stopped = { ...acquired.value, phase: "before-push", pushMode: "none" };
+              const saved = await store.compareAndSetScopedAuthority("authority-runner", scope, requestHash, acquired.digest, stopped);
+              if (saved?.ok) { acquired.value = stopped; acquired.digest = saved.digest; error.verifiedAtomicRejection = true; }
+            }
+          }
+          throw error;
+        }
         result = { reconciled: true };
       }
       const finished = { ...acquired.value, phase: "after-push" };
