@@ -2,6 +2,13 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## 4.1.6 — 2026-12-20
+
+### Fixed
+- **A grant refusal is no longer diagnosed as a missing registration.** `PROJECT_NOT_ALLOWED` responses from catalog, status and other scoped reads no longer carry `causeCode: "PROJECT_NOT_REGISTERED"` or recommend `spec_repo register` with a repository token. A registry administrator can grant an existing project without a new token or re-registration.
+- **Owner preflight respects project grants.** Asking about a registered project outside the principal's allowed set returns `ok: true` with `setup.required: true`, `setup.code: "PROJECT_SCOPE_REQUIRED"`, no action or command, `credential.repository: "not-evaluated"` and `mutationReady: false`. It reports no binding identity, root, registration owner or corpus facts and never opens the project's service. Grants and revocations take effect on the next call with the same token. Registration guidance remains for a genuinely unknown project only.
+- **Release preflight no longer invokes removed YouTrack delivery scenarios.** The preflight script now runs the suites this repository still provides; the obsolete `test:delivery-live` command was removed with YouTrack core code in 4.1.0.
+
 ## 4.1.5 — 2026-12-18
 
 ### Changed

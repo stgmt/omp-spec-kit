@@ -246,6 +246,8 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
     const selfServiceRegistration = contract.operation === "specRepo" && normalized.args?.action === "register";
     let resolved;
     let bypassScope = selfServiceRegistration;
+    let scopeRestricted = false;
+    let scopeDeniedError = null;
     if (selfServiceRegistration) {
       if (gitRepository !== undefined) {
         return { envelope: invalidRequest(operation, requestId, "gitRepository cannot be used when registering a project", { parameter: "gitRepository" }) };
@@ -272,16 +274,18 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
         resolved = resolveProject({ scope, rawProject, operation, requestId, listing });
       }
       if (resolved.error) {
-        // Preflight is the doctor: an owner asking about a project outside its
-        // scope must get the diagnosis (registered? bound? which credential is
-        // missing) instead of a bare refusal, because that answer is what
-        // tells them to register it. The caller is already verified and holds
-        // the owner role; the handler below never leaves the store.
+        // An owner asking about another project may be diagnosing a missing
+        // grant. Pass only that denial as internal context: the preflight may
+        // say whether setup is missing, but it must never open the project's
+        // corpus, inspect its remote, or issue a write/read promise.
         const ownerPreflight = gitRepository === undefined && contract.operation === "mcpPreflight" && ctx?.role === "owner"
-          && typeof rawProject === "string" && rawProject.trim().length > 0;
+          && typeof rawProject === "string" && rawProject.trim().length > 0
+          && resolved.error.error?.code === "PROJECT_NOT_ALLOWED";
         if (!ownerPreflight) return { envelope: resolved.error };
+        scopeDeniedError = resolved.error;
         resolved = { project: rawProject.trim(), source: "explicit" };
         bypassScope = true;
+        scopeRestricted = true;
       }
       if (gitRepository !== undefined && rawProject !== undefined) {
         const binding = mounts.bindingFor?.(resolved.project);
@@ -340,6 +344,8 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
       };
     }
 
+    const wrapper = wrappers[contract.operation];
+    if (scopeRestricted && !wrapper) return { envelope: scopeDeniedError };
     if (isServiceOp) {
       const serviceCtx = listing && gitRepository !== undefined && resolved.project && !bypassScope
         ? { ...ctx, scope: scope.restrict([resolved.project]) }
@@ -348,13 +354,13 @@ export function createDispatcher({ mounts, serviceOps = {}, serviceContracts = [
       return stampResult(result, resolved.project, resolved.source);
     }
 
-    const wrapper = wrappers[contract.operation];
     if (wrapper) {
-      const wrapped = await wrapper({ args: argsForKernel, ctx, project: resolved.project, projectSource: resolved.source ?? null, force, requestId, schemaVersion: raw.schemaVersion, contract });
+      const wrapped = await wrapper({ args: argsForKernel, ctx, project: resolved.project, projectSource: resolved.source ?? null, force, requestId, schemaVersion: raw.schemaVersion, contract, scopeRestricted });
       if (wrapped !== undefined && wrapped !== null) {
         return stampResult(wrapped, resolved.project, resolved.source);
       }
     }
+    if (scopeRestricted) return { envelope: scopeDeniedError };
 
     const envelope = await mounts.serviceFor(resolved.project).runQuery(contract.operation, argsForKernel, {
       requestId,
