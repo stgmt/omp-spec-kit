@@ -49,6 +49,7 @@ async function fixture(t, { active = false, ready = false, driver = null } = {})
       SPEC_REGISTRY_YT_URL: auth.url, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789",
       SPEC_REGISTRY_PROJECTION: "0", SPEC_REGISTRY_FETCH_TTL_MS: "0",
       ...(driver ? { SPEC_REGISTRY_STORE_DRIVER: driver } : {}) } });
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
   const call = async (name, args, token = auth.owner) => {
     args = withDefaultReviewBrief(args);
     const response = await fetch(`http://127.0.0.1:${service.server.address().port}/mcp`, { method: "POST",

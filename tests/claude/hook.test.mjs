@@ -468,6 +468,8 @@ describe("SessionStart setup warning", () => {
     assert.equal(result.status, 0);
     assert.match(result.stdout, /OMP_SPEC_REGISTRY_URL is not set/u);
     assert.match(result.stdout, /OMP_SPEC_REGISTRY_TOKEN is not set/u);
+    assert.match(result.stdout, /registry owner/u);
+    assert.match(result.stdout, /docs\/registry-access\.md#owner-administration-api/u);
   });
 
   it("stays silent when the corpus and MCP environment are configured", () => {
@@ -486,9 +488,13 @@ describe("SessionStart setup warning", () => {
         path.join(hosted, ".mcp.json"),
         JSON.stringify({ mcpServers: { "omp-spec-kit": { type: "http", url: "http://127.0.0.1:8650/mcp" } } }),
       );
-      const result = runSessionStart(hosted);
+      const missingToken = runSessionStart(hosted);
+      assert.equal(missingToken.status, 0);
+      assert.match(missingToken.stdout, /OMP_SPEC_REGISTRY_TOKEN is not set/u);
+      assert.match(missingToken.stdout, /registry owner/u);
+      const result = runSessionStart(hosted, { OMP_SPEC_REGISTRY_TOKEN: "not-a-real-token" });
       assert.equal(result.status, 0);
-      assert.equal(result.stdout, "", "a hosted project is configured by .mcp.json, not by a local .specs tree");
+      assert.equal(result.stdout, "", "a hosted project is configured by .mcp.json and a token environment");
     } finally {
       rmSync(hosted, { recursive: true, force: true });
     }
@@ -502,7 +508,7 @@ describe("SessionStart setup warning", () => {
         path.join(home, ".claude.json"),
         JSON.stringify({ mcpServers: { "omp-spec-kit": { type: "http", url: "http://127.0.0.1:8650/mcp" } } }),
       );
-      const result = runSessionStart(project, { USERPROFILE: home, HOME: home });
+      const result = runSessionStart(project, { USERPROFILE: home, HOME: home, OMP_SPEC_REGISTRY_TOKEN: "not-a-real-token" });
       assert.equal(result.status, 0);
       assert.equal(result.stdout, "", "a user-scope Claude config is a valid setup signal");
     } finally {

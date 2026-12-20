@@ -46,6 +46,7 @@ test("a delayed semantic authority record cannot resurrect a later rejected revi
   const start = async (name) => {
     const service = await startService({ configPath, cloneDir: path.join(base, name, "clone"), storeFile: path.join(base, "registry.db"), port: 0,
       identity: { name: "spec-bot", email: "bot@example.invalid" }, logger: () => {}, env });
+    await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
     services.push(service); return service;
   };
   const first = await start("clone-a");

@@ -26,9 +26,7 @@ const IDENTITY = { name: "spec-bot", email: "bot@example.invalid" };
 const PROJECT = "stgmt/demo";
 const OTHER = "stgmt/other";
 const AUTH = {
-  youtrack: { baseUrl: "http://youtrack:8080", serviceToken: "service-token-1234567890" },
-  appBridge: { token: "bridge-token-1234567890" },
-  roleGroups: { reader: ["spec-readers"] },
+  mode: "registry",
 };
 const tempDirs = [];
 after(async () => {
@@ -140,7 +138,7 @@ describe("spec_branch", () => {
     const { base, bare, mounts, config } = await setup();
     const store = await createStore({ file: path.join(base, "demo.db") });
     t.after(() => store.close());
-    const stack = buildServiceStack({ mounts, config, identity: IDENTITY, store, env: {} });
+    const stack = buildServiceStack({ mounts, config, identity: IDENTITY, store, env: { SPEC_REGISTRY_BOOTSTRAP_TOKEN: "demo-bootstrap-token-123456" } });
     const identity = { role: "owner", scopes: [PROJECT], identity: { login: "alice" }, defaultScope: PROJECT };
     const app = createServiceApp({ mounts, ...stack, authenticate: async () => identity });
     const server = app.listen(0, "127.0.0.1");
@@ -374,23 +372,6 @@ describe("spec_branch", () => {
     assert.deepEqual(blocked.error.references, ["other-spec:FR-1"]);
     const forced = await dependentManager.run({ args: { action: "deleteSpec", spec: "demo-spec" }, project: PROJECT, requestId: "p2", login: "alice", role: "owner", force: true });
     assert.equal(forced.ok, true, JSON.stringify(forced.error ?? {}));
-  });
-
-  it("awaits the projection sync before reporting deletion success", async () => {
-    const { bare, mounts, manager } = await setup();
-    await markDemo(bare, manager);
-    let calls = 0;
-    const projecting = createSpecBranchManager({
-      mounts,
-      identity: IDENTITY,
-      logger: () => {},
-      store: { getLedger: () => [] },
-      dependents: async () => [],
-      projection: { async syncOnce() { calls += 1; } },
-    });
-    const deleted = await projecting.run({ args: { action: "deleteSpec", spec: "demo-spec" }, project: PROJECT, requestId: "s1", login: "alice", role: "writer" });
-    assert.equal(deleted.ok, true, JSON.stringify(deleted.error ?? {}));
-    assert.equal(calls, 1);
   });
 
   it("does not let a writer delete a legacy README-only demo", async () => {

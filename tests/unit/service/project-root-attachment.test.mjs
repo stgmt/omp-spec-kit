@@ -10,9 +10,7 @@ import { seedSpecBranch } from "../../service/lib/spec-repo.mjs";
 
 const execFileAsync = promisify(execFile);
 const AUTH = {
-  youtrack: { baseUrl: "http://youtrack:8080", serviceToken: "service-token-1234567890" },
-  appBridge: { token: "bridge-token-1234567890" },
-  roleGroups: { reader: ["spec-readers"] },
+  mode: "registry",
 };
 const tempDirs = [];
 after(async () => {

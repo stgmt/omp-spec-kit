@@ -68,6 +68,7 @@ test("hosted spec_documents reads long paths without altering Git configuration"
   service = await startService({ configPath, cloneDir, storeFile: path.join(root, "registry.db"), port: 0,
     identity: { name: "fixture-bot", email: "fixture@example.invalid" }, logger: () => {},
     env: { ...process.env, SPEC_REGISTRY_YT_URL: auth.url, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0" } });
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
   const response = await fetch(`http://127.0.0.1:${service.server.address().port}/mcp`, { method: "POST", headers: {
     "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${auth.owner}`,
   }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "spec_documents", arguments: { action: "read", project, spec, doc } } }) });

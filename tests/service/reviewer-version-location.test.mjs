@@ -49,6 +49,7 @@ async function setup(t, readme, { modern = false } = {}) {
   service = await startService({ configPath, cloneDir: path.join(base, "clone"), storeFile: path.join(base, "registry.db"), port: 0,
     identity, logger: () => {}, env: { ...process.env, SPEC_REGISTRY_YT_URL: auth.url,
       SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0" } });
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
   service.store.insertLedgerIfAbsent({ specKey: `${project}/${spec}`, version: "1.0.0", digest: oldTree,
     commitSha: oldHead, repoUrl: bare, repoBranch: branch });
   const url = `http://127.0.0.1:${service.server.address().port}/mcp`;

@@ -41,6 +41,7 @@ test("draft merge remains possible and only an owner can request review transfer
   service = await startService({ configPath, cloneDir: path.join(base, "clone"), storeFile: path.join(base, "registry.db"), port: 0,
     identity: { name: "spec-bot", email: "bot@example.invalid" }, logger: () => {},
     env: { ...process.env, SPEC_REGISTRY_YT_URL: auth.url, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0", SPEC_REGISTRY_FETCH_TTL_MS: "0" } });
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
   let url = `http://127.0.0.1:${service.server.address().port}/mcp`;
   const call = async (name, args, token = auth.owner) => {
     args = withDefaultReviewBrief(args);
@@ -165,6 +166,7 @@ test("draft merge remains possible and only an owner can request review transfer
     service = await startService({ configPath, cloneDir: path.join(base, "clone"), storeFile: path.join(base, "registry.db"), port: 0,
       identity: { name: "spec-bot", email: "bot@example.invalid" }, logger: () => {},
       env: { ...process.env, SPEC_REGISTRY_YT_URL: auth.url, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0", SPEC_REGISTRY_FETCH_TTL_MS: "0" } });
+    await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
     url = `http://127.0.0.1:${service.server.address().port}/mcp`;
     canonicalWorktree = await service.mounts.worktreeFor(project, spec, { strict: true, preserveChanges: true });
   };

@@ -10,7 +10,7 @@
  *
  * Configuration:
  *   OMP_SPEC_REGISTRY_URL          endpoint (default http://127.0.0.1:8642/mcp)
- *   OMP_SPEC_REGISTRY_TOKEN        bearer token (a verified YouTrack token)
+ *   OMP_SPEC_REGISTRY_TOKEN        bearer token (a registry-issued access token)
  *   OMP_SPEC_REGISTRY_TOKEN_FILE   file holding the token (used when the
  *                                  environment variable is absent)
  */
@@ -61,7 +61,7 @@ async function token() {
   if (typeof fromFile === "string" && fromFile.trim().length > 0) {
     return (await readFile(fromFile.trim(), "utf8")).trim();
   }
-  fail("set OMP_SPEC_REGISTRY_TOKEN or OMP_SPEC_REGISTRY_TOKEN_FILE to a verified YouTrack token");
+  fail("set OMP_SPEC_REGISTRY_TOKEN or OMP_SPEC_REGISTRY_TOKEN_FILE to a registry-issued access token");
 }
 
 async function call(bearer, name, args) {

@@ -18,9 +18,7 @@ async function tempDir() {
 }
 
 const AUTH = {
-  youtrack: { baseUrl: "http://youtrack:8080", serviceToken: "service-token-1234567890" },
-  appBridge: { token: "bridge-token-1234567890" },
-  roleGroups: { reader: ["spec-readers"] },
+  mode: "registry",
 };
 
 function config(projects = ["stgmt/omp-spec-kit"]) {
@@ -60,6 +58,17 @@ describe("projects config parsing", () => {
     assert.throws(
       () => parseProjectsConfig({ branch: "main", projects: [{ id: "a/b" }], auth: AUTH }),
       (error) => error.code === "MIGRATION_REQUIRED",
+    );
+  });
+
+  it("rejects retired tenants and idpPolicy keys", () => {
+    assert.throws(
+      () => parseProjectsConfig({ projects: [{ id: "a/b" }], auth: AUTH, tenants: [{ tenant: "t", projects: ["a/b"], hubGroups: ["g"] }] }),
+      (error) => error instanceof ConfigError && /tenants are retired/u.test(error.message),
+    );
+    assert.throws(
+      () => parseProjectsConfig({ projects: [{ id: "a/b" }], auth: AUTH, idpPolicy: { allowedHosts: ["x"] } }),
+      (error) => error instanceof ConfigError && /idpPolicy is retired/u.test(error.message),
     );
   });
 

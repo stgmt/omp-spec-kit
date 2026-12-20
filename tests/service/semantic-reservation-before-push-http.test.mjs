@@ -38,6 +38,7 @@ test("hosted review never pushes if its supposed reservation is absent", { timeo
     identity: { name: "spec-bot", email: "bot@example.invalid" }, logger: () => {}, env: { ...process.env,
       SPEC_REGISTRY_YT_URL: auth.url, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789",
       SPEC_REGISTRY_PROJECTION: "0", SPEC_REGISTRY_FETCH_TTL_MS: "0" } });
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
   const tool = async (name, args) => {
     args = withDefaultReviewBrief(args);
     const response = await fetch(`http://127.0.0.1:${service.server.address().port}/mcp`, { method: "POST",

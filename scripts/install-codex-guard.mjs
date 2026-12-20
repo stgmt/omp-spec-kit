@@ -57,7 +57,7 @@ function readToken() {
     const value = readFileSync(file, "utf8").trim();
     if (value !== "") return value;
   }
-  fail("provide --token, OMP_SPEC_REGISTRY_TOKEN, or OMP_SPEC_REGISTRY_TOKEN_FILE");
+  fail("provide --token, OMP_SPEC_REGISTRY_TOKEN, or OMP_SPEC_REGISTRY_TOKEN_FILE; registry tokens are issued by the registry owner for a principal (POST /access/principals, POST /access/tokens; docs/registry-access.md#owner-administration-api)");
 }
 
 const token = readToken();

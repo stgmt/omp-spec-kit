@@ -50,6 +50,7 @@ test("generated documentation matches actual stdio and hosted MCP tools/list", a
     storeFile: path.join(base, "registry.db"), port: 0, identity: { name: "spec-bot", email: "bot@example.invalid" },
     logger: () => {}, env: { ...process.env, SPEC_REGISTRY_YT_URL: auth.url,
       SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0" } });
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, ["stgmt/alpha"]);
   const response = await fetch(`http://127.0.0.1:${service.server.address().port}/mcp`, {
     method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream",
       authorization: `Bearer ${auth.owner}` },

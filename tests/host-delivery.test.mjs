@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 
-import { auditCodexEntry, auditEntry, run as runHostDelivery } from "../scripts/host-delivery.mjs";
+import { auditCodexEntry, auditDsh, auditEntry, run as runHostDelivery } from "../scripts/host-delivery.mjs";
 import { PLUGIN_VERSION } from "../src/adapters/plugin-version.js";
 import { installerArguments } from "../scripts/lib/installer-arguments.mjs";
 import { inspectCopy, readStamp, writeStamp } from "../scripts/install-stamp.mjs";
@@ -240,5 +240,68 @@ describe("release version", () => {
   it("refuses a version that is not a bare semver", () => {
     const root = repository("3.2.1");
     assert.throws(() => setVersion("v3.3.0", root), /bare semver/u);
+  });
+});
+
+describe("DSH audit", () => {
+  function dshPaths(root) {
+    return { dsh: { home: root, profiles: path.join(root, "profiles"), credentials: path.join(root, ".credentials.yaml") } };
+  }
+
+  function installBundle(root, profile, version) {
+    const dir = path.join(root, "profiles", profile, "node_modules", "omp-spec-kit");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "omp-spec-kit", version }));
+  }
+
+  function writeCredentials(root, entries) {
+    const lines = ["version: 1", "records: []", "refs:", ...entries.map(([key, value]) => `  ${key}: ${value}`), ""];
+    writeFileSync(path.join(root, ".credentials.yaml"), lines.join("\n"));
+  }
+
+  it("reports a missing bundle and a missing credential store", () => {
+    const root = scratchRoot("dsh-audit-empty");
+    const row = auditDsh({ paths: dshPaths(root), url: "http://127.0.0.1:8650/mcp" });
+    assert.equal(row.host, "dsh");
+    assert.equal(row.version, null);
+    assert.equal(row.versionOk, false);
+    assert.ok(row.problems.some((problem) => problem.includes("not installed")));
+    assert.ok(row.problems.some((problem) => problem.includes("credential store not found")));
+  });
+
+  it("accepts a current bundle with both credentials configured and never echoes the token", () => {
+    const root = scratchRoot("dsh-audit-ok");
+    installBundle(root, "desktop", PLUGIN_VERSION);
+    writeCredentials(root, [
+      ["OMP_SPEC_REGISTRY_URL", "http://127.0.0.1:8650/mcp"],
+      ["OMP_SPEC_REGISTRY_TOKEN", "rst_secretvalue1234567890"],
+    ]);
+    const row = auditDsh({ paths: dshPaths(root), url: "http://127.0.0.1:8650/mcp" });
+    assert.equal(row.version, PLUGIN_VERSION);
+    assert.equal(row.versionOk, true);
+    assert.deepEqual(row.problems, []);
+    assert.doesNotMatch(JSON.stringify(row), /rst_secretvalue/u);
+  });
+
+  it("reports a stale bundle and a missing token credential", () => {
+    const root = scratchRoot("dsh-audit-stale");
+    installBundle(root, "desktop", "4.0.7");
+    writeCredentials(root, [["OMP_SPEC_REGISTRY_URL", "http://127.0.0.1:8650/mcp"]]);
+    const row = auditDsh({ paths: dshPaths(root), url: "http://127.0.0.1:8650/mcp" });
+    assert.equal(row.versionOk, false);
+    assert.ok(row.problems.some((problem) => problem.includes("stale")));
+    assert.ok(row.problems.some((problem) => problem.includes("OMP_SPEC_REGISTRY_TOKEN is not configured")));
+  });
+
+  it("reports a credential URL mismatch without printing the token", () => {
+    const root = scratchRoot("dsh-audit-url");
+    installBundle(root, "desktop", PLUGIN_VERSION);
+    writeCredentials(root, [
+      ["OMP_SPEC_REGISTRY_URL", "http://127.0.0.1:9999/mcp"],
+      ["OMP_SPEC_REGISTRY_TOKEN", "rst_secretvalue1234567890"],
+    ]);
+    const row = auditDsh({ paths: dshPaths(root), url: "http://127.0.0.1:8650/mcp" });
+    assert.ok(row.problems.some((problem) => problem.includes("expected")));
+    assert.doesNotMatch(JSON.stringify(row), /rst_secretvalue/u);
   });
 });

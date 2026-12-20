@@ -3,9 +3,9 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { SpecPatchService } from "./helpers/instruction-client.mjs";
+import { SpecPatchService } from "../src/authoring/service.js";
+import { applyOperation } from "../src/authoring/proposals.js";
 import { writeCoveredSpec } from "./helpers/approved-coverage-fixture.mjs";
-import { approveFixtureAsLocalOwner } from "./helpers/semantic-owner-fixture.mjs";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
 import { buildKernelGraph } from "../src/kernel/graph/build.js";
 import { executeExtendedQuery } from "../src/kernel/query/extended.js";
@@ -34,12 +34,11 @@ describe("task links and review state", () => {
   });
 
   afterEach(async () => {
-    await rm(tempRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    await rm(tempRoot, { recursive: true, force: true });
   });
 
-  it("writes a requirement reference the corpus can resolve", async (t) => {
+  it("writes a requirement reference the corpus can resolve", async () => {
     const { spec } = await writeCoveredSpec(tempRoot, "task-links-integrity");
-    t.after(await approveFixtureAsLocalOwner(tempRoot, spec));
     const result = await serviceAt(tempRoot).execute({
       requestId: "links-1",
       intent: "confirmTaskCreation",
@@ -49,7 +48,7 @@ describe("task links and review state", () => {
       entity: "TASK-95",
       subject: "Задача со ссылкой",
       requirements: ["FR-1"],
-    });
+    }, { hostedCoverage: true });
     assert.equal(result.ok, true, JSON.stringify(result.error ?? {}).slice(0, 300));
   });
 
@@ -145,6 +144,67 @@ describe("task links and review state", () => {
     assert.ok(other, "fixture corpus must carry a second task");
     assert.deepEqual(entry.links, [other.canonicalId]);
   });
+
+  it("inserts missing task fields after a multiline Done When body", () => {
+    const text = [
+      "# Tasks",
+      "",
+      "## TASK-1: First",
+      "",
+      "**Status:** todo",
+      "",
+      "**Done When:**",
+      "    indented continuation",
+      "- bullet line",
+      "",
+      "## TASK-2: Second",
+      "",
+      "**Status:** todo",
+      "",
+    ].join("\n");
+    const updated = applyOperation(text, {
+      kind: "update_task",
+      entity: "TASK-1",
+      owner: "agent-x",
+      review: "approved",
+      refs: ["TASK-2"],
+    });
+    assert.equal(updated.ok, true, updated.message);
+    const lines = updated.text.split("\n");
+    const done = lines.indexOf("**Done When:**");
+    const next = lines.indexOf("## TASK-2: Second");
+    const field = (name) => lines.findIndex((line) => line.startsWith(`- **${name}:**`));
+    assert.ok(done >= 0 && next > done);
+    for (const index of [field("Owner"), field("Review"), field("Refs")]) {
+      assert.ok(index > done && index < next, "new field lands inside the task before the next heading");
+    }
+    assert.ok(lines.indexOf("    indented continuation") < field("Owner"));
+    assert.ok(lines.indexOf("- bullet line") < field("Owner"));
+    assert.equal(lines[field("Owner") + 1], "- **Review:** approved");
+    assert.equal(lines[field("Owner") + 2], "- **Refs:** TASK-2");
+    assert.equal(lines[field("Refs") + 1], "");
+
+    const onlyTask = [
+      "# Tasks",
+      "",
+      "## TASK-1: Only",
+      "",
+      "**Status:** todo",
+      "",
+      "**Done When:**",
+      "- bullet line",
+      "",
+      "",
+    ].join("\n");
+    const appended = applyOperation(onlyTask, {
+      kind: "update_task",
+      entity: "TASK-1",
+      review: "approved",
+      refs: ["TASK-2"],
+    });
+    assert.equal(appended.ok, true, appended.message);
+    assert.match(appended.text, /- bullet line\n- \*\*Review:\*\* approved\n- \*\*Refs:\*\* TASK-2\n\n$/u);
+  });
 });
 
 describe("design-level reference integrity", () => {
@@ -160,7 +220,7 @@ describe("design-level reference integrity", () => {
   });
 
   afterEach(async () => {
-    await rm(tempRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    await rm(tempRoot, { recursive: true, force: true });
   });
 
   function appendOperation(text) {

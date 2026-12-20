@@ -89,6 +89,7 @@ export const PATCH_OPERATION_KINDS = Object.freeze([
   "insert_after_heading",
   "replace_section",
   "replace_in_section",
+  "replace_in_document",
   "replace_task_status",
   "create_task",
   "update_task",
@@ -540,7 +541,7 @@ export const TOOL_CONTRACTS = Object.freeze([
         ]),
       }),
       createSpec: Object.freeze({
-        description: "Create a canonical spec scaffold.",
+        description: "Create a canonical spec scaffold. Optional title sets the scaffold title (top-level `title` field; defaults to the spec slug).",
         fields: Object.freeze([
           optionalField("title", "string"),
         ]),
@@ -1181,6 +1182,13 @@ function validateOperationObject(op) {
       return (
         typeof op.heading === "string" &&
         typeof op.oldText === "string" &&
+        typeof op.newText === "string" &&
+        (op.replaceAll === undefined || typeof op.replaceAll === "boolean")
+      );
+    case "replace_in_document":
+      return (
+        typeof op.oldText === "string" &&
+        op.oldText.length > 0 &&
         typeof op.newText === "string" &&
         (op.replaceAll === undefined || typeof op.replaceAll === "boolean")
       );

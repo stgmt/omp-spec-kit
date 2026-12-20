@@ -90,6 +90,7 @@ test(`exact MCP transfer can ${outcome} between simultaneous BDD and semantic ba
   service = await startService({ configPath, cloneDir: path.join(base, "clone"), storeFile: path.join(base, "registry.db"), port: 0,
     identity: { name: "spec-bot", email: "bot@example.invalid" }, logger: () => {},
     env: { ...process.env, SPEC_REGISTRY_YT_URL: auth.url, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0", SPEC_REGISTRY_FETCH_TTL_MS: "0" } });
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
   const url = `http://127.0.0.1:${service.server.address().port}/mcp`;
   const call = async (name, args, token = auth.owner) => {
     const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },

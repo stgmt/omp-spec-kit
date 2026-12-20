@@ -48,8 +48,12 @@ test("ready Examples title and description changes require review", async (t) =>
   await writeFile(configPath, JSON.stringify(auth.config(project, bare)));
   const env = { ...process.env, SPEC_REGISTRY_YT_URL: auth.url,
     SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0" };
-  const start = () => startService({ configPath, cloneDir: path.join(base, "clone"), storeFile: path.join(base, "registry.db"),
+  const start = async () => {
+    const started = await startService({ configPath, cloneDir: path.join(base, "clone"), storeFile: path.join(base, "registry.db"),
     port: 0, identity, logger: () => {}, env });
+    await auth.provision(`http://127.0.0.1:${started.server.address().port}`, [project]);
+    return started;
+  };
   service = await start();
   const tool = async (name, args, token = auth.owner) => {
     args = withDefaultReviewBrief(args);

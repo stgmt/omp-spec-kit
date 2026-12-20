@@ -60,6 +60,7 @@ test("legacy lifecycle fields remain readable but cannot be published or merged 
   await writeFile(configPath, JSON.stringify(auth.config(project, bare)));
   const env = { ...process.env, SPEC_REGISTRY_YT_URL: auth.url, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0" };
   service = await startService({ configPath, cloneDir: path.join(base, "clone"), storeFile: path.join(base, "registry.db"), port: 0, identity, logger: () => {}, env });
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
   const url = `http://127.0.0.1:${service.server.address().port}/mcp`;
   const tool = async (name, args, token = auth.owner) => {
     const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
@@ -272,6 +273,7 @@ test("stateless hosted MCP delivers branch-bound guides and migrates only that b
     SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0" };
   service = await startService({ configPath, cloneDir: path.join(base, "clone"),
     storeFile: path.join(base, "registry.db"), port: 0, identity, logger: () => {}, env });
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
   const url = `http://127.0.0.1:${service.server.address().port}/mcp`;
   const tool = async (name, args, token = auth.owner) => {
     const response = await fetch(url, { method: "POST", headers: {

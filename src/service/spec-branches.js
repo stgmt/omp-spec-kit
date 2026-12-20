@@ -422,7 +422,7 @@ function currentCoverageMap(map, graph, spec) {
  * service under the project write lock. Deleting a canonical branch is never
  * allowed — archive is a separate, audited operation.
  */
-export function createSpecBranchManager({ mounts, claims = null, identity, logger = () => {}, audit = () => {}, publish = null, projection = null, store = null, dependents = null }) {
+export function createSpecBranchManager({ mounts, claims = null, identity, logger = () => {}, audit = () => {}, publish = null, store = null, dependents = null }) {
   const transferSlotKey = sha256("omp-spec-kit/active-branch-transfer@1");
 
   async function activeTransfer(scope) {
@@ -552,7 +552,6 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
       try { await mounts.ensureRepo(project); await mounts.refreshProject(project); }
       catch { logger(`created ${branch}; project refresh will retry`); }
       audit({ login, role, project, op: "spec-branch-create", spec, result: `ok:${branch}` });
-      projection?.syncNow();
       logger(`created ${branch} for ${project}`);
       return serviceSuccess("specBranch", requestId, { action: "create", kind: "spec", branch, spec, topic: null, commit,
         ...(retained.retained ? { retainedCheckout: retained.retained } : {}), ...(!retirementCleared ? { retirementCleanupRequired: true } : {}) });
@@ -935,7 +934,6 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
     await git.run(["push", `--force-with-lease=refs/heads/${branch}:${topicHead}`, "origin", `:refs/heads/${branch}`], { cwd }).catch((error) => logger(`recovered merge but could not delete ${branch}: ${error.message}`));
     await mounts.refreshProject(project);
     audit({ login, role, project, op: "spec-branch-merge", spec, result: `ok:${branch}:${localHead.slice(0, 12)}` });
-    projection?.syncNow();
     return { result: serviceSuccess("specBranch", requestId, { action: "merge", kind: "work", branch, spec, topic, commit: localHead }) };
   }
 
@@ -1009,7 +1007,6 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
     await mount.git.run(["push", `--force-with-lease=refs/heads/${branch}:${topicHead}`, "origin", `:refs/heads/${branch}`], options)
       .catch((error) => logger(`recovered review transfer but could not delete ${branch}: ${error.message}`));
     await mounts.refreshProject(project);
-    projection?.syncNow();
     return serviceSuccess("specBranch", requestId, { action: "merge", kind: "work", branch, spec, topic, commit: tip, recovered: true });
   }
 
@@ -1090,7 +1087,6 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
       .catch((error) => logger(`recovered draft merge but could not delete ${branch}: ${error.message}`));
     await mounts.refreshProject(project);
     audit({ login, role, project, op: "spec-branch-merge", spec, result: `ok:${branch}:${localHead.slice(0, 12)}` });
-    projection?.syncNow();
     return serviceSuccess("specBranch", requestId, { action: "merge", kind: "work", branch, spec, topic, commit: localHead, recovered: true });
   }
 
@@ -1262,7 +1258,6 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
           await mount.git.run(["push", `--force-with-lease=refs/heads/${branch}:${topicHead}`, "origin", `:refs/heads/${branch}`], { cwd: mount.mirrorDir })
             .catch((error) => logger(`recovered merge but could not delete ${branch}: ${error.message}`));
           await mounts.refreshProject(project);
-          projection?.syncNow();
         }
       }
       return serviceSuccess("specBranch", requestId, { action: "merge", kind: "work", branch, spec, topic, commit: null, noop: true });
@@ -1745,7 +1740,6 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
       await mounts.refreshProject(project);
       audit({ login, role, project, op: "spec-branch-merge", spec, result: `ok:${branch}:${commit.slice(0, 12)}` });
       await publish?.publishSpec(project, spec).catch((error) => logger(`publish after merge failed: ${error.message}`));
-      projection?.syncNow();
       logger(`merged ${branch} into ${canonical} at ${commit.slice(0, 12)}`);
       return serviceSuccess("specBranch", requestId, { action: "merge", kind: "work", branch, spec, topic, commit });
     } catch (error) {
@@ -2152,12 +2146,6 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
     await mounts.ensureRepo(project);
     await mounts.refreshProject(project);
     audit({ login, role, project, op: "spec-branch-delete-spec", spec, result: `ok:${branch}:${tip.slice(0, 12)}${force ? ":force" : ""}`, force, dependents: inbound.length });
-    try {
-      if (typeof projection?.syncOnce === "function") await projection.syncOnce();
-      else projection?.syncNow();
-    } catch (error) {
-      return failure(requestId, "PROJECTION_SYNC_FAILED", `spec ${spec} source was deleted but projection sync failed: ${String(error?.message ?? error).split("\n")[0]}`, { retryable: true, commit: tip });
-    }
     logger(`deleted demo spec branch ${branch} at ${tip.slice(0, 12)}`);
     return serviceSuccess("specBranch", requestId, { action: "deleteSpec", kind: "spec", branch, spec, topic: null, commit: tip, retainedCheckout: retained.retained });
   }

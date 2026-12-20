@@ -101,6 +101,7 @@ async function setup(t, sourceFeature = oldFeature, sourceReadme = "# Published\
   const env = { ...process.env, SPEC_REGISTRY_YT_URL: auth.url, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0" };
   const options = { configPath: config, cloneDir: path.join(base, "clone"), storeFile: path.join(base, "registry.db"), port: 0, identity, logger: () => {}, env };
   service = await startService(options);
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
   assert.equal(service.store.driver, "sqlite");
   service.store.insertLedgerIfAbsent({ specKey: `${project}/${spec}`, version: "1.0.0", digest: oldTree, commitSha: oldHead, repoUrl: bare, repoBranch: branch });
   const ctx = { base, bare, oldHead, oldTree, service, auth, options, url: `http://127.0.0.1:${service.server.address().port}/mcp` };
@@ -113,6 +114,7 @@ async function setup(t, sourceFeature = oldFeature, sourceReadme = "# Published\
   };
   ctx.restart = async () => {
     service = await startService(options);
+    await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
     ctx.service = service;
     ctx.url = `http://127.0.0.1:${service.server.address().port}/mcp`;
   };

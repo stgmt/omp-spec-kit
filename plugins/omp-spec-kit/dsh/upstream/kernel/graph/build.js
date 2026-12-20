@@ -997,6 +997,7 @@ function assembleDefinitionOccurrences(entry, holder, definitionOccurrences, gro
             name: element.name,
             flowSource: element.flowSource,
             flowTarget: element.flowTarget,
+            defaultFlow: element.defaultFlow ?? null,
             condition: element.condition ?? null,
             traceCount: traceCounts.get(element.id) ?? 0,
           },
@@ -1034,6 +1035,7 @@ function assembleDefinitionOccurrences(entry, holder, definitionOccurrences, gro
             hitPolicy: table.hitPolicy,
             explicitHitPolicy: table.explicitHitPolicy,
             rules: table.ruleCount,
+            ruleInputs: (table.rules ?? []).map((rule) => rule.when),
             inputs: table.inputs,
             outputs: table.outputs,
             decisionId: table.decisionId,
@@ -1252,6 +1254,7 @@ function collectReferences(parsedByPath, usableEntries, definitionOccurrences, n
         const sourceCanonicalId = `${entry.specSlug}:${trace.elementId}`;
         if (!nodeById.has(sourceCanonicalId)) continue;
         let rawTarget = trace.ref;
+        let dmnRow = null;
         const rowMatch = /^([a-z0-9]+(?:-[a-z0-9]+)*):(DMN-[1-9][0-9]*)#R([1-9][0-9]*)$/u.exec(rawTarget);
         if (rowMatch) {
           const tableCanonicalId = `${rowMatch[1]}:${rowMatch[2]}`;
@@ -1259,6 +1262,7 @@ function collectReferences(parsedByPath, usableEntries, definitionOccurrences, n
           const rowNumber = Number(rowMatch[3]);
           if (tableNode && rowNumber >= 1 && rowNumber <= (tableNode.attributes.rules ?? 0)) {
             rawTarget = tableCanonicalId;
+            dmnRow = rowNumber;
           }
         }
         pending.push({
@@ -1266,6 +1270,7 @@ function collectReferences(parsedByPath, usableEntries, definitionOccurrences, n
           startOffset: trace.span.startOffset,
           sourceCanonicalId,
           rawTarget,
+          dmnRow,
           requestedEdgeType: "BPMN_TRACE",
           span: trace.span,
           specSlug: entry.specSlug,
@@ -1282,6 +1287,32 @@ function collectReferences(parsedByPath, usableEntries, definitionOccurrences, n
           rawTarget: canonicalId,
           requestedEdgeType: "DECLARES",
           span: table.span,
+          specSlug: entry.specSlug,
+        });
+      }
+      for (const trace of holder.parsed.traces ?? []) {
+        const sourceCanonicalId = `${entry.specSlug}:${trace.tableLocalId}`;
+        if (!nodeById.has(sourceCanonicalId)) continue;
+        let rawTarget = trace.ref;
+        let dmnRow = trace.rowNumber ?? null;
+        const rowMatch = /^([a-z0-9]+(?:-[a-z0-9]+)*):(DMN-[1-9][0-9]*)#R([1-9][0-9]*)$/u.exec(rawTarget);
+        if (rowMatch) {
+          const tableCanonicalId = `${rowMatch[1]}:${rowMatch[2]}`;
+          const tableNode = nodeById.get(tableCanonicalId);
+          const rowNumber = Number(rowMatch[3]);
+          if (tableNode && rowNumber >= 1 && rowNumber <= (tableNode.attributes.rules ?? 0)) {
+            rawTarget = tableCanonicalId;
+            dmnRow = rowNumber;
+          }
+        }
+        pending.push({
+          rank: 4,
+          startOffset: trace.span.startOffset,
+          sourceCanonicalId,
+          rawTarget,
+          dmnRow,
+          requestedEdgeType: "BPMN_TRACE",
+          span: trace.span,
           specSlug: entry.specSlug,
         });
       }
@@ -1308,6 +1339,7 @@ function collectReferences(parsedByPath, usableEntries, definitionOccurrences, n
         unresolvedReason: null,
         candidateCanonicalIds: [],
         diagnosticIds: [],
+        dmnRow: ref.dmnRow ?? null,
         _rank: ref.rank,
       });
     });

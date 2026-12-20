@@ -16,7 +16,7 @@ import {
   isLegacySpecificationDocument, SPEC_STATUS_VALUES,
 } from "../kernel/types.js";
 import { criterionId, criterionParent, extractReferenceTarget, isValidSpecSlug, marksmanSlug } from "../kernel/identity.js";
-import { validateMetadata } from "../kernel/query/extended.js";
+import { bpmnCoverage, validateMetadata } from "../kernel/query/extended.js";
 import {
   READINESS_LEVELS,
   READINESS_REFUSALS,
@@ -495,16 +495,11 @@ export function applyOperation(text, operation, options = {}) {
         lines[at] = `${lines[at].match(pattern)[1]} ${value}`;
         return;
       }
-      // Missing field: insert right after the last existing field line.
-      let at = heading + 1;
-      for (let cursor = heading + 1; cursor < end; cursor += 1) {
-        if (/^[ ]{0,3}(?:[-*][ \t]+)?(?:\*\*)?[A-Za-z][^:]*:/u.test(lines[cursor])) at = cursor + 1;
-      }
-      // A field value may continue on following non-blank lines (for example
-      // Done When bullets). Insert after those continuation lines so they do
-      // not become part of the new reference field.
-      while (at < end && lines[at].trim() !== "" &&
-        !/^[ ]{0,3}(?:[-*][ \t]+)?(?:\*\*)?[A-Za-z][^:]*:/u.test(lines[at])) at += 1;
+      // Missing field: append after the whole task body (including multiline
+      // Done When bullets) and before the trailing blank line, so the new
+      // field does not become part of the Done When list.
+      let at = end;
+      while (at > heading + 1 && lines[at - 1].trim() === "") at -= 1;
       lines.splice(at, 0, `- **${name}:** ${value}`);
       end += 1;
     };
@@ -579,8 +574,11 @@ export function applyOperation(text, operation, options = {}) {
     const after = text.slice(endIdx);
     return { ok: true, text: before + "\n" + operation.content + after };
   }
-  if (operation.document === "README.md" && README_SECTION_EDITS.has(kind))
-    return applyReadmeSectionEdit(text, operation);
+  if (kind === "replace_in_document") {
+    const replacement = replaceOnce(text, operation.oldText, operation.newText ?? "", operation.replaceAll === true);
+    if (!replacement.ok) return replacement;
+    return { ok: true, text: replacement.text };
+  }
   const selector = operation.heading ?? operation.section;
   const selected = headingRange(text, selector);
   if (!selected) return { ok: false, code: "VALIDATION_FAILED", message: `heading not found: ${selector ?? "<missing>"}` };
@@ -1136,7 +1134,18 @@ export class ProposalCompiler {
         return error("VALIDATION_FAILED", "cannot prove absence of inbound links while the specification graph is incomplete; pass force: true to archive with an explicit warning", {
           causeCode: "INCOMPLETE_SPEC_GRAPH",
           specs: incompleteSpecs,
-          fix: [{ tool: "spec_patch", arguments: { intent: "archiveSpec", spec, force: true, reason } }],
+          fix: [{
+            tool: "spec_patch",
+            arguments: {
+              ...(typeof input.project === "string" && input.project.trim() !== "" ? { project: input.project } : {}),
+              intent: "archiveSpec",
+              spec,
+              force: true,
+              reason,
+              requestId,
+              dryRun: false,
+            },
+          }],
         });
       }
       const references = archivalReferences(graph, spec);
@@ -2080,6 +2089,18 @@ export class ProposalCompiler {
       preservedScenarioIds: migration?.preservedReadyScenarios ?? [],
       draftTopic: context.hostedCoverage === true && context.guideTopic !== null && context.guideTopic !== undefined });
     if (readyFindings.length) return error("BDD_COVERAGE_INCOMPLETE", "Examples require current approval", { spec, findings: readyFindings });
+    // Preview visibility: a patch touching BPMN/DMN (or the README that
+    // declares Process-Model: required) reports the same coverage findings
+    // spec_inspect would, so a preview never looks clean while the process
+    // model is broken.
+    const readmeText = Buffer.from(resultingFiles.find(({ path }) => path === `${prefix}README.md`)?.bytes ?? "").toString("utf8");
+    const touchesProcessModel = [...documents.values()].some((change) =>
+      /\.(?:bpmn|dmn)$/iu.test(change.document) || change.document === "README.md");
+    let coverageFindings = [];
+    if (touchesProcessModel && /^Process-Model:/mu.test(readmeText)) {
+      const coverageCheck = bpmnCoverage(resulting.graph, spec, readmeText);
+      if (coverageCheck.ok) coverageFindings = coverageCheck.data.findings ?? [];
+    }
     const previews = [...documents.values()].map((entry) => entry.preview).sort((left, right) => left.document.localeCompare(right.document));
     const proposalMaterial = {
       requestId,
@@ -2101,7 +2122,7 @@ export class ProposalCompiler {
       normalizedOperations,
       documents: previews,
       affectedNodeIds: [],
-      findings: preserved.pending,
+      findings: [...(preserved.pending ?? []), ...coverageFindings],
       complete: true,
       changes: [...documents.values()],
       instructionGraph: { before: baseline.graph.nodes, after: resulting.graph.nodes },

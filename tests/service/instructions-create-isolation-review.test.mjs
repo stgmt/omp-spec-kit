@@ -45,6 +45,7 @@ async function fixture(t) {
   service = await startService({ configPath, cloneDir: path.join(base, "clone"),
     storeFile: path.join(base, "registry.db"), port: 0,
     identity: { name: "spec-bot", email: "bot@example.invalid" }, logger: () => {}, env });
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
   const url = `http://127.0.0.1:${service.server.address().port}/mcp`;
   const tool = async (name, args, token = auth.owner) => {
     const response = await fetch(url, { method: "POST", headers: {

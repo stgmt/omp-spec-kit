@@ -10,7 +10,7 @@
  *
  * Usage:
  *   node scripts/spec-registry-doctor.mjs [--manifest <path>]
- *       [--config <path> ...] [--repair] [--token <youtrack-token>]
+ *       [--config <path> ...] [--repair] [--token <owner-token>] [--login <principal>]
  *
  * Defaults: manifest = skills/spec-stack-setup/runtime/projects.json;
  * configs = ~/AppData/Roaming/devin/mcp_config.json,
@@ -52,7 +52,8 @@ if (!existsSync(manifestPath)) {
   process.exit(2);
 }
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-const ytToken = option("--token") ?? process.env.SPEC_DOCTOR_YT_TOKEN ?? manifest?.auth?.youtrack?.serviceToken ?? null;
+const adminToken = option("--token") ?? process.env.SPEC_REGISTRY_ADMIN_TOKEN ?? process.env.OMP_SPEC_REGISTRY_TOKEN ?? null;
+const adminLogin = option("--login") ?? process.env.SPEC_REGISTRY_ADMIN_LOGIN ?? null;
 
 /** Real probe: identity via unauthenticated /health, auth via an /mcp ping. */
 async function httpProbe(url, token) {
@@ -92,16 +93,17 @@ async function httpProbe(url, token) {
   }
 }
 
-/** Re-issue through the service's own onboarding endpoint — host audience. */
+/** Issue a replacement token through the owner-only registry administration API. */
 async function tokenProvider({ server }) {
-  if (!ytToken) throw new Error(`no YouTrack token to re-issue ${server} — pass --token or SPEC_DOCTOR_YT_TOKEN`);
-  const response = await fetch(`${manifest.hostUrl}/onboarding/token`, {
+  if (!adminToken) throw new Error(`no owner token to re-issue ${server} — pass --token or SPEC_REGISTRY_ADMIN_TOKEN`);
+  if (!adminLogin) throw new Error(`no principal login to re-issue ${server} — pass --login or SPEC_REGISTRY_ADMIN_LOGIN`);
+  const response = await fetch(`${manifest.hostUrl}/access/tokens`, {
     method: "POST",
     signal: AbortSignal.timeout(10_000),
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${ytToken}` },
-    body: JSON.stringify({ audience: "host" }),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ login: adminLogin }),
   });
-  if (!response.ok) throw new Error(`onboarding refused the token re-issue: ${response.status} ${await response.text()}`);
+  if (!response.ok) throw new Error(`access administration refused the token re-issue: ${response.status} ${await response.text()}`);
   return (await response.json()).token;
 }
 

@@ -782,7 +782,7 @@ When("the scenario {string} runs", { timeout: 120000 }, async function (scenario
     assert.equal(retryMultidoc.ok, true, JSON.stringify(retryMultidoc));
     assert.equal(retryMultidoc.data?.outcome, "APPLIED", JSON.stringify(retryMultidoc));
     const createdFiles = await readdir(path.join(this.root, ".specs", "multidoc-feature"));
-    assert.equal(createdFiles.length, 14, "the retry creates all Markdown documents and the Gherkin pair");
+    assert.equal(createdFiles.length, 15, "the retry creates all Markdown documents, the BPMN template and the Gherkin pair");
     this.result = true;
     return;
   }

@@ -63,6 +63,7 @@ test("hosted MCP reads, migrates and reads back localized BACKLOG content", { ti
     SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0" };
   service = await startService({ configPath, cloneDir: path.join(base, "clone"), storeFile: path.join(base, "registry.db"),
     port: 0, identity: { name: "spec-bot", email: "bot@example.invalid" }, logger: () => {}, env });
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
   const url = `http://127.0.0.1:${service.server.address().port}/mcp`;
   const call = async (name, args) => {
     const response = await fetch(url, { method: "POST",

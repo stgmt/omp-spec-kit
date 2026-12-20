@@ -282,7 +282,16 @@ describe("Codex spec guard", () => {
 
   it("reports the setup warning only when the Codex registry is not configured", () => {
     assert.equal(codexConfigured({ home: codexHome }), true);
-    assert.equal(warningForPayload({ cwd: projectDir }, { home: codexHome, env: process.env }), "");
+    assert.equal(
+      warningForPayload({ cwd: projectDir }, { home: codexHome, env: { ...process.env, OMP_SPEC_REGISTRY_TOKEN: "not-a-real-token" } }),
+      "",
+    );
+    const missingToken = warningForPayload(
+      { cwd: projectDir },
+      { home: codexHome, env: { ...process.env, OMP_SPEC_REGISTRY_TOKEN: "" } },
+    );
+    assert.match(missingToken, /OMP_SPEC_REGISTRY_TOKEN is not set/u);
+    assert.match(missingToken, /registry owner/u);
     const emptyHome = mkdtempSync(path.join(tmpdir(), "omp-spec-kit-codex-empty-"));
     try {
       assert.equal(codexConfigured({ home: emptyHome }), false);

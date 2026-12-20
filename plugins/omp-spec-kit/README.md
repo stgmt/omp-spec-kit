@@ -51,7 +51,7 @@ The shipped `.mcp.json` declares the registry endpoint, not a local server. Set 
 before the host starts:
 
 - `OMP_SPEC_REGISTRY_URL` — the registry `/mcp` endpoint (for example `http://127.0.0.1:8650/mcp`)
-- `OMP_SPEC_REGISTRY_TOKEN` — the caller's verified YouTrack token
+- `OMP_SPEC_REGISTRY_TOKEN` — the registry-issued bearer token for the caller's principal (login, role and project scopes). If it is missing, ask the registry owner to create the grant and issue a token (`POST /access/principals`, `POST /access/tokens`; see `docs/registry-access.md`).
 
 The project is **not** an environment variable or a header. The host discovers the Git repository,
 including Git worktrees, and sends its origin to the registry as `gitRepository`. The server selects

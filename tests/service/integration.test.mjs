@@ -7,7 +7,6 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { after, describe, it } from "node:test";
 import { bootService } from "../../src/service/index.js";
-import { readLiveConfig } from "../e2e/lib/live-fixture.mjs";
 import { seedSpecBranch } from "./lib/spec-repo.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -32,12 +31,10 @@ const IDENTITY = { name: "spec-bot", email: "bot@example.invalid" };
 
 async function configFor(base, bare) {
   const configPath = path.join(base, "projects.json");
-  const auth = (await readLiveConfig()).auth;
   await writeFile(configPath, JSON.stringify({
     projects: [{ id: "stgmt/alpha" }],
     bindings: [{ project: "stgmt/alpha", repoUrl: bare }],
-    tenants: [{ tenant: "alpha", projects: ["stgmt/alpha"], hubGroups: ["spec-alpha"], defaultProject: "stgmt/alpha" }],
-    auth,
+    auth: { mode: "registry" },
   }));
   return configPath;
 }

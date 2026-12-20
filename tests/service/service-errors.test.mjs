@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AuthError } from "../../src/service/auth.js";
-import { IdpError } from "../../src/service/idps.js";
 import { RepoError } from "../../src/service/repos.js";
 
 test("service error types keep their established fields and extra-field policies", () => {
-  for (const [Type, name] of [[AuthError, "AuthError"], [IdpError, "IdpError"], [RepoError, "RepoError"]]) {
+  for (const [Type, name] of [[AuthError, "AuthError"], [RepoError, "RepoError"]]) {
     const e = new Type(403, "DENIED", "refused", { retryable: true, detail: "example" });
     assert.ok(e instanceof Error);
     assert.ok(e instanceof Type);

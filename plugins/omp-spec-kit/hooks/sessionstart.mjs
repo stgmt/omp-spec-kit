@@ -77,18 +77,22 @@ function warningFor(root) {
   const corpus = hasCorpus(root);
   const url = process.env.OMP_SPEC_REGISTRY_URL;
   const token = process.env.OMP_SPEC_REGISTRY_TOKEN;
-  const envConfigured = typeof url === "string" && url.length > 0 && typeof token === "string" && token.length > 0;
-  // Configured hosted project: no local corpus is expected, stay silent.
-  if (hasMcpConfig(root) || envConfigured) return "";
+  const tokenConfigured = typeof token === "string" && token.length > 0;
+  const urlConfigured = typeof url === "string" && url.length > 0;
+  const mcpConfigured = hasMcpConfig(root);
+  // A configured hosted project still needs the registry token in its
+  // environment or credential store; warn when it is absent instead of
+  // failing later on MCP.
+  if (tokenConfigured && (mcpConfigured || urlConfigured)) return "";
   const missing = [];
-  if (!corpus) missing.push("no .specs corpus in this project");
-  if (typeof url !== "string" || url.length === 0) missing.push("OMP_SPEC_REGISTRY_URL is not set");
-  if (typeof token !== "string" || token.length === 0) missing.push("OMP_SPEC_REGISTRY_TOKEN is not set");
+  if (!mcpConfigured && !corpus) missing.push("no .specs corpus in this project");
+  if (!mcpConfigured && !urlConfigured) missing.push("OMP_SPEC_REGISTRY_URL is not set");
+  if (!tokenConfigured) missing.push("OMP_SPEC_REGISTRY_TOKEN is not set");
   if (missing.length === 0) return "";
   return [
     "SPEC_SETUP_REQUIRED: the omp-spec-kit plugin is installed but this project is not fully configured.",
     `Missing: ${missing.join("; ")}.`,
-    "Next: create/bind a specification corpus or generate a ready .mcp.json from the YouTrack Spec Service page; then restart the session. Setup help: README.md → YouTrack app.",
+    "Next: ask the registry owner to create or update your principal grant and issue a registry token (POST /access/principals, POST /access/tokens), set OMP_SPEC_REGISTRY_URL and OMP_SPEC_REGISTRY_TOKEN in the host environment or credential store, then restart the session. Guide: docs/registry-access.md#owner-administration-api.",
   ].join("\n");
 }
 

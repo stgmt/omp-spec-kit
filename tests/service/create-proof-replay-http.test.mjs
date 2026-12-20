@@ -37,6 +37,7 @@ test("hosted create replay rejects forged, missing and stale scaffold proofs", {
     identity: { name: "spec-bot", email: "bot@example.invalid" }, logger: () => {}, env: { ...process.env,
       SPEC_REGISTRY_YT_URL: auth.url, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789",
       SPEC_REGISTRY_PROJECTION: "0", SPEC_REGISTRY_FETCH_TTL_MS: "0" } });
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
   const tool = async (name, args) => {
     const response = await fetch(`http://127.0.0.1:${service.server.address().port}/mcp`, { method: "POST",
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${auth.owner}` },
