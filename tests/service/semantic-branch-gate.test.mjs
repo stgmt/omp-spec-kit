@@ -6,6 +6,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { test } from "node:test";
 import { startService } from "../../src/service/index.js";
+import { GitClient } from "../../src/service/git.js";
 import { seedSpecBranch } from "./lib/spec-repo.mjs";
 import { serviceKernelFixture } from "./lib/service-kernel-fixture.mjs";
 import { startMigrationAuthMock } from "./lib/migration-http-auth.mjs";
@@ -142,17 +143,23 @@ test("draft merge remains possible and only an owner can request review transfer
   await service.mounts.ensureRepo(project, { fetch: true, strict: true });
 
   const transferArgs = { action: "merge", project, spec, topic: "reviewed-work", transferReviews: true, requestId: "owner-transfer" };
-  const originalRun = canonicalWorktree.git.run.bind(canonicalWorktree.git);
+  const originalRun = GitClient.prototype.run;
+  const originalRunBounded = GitClient.prototype.runBounded;
   let failCommit = true;
-  canonicalWorktree.git.run = async (args, options) => {
+  GitClient.prototype.run = async function (args, options) {
     if (failCommit && args.includes("commit") && args.includes("--no-edit")) throw new Error("injected process stop before merge commit");
     if (failCommit && args[0] === "merge" && args[1] === "--abort") throw new Error("simulate process stop before cleanup");
-    return originalRun(args, options);
+    return originalRun.call(this, args, options);
+  };
+  GitClient.prototype.runBounded = async function (args, options) {
+    if (failCommit && args[0] === "merge" && args[1] === "--abort") throw new Error("simulate process stop before cleanup");
+    return originalRunBounded.call(this, args, options);
   };
   const beforeCommit = await call("spec_branch", transferArgs);
   assert.equal(beforeCommit.error?.code, "GIT_MERGE_FAILED", JSON.stringify(beforeCommit.error));
   failCommit = false;
-  canonicalWorktree.git.run = originalRun;
+  GitClient.prototype.run = originalRun;
+  GitClient.prototype.runBounded = originalRunBounded;
   assert.ok((await exec("git", ["-C", canonicalWorktree.cwd, "rev-parse", "MERGE_HEAD"])).stdout.trim());
   assert.equal((await exec("git", ["rev-parse", `refs/heads/spec-${spec}`], { cwd: bare })).stdout.trim(), beforeStale);
 

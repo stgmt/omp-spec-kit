@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "3c7de3e4eebf9c9f133897bb5796f53c2d891c14861c2a53523e13f06918f650",
+  "aggregateSha256": "dac7c98b84d6fcd7851f26f84d6a97dfb048102ee9f1c68499d3bd2a46115303",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -3155,8 +3155,8 @@
     },
     {
       "path": "tests/service/semantic-branch-gate.test.mjs",
-      "bytes": 28396,
-      "sha256": "0c81844a4a1136019cde04274a67a16deb8ccd5a4262d0bdcdd28fbea01fd1b0"
+      "bytes": 28804,
+      "sha256": "87040da3e76d6eea42cb6886f46a487d1236f263fd536d950fbd16054283f16b"
     },
     {
       "path": "tests/service/semantic-completed-task-draft-regression.test.mjs",
