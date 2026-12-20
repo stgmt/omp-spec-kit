@@ -84,7 +84,9 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
   mounts.extraProjects = () => [...mounts.registeredProjects()];
   // Registered projects become grantable immediately; resolve the configured
   // set at call time rather than freezing the startup config list.
-  const auth = createRegistryAccess({ store, projects: () => mounts.configuredProjects(), env, logger });
+  const auth = createRegistryAccess({
+    store, projects: () => mounts.configuredProjects(), projectAccess: config.auth?.projectAccess ?? "grants", env, logger,
+  });
   const claims = createClaimStore({ store });
   const claimOps = createClaimOps({ claims, mounts });
   const registryIndex = ({ scope }) => buildRegistryIndex({ mounts, claims, ledger: store ?? { getLedger: () => [] }, scope });

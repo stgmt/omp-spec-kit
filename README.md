@@ -168,6 +168,8 @@ A project must be registered in the registry before it can be read or written; t
 
 A project outside the caller's grant is a scope refusal, not evidence that it is unregistered: `PROJECT_NOT_ALLOWED` names only the caller's allowed projects and asks for a registry grant without requesting a repository token. `mcp_preflight` never treats that denial as readiness. For a known project it answers `setup.code: "PROJECT_SCOPE_REQUIRED"` with no action or command and `mutationReady: false`, and it does not open the project's corpus. Only an owner asking about a project absent from the registry and configuration gets `setup.code: "PROJECT_NOT_REGISTERED"` with the register action; a project the caller may use that is unbound gets the bind command.
 
+For a personal or trusted single-team registry, `auth.projectAccess: "all"` makes every valid token see every configured or self-registered project without per-project grants. Token revocation, roles and owner-only administration still apply; see [docs/registry-access.md](docs/registry-access.md#single-team-deployment-projectaccess-all).
+
 | Need | Tool | Variant |
 |---|---|---|
 | Catalog & Corpus | `spec_catalog` | `view: "types" | "specs" | "inventory" | "overview" | "status"` |

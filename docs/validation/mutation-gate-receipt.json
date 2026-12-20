@@ -1,6 +1,6 @@
 {
   "schema": "omp-spec-kit-mutation-gate@2",
-  "timestamp": "2026-12-20T01:27:05.584Z",
+  "timestamp": "2026-12-20T02:32:43.359Z",
   "runtime": {
     "node": "v24.17.0",
     "platform": "win32",
@@ -9,7 +9,7 @@
   "workers": 4,
   "independentWorkerCopies": 25,
   "selfTest": "PASS",
-  "snapshotHash": "2f1105ab49496d7cb76cca23e163c0ee8a6c0a030f1d83fd390acb63e1d6d813",
+  "snapshotHash": "8f729c5e960d2ea6eeeda1be03673c34e699810836d57b27d5479ddeee26f806",
   "legacyCases": 173,
   "legacyGroups": 19,
   "mapping": [
@@ -1758,13 +1758,6 @@
   "missingSelectors": [],
   "results": [
     {
-      "id": "duplicate-tool-name",
-      "group": 2,
-      "status": "KILLED",
-      "leaf": "duplicate-tool-name",
-      "assertion": "duplicate-tool-name"
-    },
-    {
       "id": "contract-count",
       "group": 1,
       "status": "KILLED",
@@ -1779,11 +1772,25 @@
       "assertion": "duplicate-operation"
     },
     {
+      "id": "duplicate-tool-name",
+      "group": 2,
+      "status": "KILLED",
+      "leaf": "duplicate-tool-name",
+      "assertion": "duplicate-tool-name"
+    },
+    {
       "id": "retired-names",
       "group": 4,
       "status": "KILLED",
       "leaf": "retired-names",
       "assertion": "retired-names\n\ntrue !== false\n"
+    },
+    {
+      "id": "mutating-predicate",
+      "group": 6,
+      "status": "KILLED",
+      "leaf": "mutating-predicate",
+      "assertion": "mutating-predicate\n\nfalse !== true\n"
     },
     {
       "id": "patch-annotations",
@@ -1800,13 +1807,6 @@
       "assertion": "reject-extra-mutating-tool"
     },
     {
-      "id": "mutating-predicate",
-      "group": 6,
-      "status": "KILLED",
-      "leaf": "mutating-predicate",
-      "assertion": "mutating-predicate\n\nfalse !== true\n"
-    },
-    {
       "id": "declared-branches",
       "group": 7,
       "status": "KILLED",
@@ -1821,18 +1821,18 @@
       "assertion": "branch-uniqueness\n\n12 !== 6\n"
     },
     {
-      "id": "cross-branch-fields",
-      "group": 9,
-      "status": "KILLED",
-      "leaf": "cross-branch-fields",
-      "assertion": "cross-branch-fields\n+ actual - expected\n\n+ 'canonicalId'\n- 'specSlugs'\n"
-    },
-    {
       "id": "unknown-fields",
       "group": 10,
       "status": "KILLED",
       "leaf": "unknown-fields",
       "assertion": "unknown-fields\n+ actual - expected\n\n+ undefined\n- 'UNKNOWN_FIELD'\n"
+    },
+    {
+      "id": "cross-branch-fields",
+      "group": 9,
+      "status": "KILLED",
+      "leaf": "cross-branch-fields",
+      "assertion": "cross-branch-fields\n+ actual - expected\n\n+ 'canonicalId'\n- 'specSlugs'\n"
     },
     {
       "id": "operations-validation",
@@ -1842,18 +1842,18 @@
       "assertion": "operations-schema\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n"
     },
     {
-      "id": "dryrun-type",
-      "group": 12,
-      "status": "KILLED",
-      "leaf": "dryrun-type",
-      "assertion": "dryrun-type\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n"
-    },
-    {
       "id": "operations-advertised-schema",
       "group": 11,
       "status": "KILLED",
       "leaf": "operations-advertised-schema",
       "assertion": "operations-advertised-schema\n+ actual - expected\n\n+ undefined\n- 'array'\n"
+    },
+    {
+      "id": "dryrun-type",
+      "group": 12,
+      "status": "KILLED",
+      "leaf": "dryrun-type",
+      "assertion": "dryrun-type\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n"
     },
     {
       "id": "dryrun-advertised-schema",
