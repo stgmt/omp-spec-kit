@@ -1,6 +1,6 @@
 {
   "schema": "omp-spec-kit-mutation-gate@2",
-  "timestamp": "2026-12-20T06:27:06.330Z",
+  "timestamp": "2026-12-20T06:37:22.659Z",
   "runtime": {
     "node": "v24.17.0",
     "platform": "win32",
@@ -9,7 +9,7 @@
   "workers": 4,
   "independentWorkerCopies": 25,
   "selfTest": "PASS",
-  "snapshotHash": "e583a2ea1a1e25c6b5f9069f386bd65369fee6c9e610deea3dec7ba8922d9084",
+  "snapshotHash": "9647879c5b3c3d818a4fc14f8ca1f41614e681f46a52695c7c5babc415d7c25d",
   "legacyCases": 173,
   "legacyGroups": 19,
   "mapping": [
@@ -1758,18 +1758,18 @@
   "missingSelectors": [],
   "results": [
     {
-      "id": "duplicate-operation",
-      "group": 3,
-      "status": "KILLED",
-      "leaf": "duplicate-operation",
-      "assertion": "duplicate-operation"
-    },
-    {
       "id": "contract-count",
       "group": 1,
       "status": "KILLED",
       "leaf": "contract-count",
       "assertion": "contract-count"
+    },
+    {
+      "id": "duplicate-operation",
+      "group": 3,
+      "status": "KILLED",
+      "leaf": "duplicate-operation",
+      "assertion": "duplicate-operation"
     },
     {
       "id": "duplicate-tool-name",
@@ -1849,18 +1849,18 @@
       "assertion": "operations-advertised-schema\n+ actual - expected\n\n+ undefined\n- 'array'\n"
     },
     {
-      "id": "dryrun-type",
-      "group": 12,
-      "status": "KILLED",
-      "leaf": "dryrun-type",
-      "assertion": "dryrun-type\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n"
-    },
-    {
       "id": "dryrun-advertised-schema",
       "group": 12,
       "status": "KILLED",
       "leaf": "dryrun-advertised-schema",
       "assertion": "dryrun-advertised-schema\n+ actual - expected\n\n+ 'string'\n- 'boolean'\n"
+    },
+    {
+      "id": "dryrun-type",
+      "group": 12,
+      "status": "KILLED",
+      "leaf": "dryrun-type",
+      "assertion": "dryrun-type\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n"
     },
     {
       "id": "entity-descriptors",
@@ -1898,18 +1898,18 @@
       "assertion": "retired-inspect-branches\n+ actual - expected\n\n+ undefined\n- 'INVALID_REQUEST'\n"
     },
     {
-      "id": "scope-by-slug",
-      "group": 18,
-      "status": "KILLED",
-      "leaf": "scope-by-slug",
-      "assertion": "scope-by-slug\n+ actual - expected\n\n  [\n+   'out'\n-   'in'\n  ]\n"
-    },
-    {
       "id": "verdict-before-filters",
       "group": 17,
       "status": "KILLED",
       "leaf": "verdict-before-filters",
       "assertion": "verdict-before-filters\n\n'VALID' !== 'INVALID'\n"
+    },
+    {
+      "id": "scope-by-slug",
+      "group": 18,
+      "status": "KILLED",
+      "leaf": "scope-by-slug",
+      "assertion": "scope-by-slug\n+ actual - expected\n\n  [\n+   'out'\n-   'in'\n  ]\n"
     },
     {
       "id": "internal-targets",

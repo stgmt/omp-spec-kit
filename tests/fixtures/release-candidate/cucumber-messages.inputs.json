@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "dfdaeac3dae3fcf60756517be820a4b09a5e8320336beab900d498e0449e9e5c",
+  "aggregateSha256": "dea6634ce25ecc9585279bb2054f688ceed47e87506dd5e79e866274fc6e4f4a",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -55,8 +55,8 @@
     },
     {
       "path": "package.json",
-      "bytes": 12047,
-      "sha256": "9082eae6add1e9e22559fbd1fc3e99b835eefeeca86272f05d182b0c15aa20f0"
+      "bytes": 12005,
+      "sha256": "db0ac3df02cb845b9208f34b598f29732b8a0cf2b00d407c009ee530a8c7f724"
     },
     {
       "path": "plugins/omp-spec-kit/.claude-plugin/plugin.json",
@@ -920,8 +920,8 @@
     },
     {
       "path": "src/authoring/instruction-deep-guidance.js",
-      "bytes": 55248,
-      "sha256": "d490a2429e90a4c8da7a3cefdf8e88e9ec1335a8015e4616782b7eaa5b0ac227"
+      "bytes": 55550,
+      "sha256": "169190c22eec63485c2dc91eaac0f8b9f536ef9d21bb359153d3cd7d7af1c2c7"
     },
     {
       "path": "src/authoring/instruction-delivery.js",
@@ -930,8 +930,8 @@
     },
     {
       "path": "src/authoring/instruction-guides.js",
-      "bytes": 75955,
-      "sha256": "a1a87e8b56ce96605f84e426a5dfd3d682352079c8373cd873b72c0c4bdf5315"
+      "bytes": 76033,
+      "sha256": "013a79ad5ce5f464c2fd0bf6543964d35fb1026e1ac8326a483d46bdefdad4e2"
     },
     {
       "path": "src/authoring/migration-dialect.js",

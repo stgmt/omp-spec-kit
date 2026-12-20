@@ -60,13 +60,13 @@
       "sha256": "6a2529a54fa87ee636f08b65e37f5c190e31dbc31034784b5a114d91cbd93a47"
     },
     "authoring/instruction-deep-guidance.js": {
-      "sha256": "d490a2429e90a4c8da7a3cefdf8e88e9ec1335a8015e4616782b7eaa5b0ac227"
+      "sha256": "169190c22eec63485c2dc91eaac0f8b9f536ef9d21bb359153d3cd7d7af1c2c7"
     },
     "authoring/instruction-delivery.js": {
       "sha256": "64792ede45aafd84ef0703aea9258f58f569cd39019df28532110ec495522e01"
     },
     "authoring/instruction-guides.js": {
-      "sha256": "a1a87e8b56ce96605f84e426a5dfd3d682352079c8373cd873b72c0c4bdf5315"
+      "sha256": "013a79ad5ce5f464c2fd0bf6543964d35fb1026e1ac8326a483d46bdefdad4e2"
     },
     "authoring/migration-dialect.js": {
       "sha256": "8f8e2d0d60f5134965193295d3697ca320b71428e56841e4e447185c043c48d7"
