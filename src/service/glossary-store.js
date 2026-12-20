@@ -13,7 +13,7 @@ import { normalizeGlossaryText, parseGlossary } from "../kernel/glossary.js";
 import { sha256Bytes } from "../kernel/normalize.js";
 
 export const GLOSSARY_BRANCH = "glossary";
-export const GLOSSARY_FILE = "GLOSSARY.md";
+export const GLOSSARY_FILE = "GLOSSARY.yaml";
 export const GLOSSARY_ERROR_CODES = Object.freeze({
   PROJECT_INVALID: "GLOSSARY_PROJECT_INVALID",
   BRANCH_MISSING: "GLOSSARY_BRANCH_MISSING",
@@ -147,6 +147,7 @@ export function createGlossaryStore({ git, cwd, refs = [GLOSSARY_BRANCH, `origin
         const fields = [
           ["term", term.term],
           ["definition", term.definition],
+          ...(term.synonyms ?? []).map((form) => ["synonym", form]),
           ...(term.forbiddenForms ?? []).map((form) => ["forbiddenForm", form]),
         ];
         const matched = fields.find(([, value]) => normalizeGlossaryText(value).includes(needle));

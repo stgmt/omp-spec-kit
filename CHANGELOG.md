@@ -2,6 +2,21 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## 4.2.0 — 2026-12-20
+
+### Added
+- **BPMN and DMN through the bpmn.io SDK.** The kernel projects BPMN processes and DMN decision tables with vendored `bpmn-moddle@10.4.0` and `dmn-moddle@12.3.0` through the async graph entry `buildKernelGraphAsync`. DMN row identity (`DMN-<n>#R<k>`), rule inputs, DMN-sourced traces, `REQUIREMENT`/`DECISION` trace targets, default-flow coverage and hostile-XML guards are preserved; the synchronous builder refuses unprepared XML instead of falling back to another parser.
+- **YAML glossaries everywhere.** Project and specification glossaries use `GLOSSARY.yaml` with `schema: omp-spec-kit/glossary@1`; `PROCESS_BRIEF.yaml` is structurally validated; graph diagnostics report `GLOSSARY_INVALID` and `PROCESS_BRIEF_INVALID`; `.yaml` documents are served as specification text. An explicit one-shot command `node scripts/migrate-glossary-md-to-yaml.mjs --project <owner/project> [--apply]` converts a legacy project `GLOSSARY.md` on the `glossary` branch. Runtime reads YAML only.
+- **Read-only grill visibility.** `spec_inspect(check="pipeline")` reports `not_started`, `in_progress`, `complete` or `stale` plus existing/missing artifacts, the human question and `PIPELINE_GRILL_INCOMPLETE`. It never blocks writes: a required specification gets an error finding in the report, ordinary specifications a warning, reasoned exemptions none. Complete requires a receipt naming the same specification, valid human confirmation and matching hashes for at least one listed artifact together with at least one glossary term and one `DEC-<n>` decision.
+- **`spec-grill` skill.** A referenced, dated adaptation of the upstream `grill-with-docs` family (`grilling`, `domain-modeling`, glossary and decision formats) ships for every supported harness, covering BPMN/DMN, FR/NFR, DESIGN, acceptance criteria/scenarios and tasks. Answers are recorded only through MCP tools as YAML glossary, process brief entries and `DEC-<n>` decisions in `DESIGN.md`; `bpmn-process-authoring` remains the BPMN/DMN pattern reference.
+
+### Fixed
+- **Exemption declaration spelling.** `bpmnCoverage` accepts both `Process-Model: exempt — reason` used by specifications and `Process-Model: exempt: reason`; an empty reason remains an error.
+- **New-spec scaffold.** `createSpec` writes valid initial `GLOSSARY.yaml` and `PROCESS_BRIEF.yaml` content instead of Markdown headings.
+
+### Changed
+- **Project glossary format is YAML.** Existing `glossary/<owner>/<project>/GLOSSARY.md` files must be converted with the one-shot migration command before the new runtime can read them; the legacy Markdown parser is kept only inside that utility. The former hard grill gate and the separate recording tool are deferred.
+
 ## 4.1.5 — 2026-12-18
 
 ### Changed

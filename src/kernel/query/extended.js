@@ -515,13 +515,13 @@ export function bpmnCoverage(graph, spec, readmeText) {
   const first = flagValues[0] ?? "";
   if (first === "required") {
     required = true;
-  } else if (/^exempt:/u.test(first)) {
-    const reason = first.slice("exempt:".length).trim();
+  } else if (/^exempt(?:\s*[:—-]\s*)/u.test(first)) {
+    const reason = first.replace(/^exempt(?:\s*[:—-]\s*)/u, "").trim();
     if (reason) {
       exempt = true;
       exemptionReason = reason;
     } else {
-      push("BPMN_COVERAGE_EXEMPTION_REASON_MISSING", "error", "Process-Model exemption requires a reason after \"exempt:\"");
+      push("BPMN_COVERAGE_EXEMPTION_REASON_MISSING", "error", "Process-Model exemption requires a reason after \"exempt:\" or \"exempt —\"");
     }
   } else if (first !== "") {
     push("BPMN_COVERAGE_FLAG_MALFORMED", "error", `Process-Model value "${first.slice(0, 80)}" is neither "required" nor "exempt: <reason>"`);

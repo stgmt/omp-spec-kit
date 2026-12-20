@@ -10,7 +10,7 @@
  */
 import path from "node:path";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
-import { buildKernelGraph } from "../src/kernel/index.js";
+import { buildKernelGraphAsync } from "../src/kernel/index.js";
 
 const root = process.argv[2];
 if (typeof root !== "string" || root.length === 0) {
@@ -24,7 +24,7 @@ if (read?.error) {
   process.exit(1);
 }
 
-const { graph, diagnostics } = buildKernelGraph({ files: read.files });
+const { graph, diagnostics } = await buildKernelGraphAsync({ files: read.files });
 const errors = diagnostics.filter((diagnostic) => diagnostic.severity === "ERROR");
 const rejected = graph.definitionCandidates.filter((candidate) => candidate.outcome === "REJECTED");
 const ambiguous = graph.definitionCandidates.filter((candidate) => candidate.outcome === "AMBIGUOUS");

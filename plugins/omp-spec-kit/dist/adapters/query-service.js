@@ -8,10 +8,11 @@
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { KERNEL_SCHEMA_VERSION, buildKernelGraph, query } from "../kernel/index.js";
+import { KERNEL_SCHEMA_VERSION, buildKernelGraphAsync, query } from "../kernel/index.js";
 import { ENTITY_TYPE_DESCRIPTORS, EDGE_TYPE_DESCRIPTORS } from "../kernel/types.js";
 import { readRepositorySpecs } from "../kernel/adapters/fs.js";
 import { EXTENDED_OPERATIONS, executeExtendedQuery, bpmnCoverage } from "../kernel/query/extended.js";
+import { pipelineStatus } from "../kernel/pipeline.js";
 import { allSpecSlugs, completenessFor } from "../kernel/query/layout.js";
 import { DOCUMENT_OPERATIONS, executeDocumentOperation } from "./document-service.js";
 import { createAuthoringService } from "../authoring/service.js";
@@ -331,7 +332,7 @@ export function createSpecService(root, context = {}) {
         }
         if (read.error) return { status: "error", readerError: read.error };
         try {
-          const built = buildKernelGraph({ files: read.files });
+          const built = await buildKernelGraphAsync({ files: read.files });
           return { status: "ready", graph: built.graph };
         } catch {
           return {
@@ -738,6 +739,40 @@ export function createSpecService(root, context = {}) {
             ? makeSuccessEnvelope({ graph: state.graph, operation: "inspect", requestId, data: coverage.data })
             : makeErrorEnvelope({ operation: "inspect", requestId, code: coverage.error.code, message: coverage.error.message, extra: coverage.error })
         );
+      }
+
+      if (check === "pipeline") {
+        // Read-only visibility for the grill stage. Documents are supplied by
+        // the adapter, the kernel judges the state and emits findings; nothing
+        // here or in the kernel blocks a write.
+        const readWholeDocument = async (doc) => {
+          const pageSize = 500;
+          const pages = [];
+          let offset = 1;
+          for (;;) {
+            const docRes = await executeDocumentOperation(resolvedRoot, "readSpecDoc", {
+              spec: effectiveArgs.spec, doc, offset, limit: pageSize,
+            }, { stage, provenance });
+            if (!docRes.ok) break;
+            pages.push(docRes.data.content ?? "");
+            const totalLines = docRes.data.totalLines ?? pages.length * pageSize;
+            if (docRes.data.startLine - 1 + (docRes.data.lines ?? 0) >= totalLines) break;
+            if (pages.length >= 20) break;
+            offset = docRes.data.startLine + (docRes.data.lines ?? 0);
+          }
+          return pages.length > 0 ? pages.join("\n") : null;
+        };
+        const [readmeText, glossaryText, briefText, receiptText, designText] = await Promise.all([
+          readWholeDocument("README.md"),
+          readWholeDocument("GLOSSARY.yaml"),
+          readWholeDocument("PROCESS_BRIEF.yaml"),
+          readWholeDocument("grill-receipt.yaml"),
+          readWholeDocument("DESIGN.md"),
+        ]);
+        const status = pipelineStatus({
+          spec: effectiveArgs.spec, readmeText, glossaryText, briefText, receiptText, designText,
+        });
+        return withProvenance(makeSuccessEnvelope({ graph: state.graph, operation: "inspect", requestId, data: status }));
       }
 
       let extOp = check;

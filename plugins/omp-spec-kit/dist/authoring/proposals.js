@@ -7,11 +7,11 @@ import {
   specificationDirectoryDigest,
   specificationDirectoryExists,
 } from "./transactions.js";
-import { buildKernelGraph } from "../kernel/index.js";
+import { buildKernelGraphAsync } from "../kernel/index.js";
 import { readRepositorySpecs } from "../kernel/adapters/fs.js";
 import { detectSecret } from "./secrets.js";
 import {
-  canonicalDocumentFilename, DOCUMENT_KINDS, FIXED_DOCUMENT_FILES, GHERKIN_DOCUMENT_KINDS,
+  canonicalDocumentFilename, DOCUMENT_KINDS, FIXED_DOCUMENT_FILES, GHERKIN_DOCUMENT_KINDS, YAML_DOCUMENT_KINDS,
   isLegacySpecificationDocument, SPEC_STATUS_VALUES,
 } from "../kernel/types.js";
 import { criterionId, criterionParent, extractReferenceTarget, isValidSpecSlug, marksmanSlug } from "../kernel/identity.js";
@@ -832,7 +832,11 @@ export function operationForFacade(name, input, context = {}) {
         ? bpmnProcessTemplate(spec)
         : GHERKIN_DOCUMENT_KINDS.includes(kind)
           ? `Feature: ${title.replace(/\s+/gu, " ")}\n`
-          : `# ${title}${kind === "SCHEMA" ? " Schema" : ""}\n\nStatus: DRAFT\n`;
+          : YAML_DOCUMENT_KINDS.includes(kind)
+            ? kind === "GLOSSARY"
+              ? "schema: omp-spec-kit/glossary@1\nterms: {}\n"
+              : "schema: omp-spec-kit/process-brief@1\n"
+            : `# ${title}${kind === "SCHEMA" ? " Schema" : ""}\n\nStatus: DRAFT\n`;
       docs.push({ kind: "replace_document", document, content });
     }
     return { spec, reason, operations: docs };
@@ -1561,7 +1565,7 @@ export class ProposalCompiler {
     if (intent !== "approveBddCoverage" && beforeCoverage.material !== afterCoverage.material) {
       return error("BDD_COVERAGE_PROTECTED", "Only approveBddCoverage can change the approved coverage section");
     }
-    const resulting = buildKernelGraph({ files: resultingFiles });
+    const resulting = await buildKernelGraphAsync({ files: resultingFiles });
     if (resulting.graph.valid !== true) {
       const findings = resulting.diagnostics
         .filter((diagnostic) => diagnostic.severity === "ERROR")
@@ -1586,7 +1590,7 @@ export class ProposalCompiler {
         renamePairs.set(newKey, oldKey);
       }
     }
-    const baseline = buildKernelGraph({ files: snapshot.files });
+    const baseline = await buildKernelGraphAsync({ files: snapshot.files });
     if (tasksDocument) {
       const approved = context.hostedCoverage ? beforeCoverage.map : await localApprovedCoverage(this.root, spec);
       const findings = changedTaskCoverageFindings({

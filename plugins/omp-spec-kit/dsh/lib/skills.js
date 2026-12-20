@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mapToolNamesInText } from "./tool-names.js";
 
-export const SKILL_NAMES = Object.freeze(["spec-inventory", "spec-elicitation", "engineering-anti-bike", "bpmn-process-authoring"]);
+export const SKILL_NAMES = Object.freeze(["spec-inventory", "spec-elicitation", "engineering-anti-bike", "bpmn-process-authoring", "spec-grill"]);
 const packageRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 function unquote(value) {

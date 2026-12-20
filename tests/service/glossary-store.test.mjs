@@ -4,18 +4,19 @@ import { describe, it } from "node:test";
 import { GLOSSARY_BRANCH, GLOSSARY_ERROR_CODES, createGlossaryStore, glossaryPath } from "../../src/service/glossary-store.js";
 
 const DOC = [
-  "# Глоссарий",
-  "",
-  "| id | термин | определение | запрещённые формы |",
-  "|---|---|---|---|",
-  "| pool | пул | Элемент пула ресурсов. | сиденье |",
-  "| seat | место | Позиция в зале. |  |",
+  "schema: omp-spec-kit/glossary@1",
+  "terms:",
+  "  пул:",
+  "    definition: Элемент пула ресурсов.",
+  "    forbidden: [сиденье]",
+  "  место:",
+  "    definition: Позиция в зале.",
   "",
 ].join("\n");
 
 const MISSING = () => {
-  const error = new Error("git show failed: fatal: path 'glossary/a/b/GLOSSARY.md' does not exist in 'glossary'");
-  error.stderr = "fatal: path 'glossary/a/b/GLOSSARY.md' does not exist in 'glossary'";
+  const error = new Error("git show failed: fatal: path 'glossary/a/b/GLOSSARY.yaml' does not exist in 'glossary'");
+  error.stderr = "fatal: path 'glossary/a/b/GLOSSARY.yaml' does not exist in 'glossary'";
   return error;
 };
 
@@ -38,7 +39,7 @@ function fakeGit({ refs = [GLOSSARY_BRANCH], files = {}, failWith = null, revPar
 
 describe("glossary path", () => {
   it("bounds the file to the project identity", () => {
-    assert.equal(glossaryPath("acme/booking"), "glossary/acme/booking/GLOSSARY.md");
+    assert.equal(glossaryPath("acme/booking"), "glossary/acme/booking/GLOSSARY.yaml");
   });
 
   it("refuses a project id that is not owner/project", () => {
@@ -59,11 +60,11 @@ describe("glossary store wiring", () => {
 
 describe("glossary store read", () => {
   it("reads the file, parses it and hashes the exact bytes", async () => {
-    const store = createGlossaryStore({ git: fakeGit({ files: { "glossary/acme/booking/GLOSSARY.md": DOC } }), cwd: "/repo" });
+    const store = createGlossaryStore({ git: fakeGit({ files: { "glossary/acme/booking/GLOSSARY.yaml": DOC } }), cwd: "/repo" });
     const result = await store.read("acme/booking");
     assert.equal(result.ok, true);
     assert.equal(result.data.exists, true);
-    assert.deepEqual(result.data.terms.map((term) => term.id), ["pool", "seat"]);
+    assert.deepEqual(result.data.terms.map((term) => term.id), ["пул", "место"]);
     assert.equal(result.data.sha256, createHash("sha256").update(Buffer.from(DOC, "utf8")).digest("hex"));
   });
 
@@ -72,7 +73,7 @@ describe("glossary store read", () => {
     const result = await store.read("acme/booking");
     assert.equal(result.ok, true);
     assert.equal(result.data.exists, false);
-    assert.equal(result.data.path, "glossary/acme/booking/GLOSSARY.md");
+    assert.equal(result.data.path, "glossary/acme/booking/GLOSSARY.yaml");
   });
 
   it("distinguishes a missing branch from a missing file", async () => {
@@ -106,7 +107,7 @@ describe("glossary store read", () => {
 
   it("falls back to the remote ref when only origin has the branch", async () => {
     const store = createGlossaryStore({
-      git: fakeGit({ refs: ["origin/glossary"], files: { "glossary/acme/booking/GLOSSARY.md": DOC } }),
+      git: fakeGit({ refs: ["origin/glossary"], files: { "glossary/acme/booking/GLOSSARY.yaml": DOC } }),
       cwd: "/repo",
     });
     const result = await store.read("acme/booking");
@@ -147,7 +148,7 @@ describe("glossary store read", () => {
 
 describe("glossary store status and search", () => {
   const store = () =>
-    createGlossaryStore({ git: fakeGit({ files: { "glossary/acme/booking/GLOSSARY.md": DOC } }), cwd: "/repo" });
+    createGlossaryStore({ git: fakeGit({ files: { "glossary/acme/booking/GLOSSARY.yaml": DOC } }), cwd: "/repo" });
 
   it("status reports the empty state without a term count", async () => {
     // mutant: compute termCount before checking `exists` → an empty project
@@ -209,3 +210,4 @@ describe("glossary store status and search", () => {
     assert.equal(result.data.exists, false);
   });
 });
+

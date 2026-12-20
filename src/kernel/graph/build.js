@@ -7,7 +7,9 @@ import {
   ANCHOR_ALGORITHM_VERSION,
   DOCUMENT_KINDS,
   canonicalDocumentFilename,
+  canonicalDocumentKind,
   GHERKIN_DOCUMENT_KINDS,
+  YAML_DOCUMENT_KINDS,
   isLegacySpecificationDocument,
   NODE_KINDS,
   EDGE_TYPES,
@@ -36,6 +38,7 @@ import { parseMarkdownDocument, resolveLinkOutcomes } from "../parsers/markdown.
 import { gherkinPairFindings, parseGherkinDocument } from "../parsers/gherkin.js";
 import { parseBpmnDocument } from "../parsers/bpmn.js";
 import { parseDmnDocument } from "../parsers/dmn.js";
+import { parseGlossaryDocument, parseProcessBriefDocument } from "../parsers/yaml-documents.js";
 import { resolveReference, endpointAllowed } from "./resolve-edges.js";
 import { checkInvariants } from "./invariants.js";
 
@@ -243,6 +246,7 @@ export function buildKernelGraph({ files, limits: limitsOverride, cancel } = {})
       skip: false,
       bytes,
       text,
+      sdkParsed: file?.sdkParsed ?? null,
       specSlug,
       filename,
       documentKind,
@@ -277,6 +281,13 @@ export function buildKernelGraph({ files, limits: limitsOverride, cancel } = {})
   usableEntries.forEach((entry, index) => {
     checkCancelled();
     if ((index & 0x3ff) === 0x3ff) checkCancelled();
+    if (YAML_DOCUMENT_KINDS.includes(entry.documentKind)) {
+      const parsed = entry.documentKind === "GLOSSARY"
+        ? parseGlossaryDocument({ path: entry.row.path, specSlug: entry.specSlug, text: entry.text })
+        : parseProcessBriefDocument({ path: entry.row.path, specSlug: entry.specSlug, text: entry.text });
+      parsedByPath.set(entry.row.path, { kind: "YAML", parsed });
+      return;
+    }
     if (GHERKIN_DOCUMENT_KINDS.includes(entry.documentKind)) {
       parsedByPath.set(entry.row.path, { kind: "GHERKIN", parsed: parseGherkinDocument({
         path: entry.row.path,
@@ -286,19 +297,29 @@ export function buildKernelGraph({ files, limits: limitsOverride, cancel } = {})
       return;
     }
     if (entry.documentKind === "BPMN_PROCESS") {
-      parsedByPath.set(entry.row.path, { kind: "BPMN", parsed: parseBpmnDocument({
-        path: entry.row.path,
-        specSlug: entry.specSlug,
-        text: entry.text,
-      }) });
+      const parsed = entry.sdkParsed ?? {
+        diagnostics: [{
+          code: "BPMN_MALFORMED",
+          message: "BPMN document was not parsed by bpmn-moddle; use buildKernelGraphAsync",
+          specSlug: entry.specSlug,
+          span: emptySpan(entry.row.path),
+        }],
+        elements: [], traces: [], diagramComplete: false,
+      };
+      parsedByPath.set(entry.row.path, { kind: "BPMN", parsed });
       return;
     }
     if (entry.documentKind === "DMN_DECISIONS") {
-      parsedByPath.set(entry.row.path, { kind: "DMN", parsed: parseDmnDocument({
-        path: entry.row.path,
-        specSlug: entry.specSlug,
-        text: entry.text,
-      }) });
+      const parsed = entry.sdkParsed ?? {
+        diagnostics: [{
+          code: "DMN_MALFORMED",
+          message: "DMN document was not parsed by dmn-moddle; use buildKernelGraphAsync",
+          specSlug: entry.specSlug,
+          span: emptySpan(entry.row.path),
+        }],
+        tables: [], traces: [],
+      };
+      parsedByPath.set(entry.row.path, { kind: "DMN", parsed });
       return;
     }
     const parsed = parseMarkdownDocument({ path: entry.row.path, documentKind: entry.documentKind, text: entry.text });
@@ -771,6 +792,36 @@ export function buildKernelGraph({ files, limits: limitsOverride, cancel } = {})
   return { graph: snapshot, diagnostics: snapshot.diagnostics };
 }
 
+/**
+ * Async entry point used by production paths: bpmn-moddle and dmn-moddle are
+ * promise-based, while the graph core is synchronous. This wrapper parses only
+ * canonical BPMN/DMN files through the SDKs and attaches the projections; the
+ * synchronous builder then consumes them and refuses unprepared XML files.
+ */
+export async function buildKernelGraphAsync(args = {}) {
+  const files = Array.isArray(args.files) ? args.files : [];
+  const prepared = await Promise.all(files.map(async (file) => {
+    if (!file || file.sdkParsed || !(file.bytes instanceof Uint8Array) || typeof file.path !== "string") return file;
+    const normalized = normalizePublicPath(file.path);
+    if (!normalized) return file;
+    const parts = normalized.split("/");
+    if (parts.length !== 3 || parts[0] !== ".specs" || !isValidSpecSlug(parts[1])) return file;
+    const kind = canonicalDocumentKind(parts[2], parts[1]);
+    if (kind !== "BPMN_PROCESS" && kind !== "DMN_DECISIONS") return file;
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(file.bytes);
+    } catch {
+      return file;
+    }
+    const sdkParsed = kind === "BPMN_PROCESS"
+      ? await parseBpmnDocument({ path: normalized, specSlug: parts[1], text })
+      : await parseDmnDocument({ path: normalized, specSlug: parts[1], text });
+    return { ...file, sdkParsed };
+  }));
+  return buildKernelGraph({ ...args, files: prepared });
+}
+
 // --- helpers ---------------------------------------------------------------
 
 function boundPath(value) {
@@ -901,6 +952,13 @@ function assembleDefinitionOccurrences(entry, holder, definitionOccurrences, gro
   const docPath = entry.row.path;
   const specSlug = entry.specSlug;
   const withPath = (span) => ({ ...span, path: docPath });
+
+  if (holder.kind === "YAML") {
+    for (const diagnostic of holder.parsed.diagnostics) {
+      diagnostics.push(makeDiagnostic({ ...diagnostic, span: withPath(diagnostic.span) }));
+    }
+    return;
+  }
 
   if (holder.kind === "MARKDOWN") {
     for (const rejected of holder.parsed.rejectedDefinitions) {
