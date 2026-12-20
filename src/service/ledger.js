@@ -5,8 +5,9 @@ import path from "node:path";
 
 /**
  * Service-owned store (DESIGN "Authority split"): fields git cannot express
- * live here — claims, publish ledger, access events. Users, groups, and
- * tokens live only in YouTrack; the verification cache is in-memory (auth.js).
+ * live here — claims, publish ledger, access events, registry principals and
+ * their hashed bearer tokens. Authentication is local; no external identity
+ * provider is contacted.
  * Driver:
  * `node:sqlite` when the runtime provides it, documented JSONL fallback
  * otherwise. Both drivers implement the same interface.
@@ -58,7 +59,6 @@ CREATE TABLE IF NOT EXISTS access_log (
   ts TEXT,
   login TEXT,
   role TEXT,
-  tenant TEXT,
   project TEXT,
   op TEXT,
   spec TEXT,
@@ -98,35 +98,22 @@ CREATE TABLE IF NOT EXISTS project_registrations (
   phase_started_at TEXT,
   finished_at TEXT
 );
-CREATE TABLE IF NOT EXISTS idp_bindings (
-  tenant TEXT PRIMARY KEY,
-  youtrack_url TEXT NOT NULL UNIQUE,
-  projects TEXT NOT NULL,
-  hub_groups TEXT NOT NULL,
-  role_groups TEXT NOT NULL,
-  default_project TEXT,
-  bridge_token_hash TEXT NOT NULL,
-  status TEXT NOT NULL,
-  bound_by TEXT,
-  bound_at TEXT,
-  last_error TEXT,
-  updated_at TEXT
-);
-CREATE TABLE IF NOT EXISTS idp_credentials (
-  tenant TEXT PRIMARY KEY,
-  service_token_enc TEXT NOT NULL,
-  created_at TEXT
-);
 CREATE TABLE IF NOT EXISTS access_tokens (
   id TEXT PRIMARY KEY,
   login TEXT NOT NULL,
-  role TEXT NOT NULL,
-  projects TEXT NOT NULL,
   token_hash TEXT NOT NULL UNIQUE,
   issued_at TEXT NOT NULL,
   expires_at TEXT,
   revoked_at TEXT,
   created_by TEXT
+);
+CREATE TABLE IF NOT EXISTS access_principals (
+  login TEXT PRIMARY KEY,
+  role TEXT NOT NULL,
+  projects TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  revoked_at TEXT
 );
 `;
 
@@ -153,6 +140,57 @@ function migrateLedger(db) {
   for (const column of ["phase", "message", "started_at", "phase_started_at", "finished_at"]) {
     if (!registrationColumns.has(column)) db.exec(`ALTER TABLE project_registrations ADD COLUMN ${column} TEXT`);
   }
+  migrateAccessPrincipals(db);
+  dropTokenSnapshotColumns(db);
+}
+
+/**
+ * Older databases created before the principal table existed only carried
+ * role/projects on each token. Seed one principal per login from its newest
+ * token so an in-place upgrade keeps issued credentials usable.
+ */
+function migrateAccessPrincipals(db) {
+  const tokenColumns = new Set(db.prepare("PRAGMA table_info(access_tokens)").all().map((row) => row.name));
+  if (!tokenColumns.has("role") || !tokenColumns.has("projects")) return;
+  const tokens = db.prepare(
+    "SELECT login, role, projects, issued_at FROM access_tokens WHERE login NOT IN (SELECT login FROM access_principals) ORDER BY issued_at ASC",
+  ).all();
+  const byLogin = new Map();
+  for (const token of tokens) {
+    const current = byLogin.get(token.login);
+    byLogin.set(token.login, {
+      login: token.login,
+      role: token.role,
+      projects: token.projects,
+      createdAt: current?.createdAt ?? token.issued_at,
+      updatedAt: token.issued_at,
+    });
+  }
+  const insert = db.prepare(
+    "INSERT OR IGNORE INTO access_principals (login, role, projects, created_at, updated_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)",
+  );
+  for (const principal of byLogin.values()) {
+    insert.run(principal.login, principal.role, principal.projects, principal.createdAt, principal.updatedAt);
+  }
+}
+
+/**
+ * Token rows carry no role/projects snapshots: the principal is the single
+ * source of grant truth and every request reads it live. Legacy databases
+ * seeded their principals from those columns above, so the columns can now
+ * be dropped; on a SQLite build without DROP COLUMN they simply stay unused
+ * and SqliteStore writes empty values to satisfy their NOT NULL constraint.
+ */
+function dropTokenSnapshotColumns(db) {
+  const columns = new Set(db.prepare("PRAGMA table_info(access_tokens)").all().map((row) => row.name));
+  for (const column of ["role", "projects"]) {
+    if (!columns.has(column)) continue;
+    try {
+      db.exec(`ALTER TABLE access_tokens DROP COLUMN ${column}`);
+    } catch {
+      // Surfaced to SqliteStore via PRAGMA detection; reads never select them.
+    }
+  }
 }
 
 class SqliteStore {
@@ -160,6 +198,7 @@ class SqliteStore {
     this.db = db;
     this.file = file;
     this.driver = "sqlite";
+    this.tokenSnapshotColumns = new Set(db.prepare("PRAGMA table_info(access_tokens)").all().map((row) => row.name)).has("role");
   }
 
   static async open(file) {
@@ -375,83 +414,46 @@ class SqliteStore {
     this.db.prepare("DELETE FROM repo_credentials WHERE project = ?").run(project);
   }
 
-  putIdpBinding(binding) {
-    this.db.prepare(
-      "INSERT INTO idp_bindings (tenant, youtrack_url, projects, hub_groups, role_groups, default_project, bridge_token_hash, status, bound_by, bound_at, last_error, updated_at) " +
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
-      "ON CONFLICT(tenant) DO UPDATE SET youtrack_url = excluded.youtrack_url, projects = excluded.projects, hub_groups = excluded.hub_groups, " +
-      "role_groups = excluded.role_groups, default_project = excluded.default_project, bridge_token_hash = excluded.bridge_token_hash, " +
-      "status = excluded.status, bound_by = excluded.bound_by, bound_at = excluded.bound_at, last_error = excluded.last_error, updated_at = excluded.updated_at",
-    ).run(
-      binding.tenant, binding.youtrackUrl, JSON.stringify(binding.projects), JSON.stringify(binding.hubGroups), JSON.stringify(binding.roleGroups),
-      binding.defaultProject ?? null, binding.bridgeTokenHash, binding.status,
-      binding.boundBy ?? null, binding.boundAt ?? null, binding.lastError ?? null, binding.updatedAt ?? new Date().toISOString(),
-    );
-  }
-
-  #idpBindingRow(row) {
-    if (!row) return null;
-    return {
-      tenant: row.tenant, youtrackUrl: row.youtrack_url,
-      projects: JSON.parse(row.projects), hubGroups: JSON.parse(row.hub_groups), roleGroups: JSON.parse(row.role_groups),
-      defaultProject: row.default_project, bridgeTokenHash: row.bridge_token_hash, status: row.status,
-      boundBy: row.bound_by, boundAt: row.bound_at, lastError: row.last_error, updatedAt: row.updated_at,
-    };
-  }
-
-  getIdpBinding(tenant) {
-    return this.#idpBindingRow(this.db.prepare("SELECT * FROM idp_bindings WHERE tenant = ?").get(tenant));
-  }
-
-  getIdpBindingByUrl(youtrackUrl) {
-    return this.#idpBindingRow(this.db.prepare("SELECT * FROM idp_bindings WHERE youtrack_url = ?").get(youtrackUrl));
-  }
-
-  listIdpBindings() {
-    return this.db.prepare("SELECT * FROM idp_bindings").all().map((row) => this.#idpBindingRow(row));
-  }
-
-  deleteIdpBinding(tenant) {
-    this.db.prepare("DELETE FROM idp_bindings WHERE tenant = ?").run(tenant);
-  }
-
-  putIdpCredential(tenant, { serviceTokenEnc }) {
-    this.db.prepare(
-      "INSERT INTO idp_credentials (tenant, service_token_enc, created_at) VALUES (?, ?, ?) " +
-      "ON CONFLICT(tenant) DO UPDATE SET service_token_enc = excluded.service_token_enc",
-    ).run(tenant, serviceTokenEnc, new Date().toISOString());
-  }
-
-  getIdpCredential(tenant) {
-    const row = this.db.prepare("SELECT service_token_enc FROM idp_credentials WHERE tenant = ?").get(tenant);
-    return row ? { serviceTokenEnc: row.service_token_enc } : null;
-  }
-
-  deleteIdpCredential(tenant) {
-    this.db.prepare("DELETE FROM idp_credentials WHERE tenant = ?").run(tenant);
-  }
-
   putAccessToken(record) {
+    if (this.tokenSnapshotColumns) {
+      // Legacy table whose snapshot columns could not be dropped: satisfy
+      // their NOT NULL constraint with empty values; never read back.
+      this.db.prepare(
+        "INSERT INTO access_tokens (id, login, role, projects, token_hash, issued_at, expires_at, revoked_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+        "ON CONFLICT(id) DO UPDATE SET login = excluded.login, role = excluded.role, projects = excluded.projects, token_hash = excluded.token_hash, issued_at = excluded.issued_at, expires_at = excluded.expires_at, revoked_at = excluded.revoked_at, created_by = excluded.created_by",
+      ).run(record.id, record.login, typeof record.role === "string" ? record.role : "", JSON.stringify(record.projects ?? []), record.tokenHash, record.issuedAt, record.expiresAt ?? null, record.revokedAt ?? null, record.createdBy ?? null);
+      return;
+    }
     this.db.prepare(
-      "INSERT INTO access_tokens (id, login, role, projects, token_hash, issued_at, expires_at, revoked_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
-      "ON CONFLICT(id) DO UPDATE SET login = excluded.login, role = excluded.role, projects = excluded.projects, token_hash = excluded.token_hash, issued_at = excluded.issued_at, expires_at = excluded.expires_at, revoked_at = excluded.revoked_at, created_by = excluded.created_by",
-    ).run(record.id, record.login, record.role, JSON.stringify(record.projects), record.tokenHash, record.issuedAt, record.expiresAt ?? null, record.revokedAt ?? null, record.createdBy ?? null);
+      "INSERT INTO access_tokens (id, login, token_hash, issued_at, expires_at, revoked_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(id) DO UPDATE SET login = excluded.login, token_hash = excluded.token_hash, issued_at = excluded.issued_at, expires_at = excluded.expires_at, revoked_at = excluded.revoked_at, created_by = excluded.created_by",
+    ).run(record.id, record.login, record.tokenHash, record.issuedAt, record.expiresAt ?? null, record.revokedAt ?? null, record.createdBy ?? null);
   }
 
   getAccessTokenByHash(tokenHash) {
-    const row = this.db.prepare("SELECT id, login, role, projects, token_hash, issued_at, expires_at, revoked_at, created_by FROM access_tokens WHERE token_hash = ?").get(tokenHash);
+    const row = this.db.prepare("SELECT id, login, token_hash, issued_at, expires_at, revoked_at, created_by FROM access_tokens WHERE token_hash = ?").get(tokenHash);
     if (!row) return null;
     return {
-      id: row.id, login: row.login, role: row.role, projects: JSON.parse(row.projects),
+      id: row.id, login: row.login,
+      tokenHash: row.token_hash, issuedAt: row.issued_at, expiresAt: row.expires_at,
+      revokedAt: row.revoked_at, createdBy: row.created_by,
+    };
+  }
+
+  getAccessToken(id) {
+    const row = this.db.prepare("SELECT id, login, token_hash, issued_at, expires_at, revoked_at, created_by FROM access_tokens WHERE id = ?").get(id);
+    if (!row) return null;
+    return {
+      id: row.id, login: row.login,
       tokenHash: row.token_hash, issuedAt: row.issued_at, expiresAt: row.expires_at,
       revokedAt: row.revoked_at, createdBy: row.created_by,
     };
   }
 
   listAccessTokens() {
-    return this.db.prepare("SELECT id, login, role, projects, issued_at, expires_at, revoked_at, created_by FROM access_tokens ORDER BY issued_at DESC").all()
+    return this.db.prepare("SELECT id, login, issued_at, expires_at, revoked_at, created_by FROM access_tokens ORDER BY issued_at DESC").all()
       .map((row) => ({
-        id: row.id, login: row.login, role: row.role, projects: JSON.parse(row.projects),
+        id: row.id, login: row.login,
         issuedAt: row.issued_at, expiresAt: row.expires_at, revokedAt: row.revoked_at, createdBy: row.created_by,
       }));
   }
@@ -461,15 +463,69 @@ class SqliteStore {
     return Number(info.changes) > 0;
   }
 
+  rotateAccessToken(oldId, record, revokedAt = new Date().toISOString()) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const revoked = this.db.prepare("UPDATE access_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").run(revokedAt, oldId);
+      if (Number(revoked.changes) === 0) {
+        this.db.exec("ROLLBACK");
+        return false;
+      }
+      this.putAccessToken(record);
+      this.db.exec("COMMIT");
+      return true;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  putAccessPrincipal(record) {
+    this.db.prepare(
+      "INSERT INTO access_principals (login, role, projects, created_at, updated_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(login) DO UPDATE SET role = excluded.role, projects = excluded.projects, updated_at = excluded.updated_at, revoked_at = excluded.revoked_at",
+    ).run(record.login, record.role, JSON.stringify(record.projects), record.createdAt, record.updatedAt, record.revokedAt ?? null);
+  }
+
+  getAccessPrincipal(login) {
+    const row = this.db.prepare("SELECT login, role, projects, created_at, updated_at, revoked_at FROM access_principals WHERE login = ?").get(login);
+    if (!row) return null;
+    return {
+      login: row.login, role: row.role, projects: JSON.parse(row.projects),
+      createdAt: row.created_at, updatedAt: row.updated_at, revokedAt: row.revoked_at,
+    };
+  }
+
+  listAccessPrincipals() {
+    return this.db.prepare("SELECT login, role, projects, created_at, updated_at, revoked_at FROM access_principals ORDER BY login ASC").all()
+      .map((row) => ({
+        login: row.login, role: row.role, projects: JSON.parse(row.projects),
+        createdAt: row.created_at, updatedAt: row.updated_at, revokedAt: row.revoked_at,
+      }));
+  }
+
+  revokeAccessPrincipal(login, revokedAt = new Date().toISOString()) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const principal = this.db.prepare("UPDATE access_principals SET revoked_at = ?, updated_at = ? WHERE login = ? AND revoked_at IS NULL").run(revokedAt, revokedAt, login);
+      const tokens = this.db.prepare("UPDATE access_tokens SET revoked_at = ? WHERE login = ? AND revoked_at IS NULL").run(revokedAt, login);
+      this.db.exec("COMMIT");
+      return { revoked: Number(principal.changes) > 0, tokensRevoked: Number(tokens.changes) };
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
   logAccess(entry) {
-    this.db.prepare("INSERT INTO access_log (ts, login, role, tenant, project, op, spec, request_id, result) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(entry.ts ?? new Date().toISOString(), entry.login ?? null, entry.role ?? null, entry.tenant ?? null, entry.project ?? null, entry.op ?? null, entry.spec ?? null, entry.requestId ?? null, entry.result ?? null);
+    this.db.prepare("INSERT INTO access_log (ts, login, role, project, op, spec, request_id, result) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(entry.ts ?? new Date().toISOString(), entry.login ?? null, entry.role ?? null, entry.project ?? null, entry.op ?? null, entry.spec ?? null, entry.requestId ?? null, entry.result ?? null);
   }
 
   listAccess({ resultPrefix, limit = 50 } = {}) {
-    return this.db.prepare("SELECT ts, login, role, tenant, project, op, spec, request_id, result FROM access_log WHERE result LIKE ? ORDER BY id DESC LIMIT ?")
+    return this.db.prepare("SELECT ts, login, role, project, op, spec, request_id, result FROM access_log WHERE result LIKE ? ORDER BY id DESC LIMIT ?")
       .all(`${resultPrefix}%`, limit)
-      .map((row) => ({ ts: row.ts, login: row.login, role: row.role, tenant: row.tenant, project: row.project, op: row.op, spec: row.spec, requestId: row.request_id, result: row.result }));
+      .map((row) => ({ ts: row.ts, login: row.login, role: row.role, project: row.project, op: row.op, spec: row.spec, requestId: row.request_id, result: row.result }));
   }
 
   close() {
@@ -485,11 +541,10 @@ export class JsonlStore {
   }
 
   static async open(file) {
-    let state = { claims: [], ledger: [], access_log: [], repo_bindings: [], repo_credentials: [], project_registrations: [], idp_bindings: [], idp_credentials: [], access_tokens: [] };
+    let state = { claims: [], ledger: [], access_log: [], repo_bindings: [], repo_credentials: [], project_registrations: [] };
     try {
       state = { ...state, ...JSON.parse(await readFile(file, "utf8")) };
     } catch {}
-    if (!Array.isArray(state.access_tokens)) state.access_tokens = [];
     return new JsonlStore(file, state);
   }
 
@@ -609,77 +664,6 @@ export class JsonlStore {
   deleteCredential(project) {
     this.state.repo_credentials = this.state.repo_credentials.filter((c) => c.project !== project);
     return this.persist();
-  }
-
-  putIdpBinding(binding) {
-    const record = { defaultProject: null, boundBy: null, boundAt: null, lastError: null, ...binding, updatedAt: new Date().toISOString() };
-    const existing = this.state.idp_bindings.find((b) => b.tenant === binding.tenant);
-    if (existing) Object.assign(existing, record);
-    else this.state.idp_bindings.push(record);
-    return this.persist();
-  }
-
-  getIdpBinding(tenant) {
-    return this.state.idp_bindings.find((b) => b.tenant === tenant) ?? null;
-  }
-
-  getIdpBindingByUrl(youtrackUrl) {
-    return this.state.idp_bindings.find((b) => b.youtrackUrl === youtrackUrl) ?? null;
-  }
-
-  listIdpBindings() {
-    return [...this.state.idp_bindings];
-  }
-
-  deleteIdpBinding(tenant) {
-    this.state.idp_bindings = this.state.idp_bindings.filter((b) => b.tenant !== tenant);
-    return this.persist();
-  }
-
-  putIdpCredential(tenant, { serviceTokenEnc }) {
-    const existing = this.state.idp_credentials.find((c) => c.tenant === tenant);
-    if (existing) Object.assign(existing, { serviceTokenEnc });
-    else this.state.idp_credentials.push({ tenant, serviceTokenEnc, createdAt: new Date().toISOString() });
-    return this.persist();
-  }
-
-  getIdpCredential(tenant) {
-    const row = this.state.idp_credentials.find((c) => c.tenant === tenant) ?? null;
-    return row ? { serviceTokenEnc: row.serviceTokenEnc } : null;
-  }
-
-  deleteIdpCredential(tenant) {
-    this.state.idp_credentials = this.state.idp_credentials.filter((c) => c.tenant !== tenant);
-    return this.persist();
-  }
-
-  putAccessToken(record) {
-    const existing = this.state.access_tokens.find((token) => token.id === record.id);
-    const value = {
-      id: record.id, login: record.login, role: record.role, projects: [...record.projects],
-      tokenHash: record.tokenHash, issuedAt: record.issuedAt, expiresAt: record.expiresAt ?? null,
-      revokedAt: record.revokedAt ?? null, createdBy: record.createdBy ?? null,
-    };
-    if (existing) Object.assign(existing, value);
-    else this.state.access_tokens.push(value);
-    this.persistSync();
-    return true;
-  }
-
-  getAccessTokenByHash(tokenHash) {
-    return this.state.access_tokens.find((token) => token.tokenHash === tokenHash) ?? null;
-  }
-
-  listAccessTokens() {
-    return this.state.access_tokens.map(({ tokenHash, ...metadata }) => metadata);
-  }
-
-  revokeAccessToken(id, revokedAt = new Date().toISOString()) {
-    const token = this.state.access_tokens.find((entry) => entry.id === id);
-    if (!token || token.revokedAt !== null) return false;
-    token.revokedAt = revokedAt;
-    this.persistSync();
-    return true;
   }
 
   logAccess(entry) {

@@ -101,7 +101,7 @@ export function startSync({ mounts, identity, intervalMs = 300_000, logger = () 
       }
       for (const binding of bindings) {
         // Archived specs keep their branch and history but are not part of
-        // any active surface; their commits do not enter drift or projection.
+    // any active surface; their commits do not enter drift.
         if (binding.archived === true) continue;
         // The mirror is the collected remote state: a spec branch that moved
         // out of band is visible here before the cache is rebuilt.

@@ -19,6 +19,7 @@ import path from "node:path";
 import { bindingRecordAdvice, resolveWorkspaceProject } from "./project-binding.js";
 
 const REGISTRY_SERVER_NAME = /(?:^|[-_.])(?:omp[-_]?spec[-_]?kit|spec[-_]?registry)(?:$|[-_.])/iu;
+const TOKEN_NEXT_ACTION = "Next: ask the registry owner to create or update your principal grant and issue a registry token (POST /access/principals, POST /access/tokens), set OMP_SPEC_REGISTRY_URL and OMP_SPEC_REGISTRY_TOKEN in the host environment or credential store, then restart the host. Guide: docs/registry-access.md#owner-administration-api.";
 
 export function hasLocalCorpus(root) {
   const specs = path.join(root, ".specs");
@@ -65,7 +66,8 @@ export function setupWarning({
   const workspace = typeof root === "function" ? root() : root;
   const url = env?.[endpointVar];
   const token = env?.[tokenVar];
-  const envConfigured = typeof url === "string" && url.length > 0 && typeof token === "string" && token.length > 0;
+  const tokenConfigured = typeof token === "string" && token.length > 0;
+  const envConfigured = typeof url === "string" && url.length > 0 && tokenConfigured;
   const endpointConfigured =
     configured === true || (configured === null && (envConfigured || hasProjectMcpConfig(workspace)));
   const binding = resolveWorkspaceProject({}, workspace, "spec_catalog", {
@@ -75,7 +77,7 @@ export function setupWarning({
   });
   const projectBound = binding.ok && binding.project !== null;
 
-  if (endpointConfigured && projectBound) return "";
+  if (endpointConfigured && projectBound && tokenConfigured) return "";
 
   const missing = [];
   if (!endpointConfigured) {
@@ -88,6 +90,8 @@ export function setupWarning({
     } else {
       missing.push("the registry MCP endpoint/token is not configured for this host");
     }
+  } else if (!tokenConfigured) {
+    missing.push(`${tokenVar} is not set`);
   }
   if (!projectBound) {
     missing.push(binding.ok
@@ -99,6 +103,9 @@ export function setupWarning({
     "SPEC_SETUP_REQUIRED: the omp-spec-kit plugin is installed but this workspace is not bound to a project.",
     `Missing: ${missing.join("; ")}.`,
   ];
+  if (!tokenConfigured || missing.some((entry) => entry.includes(endpointVar) || entry.includes(tokenVar))) {
+    lines.push(TOKEN_NEXT_ACTION);
+  }
   if (!projectBound) lines.push(...bindingRecordAdvice(workspace));
   return lines.join("\n");
 }

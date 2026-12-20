@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { REPO_CONTRACTS } from "../../src/service/ops/repos.js";
+import { TEST_BOOTSTRAP_TOKEN } from "../e2e/lib/live-fixture.mjs";
 import { closeScopedServices, content, setupScopedService as setup, tools } from "./lib/scoped-service.mjs";
 
 after(closeScopedServices);
@@ -74,6 +75,7 @@ describe("repository binding over MCP", () => {
         ...(action === "bind" ? { repoUrl: repos["stgmt/alpha"].url, token: "reader-token" } : {}),
       });
       assert.equal(refused.ok, false, `${action} must refuse a reader`);
+      assert.equal(refused.error.code, "FORBIDDEN_ROLE");
       assert.match(refused.error.message, /requires writer role/u);
     }
     // probe is a read variant: the role gate passes, and the repository
@@ -153,5 +155,90 @@ describe("repository binding over MCP", () => {
     });
     assert.equal(refused.ok, false);
     assert.ok(["PROJECT_NOT_ALLOWED", "PROJECT_NOT_CONFIGURED"].includes(refused.error.code), JSON.stringify(refused.error));
+  });
+});
+
+describe("a registered project outside the caller's grant", () => {
+  async function setScopes(api, projects) {
+    const response = await fetch(`${api}/access/principals`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${TEST_BOOTSTRAP_TOKEN}`, "content-type": "application/json" },
+      body: JSON.stringify({ login: "carol", role: "owner", projects }),
+    });
+    assert.ok(response.ok, `grant update failed: ${response.status} ${await response.text()}`);
+  }
+
+  it("asks for a grant instead of promising readiness or recommending register and bind", async () => {
+    const { url, api, fixture, repos } = await setup();
+    const carol = await fixture.userToken("carol");
+    assert.ok(carol, "owner token is provisioned");
+    for (const project of ["stgmt/alpha", "stgmt/beta"]) {
+      const bound = await content(url, carol, "spec_repo", { action: "bind", project, repoUrl: repos[project].url, token: "byo-token" });
+      assert.equal(bound.ok, true, JSON.stringify(bound.error ?? {}));
+      assert.equal(bound.data.binding.status, "active");
+    }
+    await setScopes(api, ["stgmt/alpha"]);
+
+    const registry = await content(url, carol, "spec_registry", {});
+    assert.equal(registry.ok, true, JSON.stringify(registry.error ?? {}));
+    assert.deepEqual(registry.data.projects.map((entry) => entry.id), ["stgmt/alpha"]);
+    const alpha = await content(url, carol, "spec_catalog", { project: "stgmt/alpha", view: "specs" });
+    assert.equal(alpha.ok, true, JSON.stringify(alpha.error ?? {}));
+    assert.deepEqual(alpha.data.specs, [repos["stgmt/alpha"].spec]);
+
+    const diagnose = async () => {
+      const result = await content(url, carol, "mcp_preflight", { project: "stgmt/beta" });
+      assert.equal(result.ok, true, JSON.stringify(result.error ?? {}));
+      assert.equal(result.data.project.selected, "stgmt/beta");
+      assert.equal(result.data.setup.required, true);
+      assert.equal(result.data.setup.code, "PROJECT_SCOPE_REQUIRED");
+      assert.equal(result.data.setup.action, null);
+      assert.equal(result.data.setup.command, null);
+      assert.match(result.data.setup.operator, /administrator/iu);
+      assert.doesNotMatch(result.data.setup.operator, /fine-grained|byo-token|action.*register|action.*bind/iu);
+      assert.equal(result.data.mutationReady, false);
+      assert.equal(result.data.repository.rootId, null);
+      assert.equal(result.data.repository.binding, "unknown");
+      assert.equal(result.data.registration.registeredBy, undefined);
+      assert.equal(result.data.credential.repository, "not-evaluated");
+      return JSON.stringify(result);
+    };
+    const refuse = async (name, args) => {
+      const result = await content(url, carol, name, args);
+      const serialized = JSON.stringify(result);
+      assert.equal(result.ok, false, serialized);
+      assert.equal(result.error.code, "PROJECT_NOT_ALLOWED");
+      assert.equal(result.error.causeCode, null);
+      assert.equal(result.error.retryable, false);
+      assert.doesNotMatch(serialized, /PROJECT_NOT_REGISTERED|fine-grained-pat|"action":"register"|"action":"bind"/iu);
+      assert.doesNotMatch(JSON.stringify(result.error.nextAction ?? ""), /register|bind|token/iu);
+      assert.match(result.error.nextAction, /project/iu);
+    };
+
+    const deniedDiagnostic = await diagnose();
+    assert.doesNotMatch(deniedDiagnostic, /registeredBy|rootId":"(?!null)|verified|spec-beta/iu);
+    await refuse("spec_catalog", { project: "stgmt/beta", view: "specs" });
+    await refuse("spec_repo", { action: "status", project: "stgmt/beta" });
+
+    await setScopes(api, ["stgmt/alpha", "stgmt/beta"]);
+    const ready = await content(url, carol, "mcp_preflight", { project: "stgmt/beta" });
+    assert.equal(ready.ok, true, JSON.stringify(ready.error ?? {}));
+    assert.equal(ready.data.setup.required, false);
+    assert.equal(ready.data.mutationReady, true, JSON.stringify(ready.data));
+    const beta = await content(url, carol, "spec_catalog", { project: "stgmt/beta", view: "specs" });
+    assert.equal(beta.ok, true, JSON.stringify(beta.error ?? {}));
+    assert.deepEqual(beta.data.specs, [repos["stgmt/beta"].spec]);
+    const status = await content(url, carol, "spec_repo", { action: "status", project: "stgmt/beta" });
+    assert.equal(status.ok, true, JSON.stringify(status.error ?? {}));
+
+    await setScopes(api, ["stgmt/alpha"]);
+    await diagnose();
+    await refuse("spec_catalog", { project: "stgmt/beta", view: "specs" });
+
+    const unknown = await content(url, carol, "mcp_preflight", { project: "stgmt/ghost" });
+    assert.equal(unknown.ok, true, JSON.stringify(unknown.error ?? {}));
+    assert.equal(unknown.data.setup.code, "PROJECT_NOT_REGISTERED");
+    assert.equal(unknown.data.setup.action.arguments.action, "register");
+    assert.equal(unknown.data.mutationReady, false);
   });
 });

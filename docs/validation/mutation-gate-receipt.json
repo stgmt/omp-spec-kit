@@ -1,6 +1,6 @@
 {
   "schema": "omp-spec-kit-mutation-gate@2",
-  "timestamp": "2026-12-11T15:16:39.156Z",
+  "timestamp": "2026-12-20T01:27:05.584Z",
   "runtime": {
     "node": "v24.17.0",
     "platform": "win32",
@@ -9,7 +9,7 @@
   "workers": 4,
   "independentWorkerCopies": 25,
   "selfTest": "PASS",
-  "snapshotHash": "771b7418ab76736bcf6cb5938b224ecce2dafd997b059dcf00012064e3667b8f",
+  "snapshotHash": "2f1105ab49496d7cb76cca23e163c0ee8a6c0a030f1d83fd390acb63e1d6d813",
   "legacyCases": 173,
   "legacyGroups": 19,
   "mapping": [
@@ -1765,18 +1765,18 @@
       "assertion": "duplicate-tool-name"
     },
     {
-      "id": "duplicate-operation",
-      "group": 3,
-      "status": "KILLED",
-      "leaf": "duplicate-operation",
-      "assertion": "duplicate-operation"
-    },
-    {
       "id": "contract-count",
       "group": 1,
       "status": "KILLED",
       "leaf": "contract-count",
       "assertion": "contract-count"
+    },
+    {
+      "id": "duplicate-operation",
+      "group": 3,
+      "status": "KILLED",
+      "leaf": "duplicate-operation",
+      "assertion": "duplicate-operation"
     },
     {
       "id": "retired-names",
@@ -1786,25 +1786,11 @@
       "assertion": "retired-names\n\ntrue !== false\n"
     },
     {
-      "id": "mutating-predicate",
-      "group": 6,
-      "status": "KILLED",
-      "leaf": "mutating-predicate",
-      "assertion": "mutating-predicate\n\nfalse !== true\n"
-    },
-    {
       "id": "patch-annotations",
       "group": 5,
       "status": "KILLED",
       "leaf": "patch-annotations",
       "assertion": "patch-annotations\n\ntrue !== false\n"
-    },
-    {
-      "id": "declared-branches",
-      "group": 7,
-      "status": "KILLED",
-      "leaf": "declared-branches",
-      "assertion": "declared-branches"
     },
     {
       "id": "reject-extra-mutating-tool",
@@ -1814,11 +1800,25 @@
       "assertion": "reject-extra-mutating-tool"
     },
     {
-      "id": "unknown-fields",
-      "group": 10,
+      "id": "mutating-predicate",
+      "group": 6,
       "status": "KILLED",
-      "leaf": "unknown-fields",
-      "assertion": "unknown-fields\n+ actual - expected\n\n+ undefined\n- 'UNKNOWN_FIELD'\n"
+      "leaf": "mutating-predicate",
+      "assertion": "mutating-predicate\n\nfalse !== true\n"
+    },
+    {
+      "id": "declared-branches",
+      "group": 7,
+      "status": "KILLED",
+      "leaf": "declared-branches",
+      "assertion": "declared-branches"
+    },
+    {
+      "id": "branch-uniqueness",
+      "group": 8,
+      "status": "KILLED",
+      "leaf": "branch-uniqueness",
+      "assertion": "branch-uniqueness\n\n12 !== 6\n"
     },
     {
       "id": "cross-branch-fields",
@@ -1828,11 +1828,11 @@
       "assertion": "cross-branch-fields\n+ actual - expected\n\n+ 'canonicalId'\n- 'specSlugs'\n"
     },
     {
-      "id": "branch-uniqueness",
-      "group": 8,
+      "id": "unknown-fields",
+      "group": 10,
       "status": "KILLED",
-      "leaf": "branch-uniqueness",
-      "assertion": "branch-uniqueness\n\n12 !== 6\n"
+      "leaf": "unknown-fields",
+      "assertion": "unknown-fields\n+ actual - expected\n\n+ undefined\n- 'UNKNOWN_FIELD'\n"
     },
     {
       "id": "operations-validation",
@@ -1912,18 +1912,18 @@
       "assertion": "scope-by-slug\n+ actual - expected\n\n  [\n+   'out'\n-   'in'\n  ]\n"
     },
     {
-      "id": "missing-spec-root",
-      "group": 19,
-      "status": "KILLED",
-      "leaf": "missing-spec-root",
-      "assertion": "missing-spec-root\n+ actual - expected\n\n+ 'INDETERMINATE'\n- 'NON_SPEC'\n"
-    },
-    {
       "id": "internal-targets",
       "group": 19,
       "status": "KILLED",
       "leaf": "internal-targets",
       "assertion": "internal-targets\n+ actual - expected\n\n+ 'INDETERMINATE'\n- 'NON_SPEC'\n"
+    },
+    {
+      "id": "missing-spec-root",
+      "group": 19,
+      "status": "KILLED",
+      "leaf": "missing-spec-root",
+      "assertion": "missing-spec-root\n+ actual - expected\n\n+ 'INDETERMINATE'\n- 'NON_SPEC'\n"
     },
     {
       "id": "future-spec-path",

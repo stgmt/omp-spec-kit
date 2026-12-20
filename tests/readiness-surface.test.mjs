@@ -263,11 +263,7 @@ describe("the durable log through the mount manager", () => {
     };
     const config = parseProjectsConfig({
       projects: [{ id: project }],
-      auth: {
-        youtrack: { baseUrl: "http://youtrack:8080", serviceToken: "service-token-1234567890" },
-        appBridge: { token: "bridge-token-1234567890" },
-        roleGroups: { reader: ["spec-readers"] },
-      },
+      auth: { mode: "registry" },
     });
     return new MountManager({ config, cloneDir: path.join(root, "workspace"), store });
   }

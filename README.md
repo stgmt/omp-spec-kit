@@ -63,9 +63,9 @@ The integration plan and decisions are in [`docs/plans/dsh-integration.md`](docs
 
 The plugin connects the host to the configured registry. The registry uses the kernel to read and validate the selected project’s specification corpus through nine core MCP tools.
 
-The **hosted path** is the spec-registry service (`spec-registryd`): every specification is an orphan `spec-<slug>` branch in its project's own Git repository, with `.spec-kit.json` at the branch root and the corpus under `.specs/<slug>/`. Writes go through the service's MCP endpoint with registry-issued tokens, roles, and project scopes; YouTrack is an optional identity provider and connector, not a dependency. Consumers connect with a `.mcp.json` that carries the `Authorization` header only: the project is never a connection-wide header, it is selected per call from the workspace record described below. First start and token administration: [registry-issued access](docs/registry-access.md).
+The **hosted path** is the spec-registry service (`spec-registryd`): every specification is an orphan `spec-<slug>` branch in its project's own Git repository, with `.spec-kit.json` at the branch root and the corpus under `.specs/<slug>/`. Writes go through the service's MCP endpoint with registry-issued principals, grants and tokens: a token inherits its principal's role and project scopes, and revoking a principal revokes all of its tokens. YouTrack is an optional external connector, not part of the registry core and not a dependency. Consumers connect with a `.mcp.json` that carries the `Authorization` header only: the project is never a connection-wide header, it is selected per call from the workspace record described below. If `OMP_SPEC_REGISTRY_TOKEN` is missing or rejected, ask the registry owner to create or update your principal grant and issue a token (`POST /access/principals`, `POST /access/tokens`); agents and hosts never self-issue tokens. First start, grants and token administration: [registry-issued access](docs/registry-access.md).
 
-Migrating or merging an `ACTIVE` specification requires a durable SQLite ledger and a Git remote that supports atomic push. If the service uses its JSONL store, these operations return `PUBLICATION_LEDGER_UNAVAILABLE`; ordinary reads and other supported JSONL operations remain available. On Node 22, start the service with `--experimental-sqlite` if required by the runtime, and verify that it opened the intended SQLite ledger. Enabling SQLite does not import an existing JSONL ledger: transfer and verify published-version records before switching stores.
+Registry access requires the SQLite store and `node:sqlite`; the service fails closed when SQLite is unavailable and never falls back to JSONL. On Node 22, start the service with `--experimental-sqlite` if required by the runtime. Migrating or merging an `ACTIVE` specification additionally requires a Git remote that supports atomic push. Switching from JSONL to SQLite does not import the old JSONL ledger or tokens: transfer and verify published-version records and recreate registry credentials.
 
 ```mermaid
 flowchart LR
@@ -134,13 +134,13 @@ npm run version:check       # runs inside npm run verify
 
 ## Self-hosted demo stack
 
-A complete working contour — YouTrack (identity + app host), `spec-git` (per-project spec branches served as a local fixture), and `spec-registryd` — ships in [`skills/spec-stack-setup/`](skills/spec-stack-setup/SKILL.md) and comes up with one command:
+The legacy demo setup in [`skills/spec-stack-setup/`](skills/spec-stack-setup/SKILL.md) provisions the optional YouTrack connector/app demo. It is outside the registry core and is not updated for registry-issued access in 4.1.0; for a registry-only deployment use `config/projects.example.json` and [registry-issued access](docs/registry-access.md).
 
 ```sh
 node skills/spec-stack-setup/setup.mjs
 ```
 
-It brings the Docker Compose stack up, completes the YouTrack wizard, wires the service token and registry config, installs the YouTrack app, seeds template specifications through real MCP calls, and prints a ready Spec Board dashboard link (`http://127.0.0.1:8089/dashboard?id=…`, login `admin` / `SpecDemo!2026`). Idempotent — re-running converges.
+The registry core itself starts with `spec-registryd`, its SQLite store and the reverse proxy from `deploy/docker-compose.yml`; YouTrack and its app are external optional components.
 
 ### YouTrack app
 
@@ -156,7 +156,7 @@ curl -X POST -H "Authorization: Bearer <admin-token>" \
   https://<youtrack>/api/admin/apps/import
 ```
 
-After install, open **Administration → Integrations → Spec Service** (the app adds no item to the main left navigation and no setup link inside issues) - it walks through repository binding and produces the `.mcp.json` snippet (minted YouTrack token included) to paste into your agent's MCP config. The Spec Board dashboard widget renders the committed specification graph projected into YouTrack issues; the issue view keeps only the read-only Spec Panel.
+After install, open **Administration → Integrations → Spec Service** (the app adds no item to the main left navigation and no setup link inside issues) - it walks through repository binding and produces the `.mcp.json` snippet to paste into your agent's MCP config. The YouTrack app is an external connector: obtain its registry credential from the owner administration API, not from an in-core YouTrack token route.
 
 > **Upgrading from a pre-1.0.27 ZIP:** those packages declared `MAIN_MENU_ITEM`, so `Spec Service` appeared in the main left navigation. A current package declares no main-menu item. If the left navigation still shows it, reinstall the latest ZIP and confirm the app version on **Administration → Apps**; an old package is never silently accepted by `spec-stack-setup` (it fails with `app package is stale`).
 
@@ -164,9 +164,9 @@ After install, open **Administration → Integrations → Spec Service** (the ap
 
 The kernel exposes nine task-oriented MCP tools: eight bounded read-only tools and one transactional patch tool. The hosted registry adds service-owned operations on top — `spec_registry`, `spec_drift`, `spec_claim`, `spec_release`, `spec_branch`, and `spec_repo` (register or bind a project's specs repository, unbind it, probe a credential, list bindings) — exposed over the same MCP endpoint.
 
-A project must be registered in the registry before it can be read or written; the tool never serves an unregistered working tree as a substitute. Registration is one call, available to an owner verified by the operator's YouTrack: `spec_repo {"action":"register","project":"owner/project","repoUrl":"<git-url>","token":"<fine-grained-pat-with-contents-rw>"}`. It checks the project id against tenants, operator config and existing bindings — so an owned id cannot be taken over — seals the credential, queues the work and answers immediately; the repository clone runs in the background and reports its phase (`queued`, `probing`, `mirroring`, `materialising`, `active`, or `error` with the reason). Poll `spec_repo {"action":"status","project":"owner/project"}` for the phase, the elapsed time and the one next step; the registering login's scope widens as soon as the registration is queued, and nobody else sees the project until the operator adds it to a tenant. Repeating the same registration of the same repository and branch is a no-op, and a queued registration survives a service restart.
+A project must be registered in the registry before it can be read or written; the tool never serves an unregistered working tree as a substitute. Registration is one call, available to an owner principal: `spec_repo {"action":"register","project":"owner/project","repoUrl":"<git-url>","token":"<fine-grained-pat-with-contents-rw>"}`. It checks the project id against operator config and existing bindings — so an owned id cannot be taken over — seals the credential, queues the work and answers immediately; the repository clone runs in the background and reports its phase (`queued`, `probing`, `mirroring`, `materialising`, `active`, or `error` with the reason). Poll `spec_repo {"action":"status","project":"owner/project"}` for the phase, the elapsed time and the one next step; registration alone grants nobody access to the project — not even the registering login: an owner must grant the project to a principal before it can be read or written, and until then the project is known to the deployment but outside every scope. Repeating the same registration of the same repository and branch is a no-op, and a queued registration survives a service restart.
 
-An unregistered project never leaves the caller guessing: any refusal names the project, the projects the caller may use, and one `nextAction` that is that exact register call, and `mcp_preflight` answers for it too — `setup.code: "PROJECT_NOT_REGISTERED"`, `credential.repository: "not-bound"`, and the same command as the repair. A project that is configured but unbound gets the bind command instead.
+A project outside the caller's grant is a scope refusal, not evidence that it is unregistered: `PROJECT_NOT_ALLOWED` names only the caller's allowed projects and asks for a registry grant without requesting a repository token. `mcp_preflight` never treats that denial as readiness. For a known project it answers `setup.code: "PROJECT_SCOPE_REQUIRED"` with no action or command and `mutationReady: false`, and it does not open the project's corpus. Only an owner asking about a project absent from the registry and configuration gets `setup.code: "PROJECT_NOT_REGISTERED"` with the register action; a project the caller may use that is unbound gets the bind command.
 
 | Need | Tool | Variant |
 |---|---|---|

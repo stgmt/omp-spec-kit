@@ -110,6 +110,7 @@ export function parseBpmnDocument({ path, specSlug, text }) {
       name: node.attrs.name ?? null,
       flowSource: node.attrs.sourceRef ?? null,
       flowTarget: node.attrs.targetRef ?? null,
+      defaultFlow: node.attrs.default ?? null,
       condition: conditionNode ? allText(conditionNode).trim() || null : null,
       span,
     });

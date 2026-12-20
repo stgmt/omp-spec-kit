@@ -130,6 +130,8 @@ function rolePrefixPattern(role) {
       return "FR-[1-9][0-9]*";
     case "NON_FUNCTIONAL_REQUIREMENT":
       return "NFR-[A-Z][A-Z0-9-]*-[1-9][0-9]*";
+    case "REQUIREMENT":
+      return "R-[1-9][0-9]*";
     case "ACCEPTANCE_CRITERION":
       return "AC-(?:[1-9][0-9]*|NFR-[A-Z][A-Z0-9-]*-[1-9][0-9]*)\\.[1-9][0-9]*";
     case "DECISION":
@@ -154,6 +156,7 @@ const ROLE_STEMS = Object.freeze({
   RISK: "RISK-",
   FUNCTIONAL_REQUIREMENT: "FR-",
   NON_FUNCTIONAL_REQUIREMENT: "NFR-",
+  REQUIREMENT: "R-",
   ACCEPTANCE_CRITERION: "AC-",
   DECISION: "DEC-",
   TASK: "TASK-",

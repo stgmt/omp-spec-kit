@@ -96,11 +96,11 @@ async function setup(t, { sourceLink = false, userStories = oldStory } = {}) {
   const neighborCanonical = { "README.md": "# Neighbor\n\nStatus: DRAFT\n", "neighbor-user-stories.feature": "Feature: Stories\n", "neighbor-use-cases.feature": "Feature: Cases\n" };
   await seedSpecBranch(bare, { project, spec: "neighbor", files: sourceLink ? neighborCanonical : neighborLegacy });
   const configPath = path.join(base, "config.json");
-  const authUrl = authMock.url;
   await writeFile(configPath, JSON.stringify(authMock.config(project, bare)));
-  const env = { ...process.env, SPEC_REGISTRY_YT_URL: authUrl, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0" };
+  const env = { ...process.env };
   const start = () => startService({ configPath, cloneDir: path.join(base, "clone"), storeFile: path.join(base, "registry.db"), port: 0, identity, logger: () => {}, env });
   service = await start();
+  await authMock.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
   const ctx = { base, bare, sentinel, service, authCalls: authMock.calls, owner: authMock.owner, writer: authMock.writer };
   ctx.url = `http://127.0.0.1:${service.server.address().port}/mcp`;
   ctx.restart = async () => {
@@ -377,4 +377,3 @@ test("merge refuses an unrelated staged binding without modifying it", async (t)
   assert.equal(await readFile(filename, "utf8"), userBytes);
   assert.equal(await git(worktree.cwd, ["diff", "--cached", "--", ".spec-kit.json"]), staged);
 });
-

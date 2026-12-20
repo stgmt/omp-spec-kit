@@ -23,6 +23,82 @@ this skill is the canonical pattern, the specification owns the details.
    `<slug>-decisions.dmn` (DMN 1.3). Never write a `.dmn` scaffold stub: an
    XML document with a Markdown body is not a DMN document.
 
+## Canonical skeleton (start from this)
+
+Copy this shape before inventing XML — it parses cleanly, has complete DI, and
+its condition language is what `bpmnCoverage` verifies. Replace the placeholder
+ids/names/traces with your specification's ones (all `omp:trace` refs must be
+qualified `<slug>:<ID>`; add input/task ids as needed).
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:omp="https://omp.dev/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_<slug>" targetNamespace="https://github.com/stgmt/omp-spec-kit/<slug>">
+  <bpmn:process id="Process_1" name="<process name>" isExecutable="false">
+    <bpmn:startEvent id="Start_1" name="<start state>"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:exclusiveGateway id="Gateway_1" name="<question?>">
+      <bpmn:extensionElements>
+        <omp:trace ref="<slug>:FR-1" kind="REFS"/>
+        <omp:trace ref="<slug>:DMN-1" kind="REFS"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>F1</bpmn:incoming>
+      <bpmn:outgoing>F_yes</bpmn:outgoing>
+      <bpmn:outgoing>F_no</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="Task_1" name="<verb + object>"><bpmn:incoming>F_yes</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing></bpmn:task>
+    <bpmn:endEvent id="End_yes" name="<success state>"><bpmn:incoming>F2</bpmn:incoming></bpmn:endEvent>
+    <bpmn:endEvent id="End_no" name="<refusal state>"><bpmn:incoming>F_no</bpmn:incoming></bpmn:endEvent>
+    <bpmn:sequenceFlow id="F1" sourceRef="Start_1" targetRef="Gateway_1"/>
+    <bpmn:sequenceFlow id="F_yes" name="<yes>" sourceRef="Gateway_1" targetRef="Task_1">
+      <bpmn:extensionElements><omp:trace ref="<slug>:DMN-1#R1" kind="REFS"/></bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">input_a = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F_no" name="<no>" sourceRef="Gateway_1" targetRef="End_no">
+      <bpmn:extensionElements><omp:trace ref="<slug>:DMN-1#R2" kind="REFS"/></bpmn:extensionElements>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">input_a = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F2" sourceRef="Task_1" targetRef="End_yes"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_1"><bpmndi:BPMNPlane id="Plane_1" bpmnElement="Process_1">
+    <bpmndi:BPMNShape id="Start_1_di" bpmnElement="Start_1"><dc:Bounds x="60" y="100" width="36" height="36"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Gateway_1_di" bpmnElement="Gateway_1"><dc:Bounds x="160" y="95" width="50" height="50"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Task_1_di" bpmnElement="Task_1"><dc:Bounds x="300" y="100" width="120" height="80"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="End_yes_di" bpmnElement="End_yes"><dc:Bounds x="480" y="120" width="36" height="36"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="End_no_di" bpmnElement="End_no"><dc:Bounds x="320" y="200" width="36" height="36"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1"><di:waypoint x="96" y="118"/><di:waypoint x="160" y="120"/></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_yes_di" bpmnElement="F_yes"><di:waypoint x="210" y="130"/><di:waypoint x="300" y="140"/></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_no_di" bpmnElement="F_no"><di:waypoint x="185" y="145"/><di:waypoint x="338" y="218"/></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2"><di:waypoint x="420" y="140"/><di:waypoint x="480" y="138"/></bpmndi:BPMNEdge>
+  </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+</bpmn:definitions>
+```
+
+The matching minimal DMN table (one boolean input, FIRST, two rows; the
+`<inputExpression><text>` shape and the unprefixed `text` under `<inputEntry>`
+/ `<outputEntry>` are required by the parser):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:omp="https://omp.dev/bpmn" id="Definitions_<slug>" name="<decisions name>" targetNamespace="https://github.com/stgmt/omp-spec-kit/<slug>">
+  <decision id="Decision_1" name="<question?>">
+    <extensionElements><omp:trace ref="<slug>:FR-1" kind="COVERS"/></extensionElements>
+    <decisionTable id="Table_1" hitPolicy="FIRST">
+      <input id="I1" label="input_a"><inputExpression id="IE1" typeRef="boolean"><text>input_a</text></inputExpression></input>
+      <output id="O1" name="outcome" typeRef="string"/>
+      <rule id="Rule_1"><inputEntry id="R1a"><text>true</text></inputEntry><outputEntry id="R1o"><text>"accepted"</text></outputEntry></rule>
+      <rule id="Rule_2"><inputEntry id="R2a"><text>false</text></inputEntry><outputEntry id="R2o"><text>"rejected"</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>
+```
+
+For a fragment edit use `spec_patch` operation `{ "kind": "replace_in_document",
+"document": "<slug>-process.bpmn", "oldText": "<exact fragment>", "newText":
+"<replacement>" }` (optionally `"replaceAll": true`) instead of resending the
+whole XML; `oldText` must be unique unless `replaceAll` is set. Preview reports
+`bpmnCoverage` findings whenever the specification declares `Process-Model:
+required` and the patch touches its BPMN/DMN or README, so fix errors before
+applying.
+
 ## BPMN authoring rules
 
 3. **Stable IDs, never labels as identity.** Every flow node, sequence flow,
@@ -74,9 +150,14 @@ this skill is the canonical pattern, the specification owns the details.
     - DMN does not replace the gateway: the gateway asks the question, the
       attached table is the complete list of answers with their conditions;
     - each conditional outgoing flow traces to the row(s) that select it
-      (`DMN-<n>#R<k>`), and its condition states the row's input facts in
-      words («ссылки разрешаются и DI полная»), so flow, row, and table say
-      the same thing in the same terms;
+      (`DMN-<n>#R<k>`), and its condition states the row's input facts as
+      **boolean assignments over the DMN input names** — `principal_active =
+      false`, `principal_active = true and token_valid = false` (conjunction
+      with `and`; `true`/`false` literals; use `not input` or `input != true`
+      for negation). `bpmnCoverage` derives the selected row from that
+      condition (FIRST/UNIQUE) and reports `DMN_FLOW_ROW_MISMATCH` or
+      `DMN_FLOW_CONDITION_UNVERIFIABLE` when the condition is prose or picks
+      another row, so flow, row and table say the same thing in the same terms;
     - **no `businessRuleTask` in descriptive models.** A preceding
       calculation node blurs the choice point and adds a step nobody
       executes. Use a `businessRuleTask` only when the model becomes
@@ -159,5 +240,6 @@ this skill is the canonical pattern, the specification owns the details.
     parameter prose that belongs in the schema;
     the model reads in the viewer with badges on linked elements.
     Use `spec_inspect` checks (`validation`, opt-in `bpmnCoverage` when the
-    specification declares the model required) and report diagnostics as
-    returned instead of upgrading them into health claims.
+    specification declares the model required; the same coverage findings are
+    surfaced by a `spec_patch` preview that touches BPMN/DMN or README) and
+    report diagnostics as returned instead of upgrading them into health claims.

@@ -43,7 +43,7 @@ function catalogSlugs(catalogEnvelope) {
 export async function buildRegistryIndex({ mounts, claims, ledger, scope }) {
   const requestScope = requireScope(scope, "buildRegistryIndex");
   const indexProjects = [];
-  // The index is built for exactly the caller's projects: another tenant's
+  // The index is built for exactly the caller's projects: another principal's
   // repository is never mounted, fetched or counted as a side effect.
   for (const projectId of requestScope.projects) {
     let root, service;

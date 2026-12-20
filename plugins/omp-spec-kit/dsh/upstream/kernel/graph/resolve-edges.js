@@ -103,6 +103,9 @@ export function resolveReference(ref, ctx) {
       to: toEndpoint.canonicalId,
       type: ref.requestedEdgeType,
       span: ref.span,
+      // Row identity of a DMN-row trace survives the reduction to the table
+      // node, so coverage checks can verify flow condition ↔ traced row.
+      ...(ref.dmnRow ? { dmnRow: ref.dmnRow } : {}),
     },
   };
 }

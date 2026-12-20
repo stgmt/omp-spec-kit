@@ -17,8 +17,12 @@
  *
  * `--project` is only needed for a repair: the audit reads the workspace
  * record `<workspace>/.omp-spec-kit/project.json` and never writes it.
+ * DSH is audit-only: its bundle installs through DSH itself and its MCP row
+ * resolves credentials from the DSH credential store, so the audit checks
+ * the installed bundle version per profile and that both
+ * OMP_SPEC_REGISTRY_* names are configured there (never their values).
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -31,7 +35,7 @@ import { inspectCopy } from "./install-stamp.mjs";
 import { installerArguments } from "./lib/installer-arguments.mjs";
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const HOSTS = Object.freeze(["omp", "claude", "codex", "opencode"]);
+const HOSTS = Object.freeze(["omp", "claude", "codex", "opencode", "dsh"]);
 const ENV_NAME = "OMP_SPEC_REGISTRY_TOKEN";
 const URL_ENV_NAME = "OMP_SPEC_REGISTRY_URL";
 const URL_ENV_REFERENCE = `\${${URL_ENV_NAME}}`;
@@ -142,6 +146,7 @@ export function auditCodexEntry(table, { url = null } = {}) {
 
 function hostPaths() {
   const ompHome = process.env.PI_CONFIG_DIR ? path.resolve(process.env.PI_CONFIG_DIR) : path.join(homedir(), ".omp");
+  const dshHome = process.env.DSH_HOME ? path.resolve(process.env.DSH_HOME) : path.join(homedir(), ".dsh");
   return {
     omp: {
       config: path.join(ompHome, "agent", "mcp.json"),
@@ -159,6 +164,11 @@ function hostPaths() {
     opencode: {
       config: path.join(homedir(), ".config", "opencode", "opencode.json"),
       copy: path.join(homedir(), ".config", "opencode", "plugins", "omp-spec-kit"),
+    },
+    dsh: {
+      home: dshHome,
+      profiles: path.join(dshHome, "profiles"),
+      credentials: path.join(dshHome, ".credentials.yaml"),
     },
   };
 }
@@ -256,7 +266,89 @@ function auditOpenCode({ paths, url }) {
   };
 }
 
-const AUDITS = { omp: auditOmp, claude: auditClaude, codex: auditCodex, opencode: auditOpenCode };
+/**
+ * The DSH credential store's named refs (`<DSH_HOME>/.credentials.yaml`).
+ * Values stay inside this process: callers may compare the URL but must
+ * never print or log a credential value.
+ */
+export function readDshRefs(file) {
+  if (!existsSync(file)) return null;
+  let text;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+  const lines = text.split(/\r?\n/u);
+  const start = lines.findIndex((line) => line.trim() === "refs:");
+  const refs = new Map();
+  if (start < 0) return refs;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const match = /^(\s+)([A-Za-z0-9_]+):[ \t]?(.*)$/u.exec(lines[index]);
+    if (!match) {
+      if (lines[index].trim() === "") continue;
+      break;
+    }
+    let value = match[3].trim();
+    if (value.length >= 2 && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))) {
+      value = value.slice(1, -1);
+    }
+    refs.set(match[2], value);
+  }
+  return refs;
+}
+
+/**
+ * DSH has no CLI installer: its bundle is installed through DSH itself into
+ * a profile, and its MCP row resolves `${credential:OMP_SPEC_REGISTRY_*}`.
+ * The audit therefore checks the installed bundle version per profile and
+ * that both credential names are configured — names only, never values.
+ */
+export function auditDsh({ paths, url }) {
+  const problems = [];
+  let profileNames = [];
+  try {
+    profileNames = readdirSync(paths.dsh.profiles, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    profileNames = [];
+  }
+  const candidates = [];
+  for (const profile of profileNames) {
+    const root = path.join(paths.dsh.profiles, profile, "node_modules", "omp-spec-kit");
+    const pkg = readJson(path.join(root, "package.json")) ?? readJson(path.join(root, "plugins", "omp-spec-kit", "package.json"));
+    if (pkg && typeof pkg.version === "string") candidates.push({ profile, version: pkg.version });
+  }
+  const current = candidates.find((candidate) => candidate.version === PLUGIN_VERSION) ?? null;
+  if (candidates.length === 0) {
+    problems.push(`omp-spec-kit bundle is not installed in any DSH profile under ${paths.dsh.profiles}`);
+  } else if (current === null) {
+    problems.push(`installed bundle is stale (${candidates.map((candidate) => `${candidate.profile}: ${candidate.version}`).join(", ")}; repo ${PLUGIN_VERSION})`);
+  }
+  const refs = readDshRefs(paths.dsh.credentials);
+  if (refs === null) {
+    problems.push(`DSH credential store not found (${paths.dsh.credentials})`);
+  } else {
+    if (!refs.has(URL_ENV_NAME)) problems.push(`${URL_ENV_NAME} is not configured in the DSH credential store`);
+    if (!refs.has(ENV_NAME)) problems.push(`${ENV_NAME} is not configured in the DSH credential store`);
+    const credentialUrl = refs.get(URL_ENV_NAME);
+    if (url !== null && url !== undefined && typeof credentialUrl === "string" && credentialUrl !== "" && credentialUrl !== url) {
+      problems.push(`${URL_ENV_NAME} is ${JSON.stringify(credentialUrl)}, expected ${JSON.stringify(url)}`);
+    }
+  }
+  return {
+    host: "dsh",
+    configPath: existsSync(paths.dsh.credentials) ? paths.dsh.credentials : paths.dsh.profiles,
+    problems,
+    version: current?.version ?? candidates[0]?.version ?? null,
+    versionOk: current !== null,
+    note: candidates.length === 0 ? "install via DSH Plugins (github:stgmt/omp-spec-kit, path:plugins/omp-spec-kit)" : null,
+  };
+}
+
+const AUDITS = { omp: auditOmp, claude: auditClaude, codex: auditCodex, opencode: auditOpenCode, dsh: auditDsh };
 
 function resolveProject(options) {
   if (options.project !== null) return options.project;
@@ -334,7 +426,7 @@ export async function probeRegistry(url, token) {
       signal: AbortSignal.timeout(15000),
     });
     if (response.status === 401 || response.status === 403) {
-      return { ok: false, detail: `HTTP ${response.status}: the registry rejects this token` };
+      return { ok: false, detail: `HTTP ${response.status}: the registry rejects this token — ask the registry owner to issue or rotate a token for your principal (POST /access/tokens; docs/registry-access.md#owner-administration-api)` };
     }
     if (!response.ok) return { ok: false, detail: `HTTP ${response.status}` };
     const text = await response.text();
@@ -381,7 +473,7 @@ export function resolveTokens(env = process.env, platform = process.platform) {
 }
 
 async function probeWithFallback(url, candidates) {
-  if (candidates.length === 0) return { ok: false, detail: "no token in the environment" };
+  if (candidates.length === 0) return { ok: false, detail: "no token in the environment — ask the registry owner for a registry token and set OMP_SPEC_REGISTRY_TOKEN (docs/registry-access.md#owner-administration-api)" };
   let last = null;
   for (const candidate of candidates) {
     const result = await probeRegistry(url, candidate.token);
@@ -406,6 +498,8 @@ function discoverUrl(paths) {
   }
   const claude = readJson(paths.claude.homeConfig)?.mcpServers?.["omp-spec-kit"]?.url;
   if (typeof claude === "string") return { url: claude, source: path.basename(paths.claude.homeConfig) };
+  const dshUrl = readDshRefs(paths.dsh.credentials)?.get(URL_ENV_NAME);
+  if (typeof dshUrl === "string" && dshUrl !== "") return { url: dshUrl, source: path.basename(paths.dsh.credentials) };
   return null;
 }
 
@@ -428,7 +522,11 @@ export async function run(argv, env = process.env, out = console.log) {
     if (!options.fix) continue;
     const audit = AUDITS[host]({ paths, url });
     if (audit.problems.length === 0 && audit.versionOk) continue;
-    const result = host === "claude" ? repairClaude({ url, project, workspace: options.workspace }) : repair(host, { url, project, workspace: options.workspace });
+    const result = host === "claude"
+      ? repairClaude({ url, project, workspace: options.workspace })
+      : host === "dsh"
+        ? { ok: false, detail: "DSH bundles install through DSH itself: Plugins > Add plugin (github:stgmt/omp-spec-kit, path:plugins/omp-spec-kit), then set OMP_SPEC_REGISTRY_URL/OMP_SPEC_REGISTRY_TOKEN in ~/.dsh/.credentials.yaml refs; the CLI audit cannot install DSH bundles" }
+        : repair(host, { url, project, workspace: options.workspace });
     repairs.push({ host, ...result });
   }
 

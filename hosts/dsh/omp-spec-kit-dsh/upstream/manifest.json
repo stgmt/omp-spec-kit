@@ -2,10 +2,10 @@
   "schema": "omp-spec-kit-dsh-upstream@1",
   "source": "omp-spec-kit",
   "generatedBy": "scripts/build-dsh-bundle.mjs",
-  "upstreamVersion": "4.0.7",
+  "upstreamVersion": "4.1.6",
   "files": {
     "adapters/tool-contracts.js": {
-      "sha256": "bb291069b8c09a3cb50c1ed6151227532916174b72f178077952afd50c5a98eb"
+      "sha256": "57e5a9250256476a5dc5ce563a621573b0981ebbc17d4687e9a142d917503fd7"
     },
     "authoring/elicitation-guard.js": {
       "sha256": "4c86660e730306356037b5afbbfc8a96fa7033a1d0f70ca0fc7e66de40b3061c"
@@ -32,13 +32,13 @@
       "sha256": "04c3778d0bcdaae9eccc277ef33004bf0012fdbe2357589452450481c1ec1687"
     },
     "kernel/graph/build.js": {
-      "sha256": "0e5de8ee02411fac2cd2b38078fd242db37c5f9ebe775914d1acc5e8babc7394"
+      "sha256": "6619fb3385fa39ff296899e2af36ac49864da27f5019d8820cd75417cd2d176e"
     },
     "kernel/graph/invariants.js": {
       "sha256": "bbcde11d9bad8c2d2a751a6a0c972d1aed4e9a64d028258181040d4cd03db04b"
     },
     "kernel/graph/resolve-edges.js": {
-      "sha256": "a55204d2f8646e5aa19ce63a935c2e514ee197fdd3f943bb98d087d3c8468d3e"
+      "sha256": "743eef1429cd709ac94fe85aefe1bdb461bbf04e29a400282926761585a5b05e"
     },
     "kernel/identity.js": {
       "sha256": "200b259400e5e89e41aadca8ad2cff9284d2edc5ae4fe6cf8cb2b0f2ec160985"
@@ -53,19 +53,19 @@
       "sha256": "dcf259789cdbc0f11abe7e11bdfdf1fa564a4a29e947d147d0edf785e9b58979"
     },
     "kernel/parsers/attributes.js": {
-      "sha256": "a6cf7e71326cf5601c922551dbbb88b236d69d06afd6ab1aa489dd4b533d579a"
+      "sha256": "55a04f8cae1eecf29b931418f555d858f5c2b6e386071c5af0ab92c6c442ccc1"
     },
     "kernel/parsers/bpmn.js": {
-      "sha256": "a09af7825643f1f7b519aae997b94e1e42822a9151162bd8e4b744680de161e4"
+      "sha256": "1ff3ad48fc0249dc91e865599ec1d39b8389b1a049094d0766e37e4603391c58"
     },
     "kernel/parsers/dmn.js": {
-      "sha256": "409bbdbffb916bff4cb882b92ab58e29694fb7ebb49cdb433b8cae17b7aa53b2"
+      "sha256": "1d3193ede58b293118217d6e9e7f09a6c795d5c6f752048fcd6919fd7a19eb83"
     },
     "kernel/parsers/gherkin.js": {
       "sha256": "c8e2da65fb1c649abe52c48c7b9ea7f768c1efbec24e96d3acc8d6a220734dd9"
     },
     "kernel/parsers/markdown.js": {
-      "sha256": "97ca5e12633f8652a257394e7054240ab3dc67ef0cb3df023120716d156b3aa1"
+      "sha256": "f8189206fda42d65c286edadf5eba009bae7ddc57facdd911a7596b1fc6b778b"
     },
     "kernel/parsers/md-blocks.js": {
       "sha256": "48227bd34638fb48443da3f6baaccec0ce67952f9ca014e4a0be660686710749"
@@ -95,7 +95,7 @@
       "sha256": "dbb6a1186fca653d985e0fe06f3db327d87e7075c0d1b7b17684346bf294fb07"
     },
     "kernel/types.js": {
-      "sha256": "3c0109161b7eb69fbee2dd85726071b0ea42b3ff0f913f2875675b63ffb42789"
+      "sha256": "8c79f35ee353f540bc146b35b8ce29ec13389ef68a09e0a5f9d95c537f149abb"
     },
     "kernel/vendor/gherkin.js": {
       "sha256": "66de0e711122980d067b1b2656864895ade1ab5a8f880549346d33c1669ebce0"

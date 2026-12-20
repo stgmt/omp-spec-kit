@@ -2,6 +2,60 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## 4.1.6 — 2026-12-20
+
+### Fixed
+- **A grant refusal is no longer diagnosed as a missing registration.** `PROJECT_NOT_ALLOWED` responses from catalog, status and other scoped reads no longer carry `causeCode: "PROJECT_NOT_REGISTERED"` or recommend `spec_repo register` with a repository token. A registry administrator can grant an existing project without a new token or re-registration.
+- **Owner preflight respects project grants.** Asking about a registered project outside the principal's allowed set returns `ok: true` with `setup.required: true`, `setup.code: "PROJECT_SCOPE_REQUIRED"`, no action or command, `credential.repository: "not-evaluated"` and `mutationReady: false`. It reports no binding identity, root, registration owner or corpus facts and never opens the project's service. Grants and revocations take effect on the next call with the same token. Registration guidance remains for a genuinely unknown project only.
+- **Release preflight no longer invokes removed YouTrack delivery scenarios.** The preflight script now runs the suites this repository still provides; the obsolete `test:delivery-live` command was removed with YouTrack core code in 4.1.0.
+
+## 4.1.5 — 2026-12-18
+
+### Changed
+- **BPMN/DMN authoring UX from live E2E.** `bpmn-process-authoring` now ships a canonical minimal BPMN + DMN skeleton (complete DI, qualified `omp:trace`, `inputExpression`/`entry` shapes) and states the boolean-literal condition format that `bpmnCoverage` verifies.
+- **Coverage findings in `spec_patch` preview.** A preview touching BPMN/DMN or README for a specification declaring `Process-Model: required` now includes `bpmnCoverage` findings instead of an empty `findings` list.
+- **Fragment edits for XML/tool documents.** `spec_patch` accepts operation `replace_in_document` (`oldText`, `newText`, optional `replaceAll`) so one XML fragment (trace, condition, geometry) can be changed without resending the entire BPMN/DMN document.
+- **Archive refusal fix hint is executable.** `INCOMPLETE_SPEC_GRAPH` now includes the caller's `project`, `requestId` and `dryRun: false` alongside `force: true`, so following the hint applies instead of previewing or failing.
+- **createSpec title is discoverable.** The `createSpec` variant description names the optional top-level `title` field.
+
+## 4.1.4 — 2026-12-18
+
+### Added
+- **Top-level requirements are graph entities.** `REQUIREMENTS.md` headings (`R-<n>`) now project to `REQUIREMENT` nodes (new entity kind, 20 kinds total), excluded from FR/NFR readiness counts, and `BPMN_TRACE` may now target `DECISION` and `REQUIREMENT` nodes — so process models can trace to design decisions and top-level requirements, not only to FR/NFR/AC/US/UC.
+
+## 4.1.3 — 2026-12-18
+
+### Added
+- **DMN row identity and trace verification in the kernel.** A trace to `DMN-<n>#R<row>` now preserves the row number on the graph edge (`dmnRow`), decision-table nodes carry their ordered rule inputs, and `bpmnCoverage` derives the rule a flow condition selects (boolean-literal conjunctions over the table inputs, FIRST/UNIQUE semantics) and reports `DMN_FLOW_ROW_MISMATCH` / `DMN_FLOW_CONDITION_UNVERIFIABLE` instead of trusting the trace blindly.
+- **DMN traces are projected.** `omp:trace` extension elements on a DMN decision or rule become `BPMN_TRACE` edges from the decision-table node (row-scoped where they sit on a rule), so DMN can trace back to requirements like BPMN elements do.
+- **Gateway condition coverage.** At `Process-Model: required`, an exclusive gateway with multiple outgoing flows where a flow has neither a condition nor the gateway's default flow now yields `BPMN_GATEWAY_CONDITIONS_MISSING` instead of passing vacuously.
+
+### Changed
+- **Code aligned to the spec's access model.** Registering a project no longer widens the registrar's scope (owner grants are the only scope source); token rows no longer store role/project snapshots (legacy columns are seeded into principals once, then dropped); the bootstrap principal is always `owner` (a non-owner `SPEC_REGISTRY_BOOTSTRAP_ROLE` now fails startup); MCP role refusals return `FORBIDDEN_ROLE` instead of `INVALID_REQUEST` so agents can tell "no permission" from "malformed request".
+- **`hosts:audit` covers DSH.** The audit now reports the DSH bundle version installed per profile and whether `OMP_SPEC_REGISTRY_URL`/`OMP_SPEC_REGISTRY_TOKEN` are configured in the DSH credential store (names only, never values); `--fix` explains the in-DSH install/credential steps it cannot perform from the CLI.
+
+## 4.1.2 — 2026-12-17
+
+### Fixed
+- **DSH sessions now receive setup guidance in context.** The DSH session layer previously wrote missing-credential and MCP-row problems only to the host log, so an agent in DSH whose registry connection failed had no spec tools and no explanation. It now injects a deduplicated `SPEC_SETUP_REQUIRED` message naming the missing DSH credential-store keys (`OMP_SPEC_REGISTRY_URL`, `OMP_SPEC_REGISTRY_TOKEN`), the owner token-issue/rotate procedure and the restart + `/spec-kit-doctor` steps — matching the session-start warnings the other hosts already deliver.
+
+## 4.1.1 — 2026-12-16
+
+### Changed
+- **Actionable missing-token guidance for agents and hosts.** Registry authentication failures now include a structured `nextAction` pointing the caller to the registry owner's principal/token administration API and the host environment variable; session warnings, DSH `/spec-kit-doctor` and the host installers name the missing variable and the same procedure. Stale instructions to obtain a token from the removed YouTrack Spec Service onboarding page were replaced with the registry-issued token flow.
+
+## 4.1.0 — 2026-12-16
+
+### Added
+- **Registry-owned principals and grants.** Registry access now stores principals (`login`, role, project scopes, revocation) and binds each bearer token to its principal. A token inherits the principal's current role and scopes; changing a grant applies immediately, revoking a principal cascades to every token it holds, and rotating a token issues a replacement while revoking the old id atomically. Owner-only administration exposes `/access/principals` (create/update/list/revoke) and `/access/tokens` (issue/list/revoke/rotate); every mutation is audited with actor, operation and target, never with the clear token.
+- **SQLite is required for registry access.** The service fails closed when `node:sqlite`/the SQLite store is unavailable and never falls back to JSONL for authentication. Existing SQLite token rows are migrated in place by seeding one principal per login from the newest token.
+
+### Removed
+- **YouTrack authentication, IdP, onboarding and projection code from the registry core.** The legacy `auth.mode: "youtrack"` provider, `/idp/*`, `/onboarding/token`, `/local/token` and projection routes, YouTrack-bound tables, `tenants`/`idpPolicy` configuration and tracker projection hooks were removed. Registry configuration accepts only `auth.mode: "registry"`; YouTrack remains an external optional connector. Registry startup, authentication, reads, writes and publication make no YouTrack calls.
+
+### Changed
+- Bootstrap env semantics: a revoked or expired bootstrap token is not revived by the same value, a new value rotates the bootstrap record, removing the env revokes only the bootstrap token, and the service refuses to start without a usable token. Registry docs, examples, compose and CI workflows were updated for registry-only deployment.
+
 ## 4.0.7 — 2026-12-11
 
 ### Added

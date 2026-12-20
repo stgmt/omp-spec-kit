@@ -423,6 +423,67 @@ function runArchivalProof(graph, args) {
 }
 
 /**
+ * Parse a sequence-flow condition as a conjunction of boolean literals over
+ * the given DMN input names (`name`, `not name`, `name = true|false`,
+ * `name != true|false`). Returns a Map name->boolean, or null when the
+ * condition is not exactly that form.
+ */
+function parseBoolCondition(condition, inputs) {
+  if (typeof condition !== "string" || condition.trim() === "") return null;
+  const known = new Set(inputs);
+  const assignment = new Map();
+  for (const rawPart of condition.split(/\s+and\s+/iu)) {
+    const part = rawPart.trim().replace(/^\(|\)$/gu, "").trim();
+    let name = null;
+    let value = null;
+    let match = /^not\s+([A-Za-z_][\w.]*)$/u.exec(part);
+    if (match) {
+      name = match[1];
+      value = false;
+    } else if ((match = /^([A-Za-z_][\w.]*)\s*(==|!=|=)\s*(true|false)$/iu.exec(part))) {
+      name = match[1];
+      value = match[3].toLowerCase() === "true";
+      if (match[2] === "!=") value = !value;
+    } else if ((match = /^([A-Za-z_][\w.]*)$/u.exec(part))) {
+      name = match[1];
+      value = true;
+    } else {
+      return null;
+    }
+    if (!known.has(name)) return null;
+    if (assignment.has(name) && assignment.get(name) !== value) return null;
+    assignment.set(name, value);
+  }
+  return assignment.size > 0 ? assignment : null;
+}
+
+/**
+ * Derive the DMN rule a boolean assignment selects: the first matching rule
+ * under FIRST, the unique matching rule under UNIQUE, null otherwise.
+ * Rule entries "-" or empty match any assignment for that input.
+ */
+function deriveDmnRow(table, assignment) {
+  const inputs = table.attributes?.inputs ?? [];
+  const ruleInputs = table.attributes?.ruleInputs ?? [];
+  const matches = [];
+  ruleInputs.forEach((when, index) => {
+    const ok = inputs.every((input, position) => {
+      if (!assignment.has(input)) return true;
+      const entry = String(when?.[position] ?? "").trim().toLowerCase();
+      if (entry === "" || entry === "-") return true;
+      if (entry === "true") return assignment.get(input) === true;
+      if (entry === "false") return assignment.get(input) === false;
+      return false;
+    });
+    if (ok) matches.push(index + 1);
+  });
+  const policy = String(table.attributes?.hitPolicy ?? "UNIQUE").toUpperCase();
+  if (policy === "FIRST") return matches[0] ?? null;
+  if (policy === "UNIQUE") return matches.length === 1 ? matches[0] : null;
+  return null;
+}
+
+/**
  * Opt-in BPMN coverage declaration check (FR-7): reads the `Process-Model:`
  * line from README text supplied by the adapter and reports declaration,
  * document, geometry, and DMN-attachment findings from the graph. This
@@ -489,6 +550,14 @@ export function bpmnCoverage(graph, spec, readmeText) {
     for (const gateway of gateways) {
       const outgoing = flows.filter((flow) => flow.attributes?.flowSource === gateway.localId);
       const conditional = outgoing.filter((flow) => typeof flow.attributes?.condition === "string" && flow.attributes.condition.trim() !== "");
+      const exclusive = /exclusiveGateway$/u.test(gateway.attributes?.elementType ?? "");
+      if (exclusive && outgoing.length >= 2) {
+        const defaultFlow = gateway.attributes?.defaultFlow ?? null;
+        const uncovered = outgoing.filter((flow) => !conditional.includes(flow) && flow.localId !== defaultFlow);
+        if (uncovered.length > 0) {
+          push("BPMN_GATEWAY_CONDITIONS_MISSING", severity, `gateway ${gateway.localId} has flows without conditions: ${uncovered.map((flow) => flow.localId).join(", ")}`, gateway.canonicalId);
+        }
+      }
       if (outgoing.length < 2 || conditional.length === 0) continue;
       const gatewayBound = boundToTable(gateway.canonicalId);
       const unbound = conditional.filter((flow) => !boundToTable(flow.canonicalId));
@@ -500,6 +569,28 @@ export function bpmnCoverage(graph, spec, readmeText) {
           ...unbound.map((flow) => `flow ${flow.localId}`),
         ].join(", ");
         push("DMN_FLOW_UNBOUND", severity, `partial DMN attachment for gateway ${gateway.localId}: missing row trace on ${missing}`, gateway.canonicalId);
+      }
+    }
+
+    // Row identity: a flow traced to DMN-<n>#R<row> must derive exactly that
+    // row from its condition over the table inputs. Tables without inputs
+    // carry no derivable assignment and are skipped.
+    const nodeByCanonicalId = new Map((graph.nodes ?? []).map((node) => [node.canonicalId, node]));
+    for (const flow of flows) {
+      const rowEdges = (graph.edges ?? []).filter((edge) =>
+        edge.type === "BPMN_TRACE" && edge.from === flow.canonicalId && typeof edge.dmnRow === "number");
+      for (const edge of rowEdges) {
+        const table = nodeByCanonicalId.get(edge.to);
+        if (!table || table.kind !== "DECISION_TABLE") continue;
+        const inputs = table.attributes?.inputs ?? [];
+        if (inputs.length === 0) continue;
+        const assignment = parseBoolCondition(flow.attributes?.condition, inputs);
+        const derived = assignment === null ? null : deriveDmnRow(table, assignment);
+        if (derived === null) {
+          push("DMN_FLOW_CONDITION_UNVERIFIABLE", severity, `flow ${flow.localId} traces ${table.localId}#R${edge.dmnRow} but its condition is not a verifiable boolean assignment over the table inputs`, flow.canonicalId);
+        } else if (derived !== edge.dmnRow) {
+          push("DMN_FLOW_ROW_MISMATCH", severity, `flow ${flow.localId} traces ${table.localId}#R${edge.dmnRow} but its condition derives R${derived}`, flow.canonicalId);
+        }
       }
     }
   }

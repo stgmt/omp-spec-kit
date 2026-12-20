@@ -59,7 +59,6 @@ export async function setupScopedService({ projects = ["stgmt/alpha", "stgmt/bet
   config.bindings = projects
     .filter((project) => !unbound.includes(project))
     .map((project) => ({ project, repoUrl: repos[project].bare }));
-  if (tenants) config.tenants = tenants;
   config.repoPolicy = { allowedHosts: ["file"] };
   const configPath = path.join(base, "projects.json");
   await writeFile(configPath, JSON.stringify(config, null, 2));
@@ -76,6 +75,7 @@ export async function setupScopedService({ projects = ["stgmt/alpha", "stgmt/bet
   servers.push(service.server);
   services.push(service);
   const api = `http://127.0.0.1:${service.server.address().port}`;
+  await fixture.activateService({ api, projects, tenants });
   return {
     fixture,
     repos,

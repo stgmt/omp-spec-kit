@@ -177,6 +177,7 @@ describe("OpenCode setup reporter", () => {
       await plugin["chat.message"]({ sessionID: "s" }, first);
       assert.equal(first.parts.length, 1);
       assert.match(first.parts[0].text, /SPEC_SETUP_REQUIRED/u);
+      assert.match(first.parts[0].text, /registry owner/u);
       const second = { parts: [] };
       await plugin["chat.message"]({ sessionID: "s" }, second);
       assert.equal(second.parts.length, 0, "the warning is emitted once per session");
@@ -218,9 +219,18 @@ describe("OpenCode setup reporter", () => {
       writeUserConfig({ repositories: { "github.com/demo/foo": { project: "demo/foo" } } }, {
         env: process.env, platform: process.platform, home,
       });
+      const boundWithoutToken = { parts: [] };
+      await (await OmpSpecKitSetup({ directory, home }))["chat.message"]({ sessionID: "s" }, boundWithoutToken);
+      assert.equal(boundWithoutToken.parts.length, 1);
+      assert.match(boundWithoutToken.parts[0].text, /OMP_SPEC_REGISTRY_TOKEN is not set/u);
+      assert.match(boundWithoutToken.parts[0].text, /registry owner/u);
+      const previousToken = process.env.OMP_SPEC_REGISTRY_TOKEN;
+      process.env.OMP_SPEC_REGISTRY_TOKEN = "not-a-real-token";
       const bound = { parts: [] };
       await (await OmpSpecKitSetup({ directory, home }))["chat.message"]({ sessionID: "s" }, bound);
       assert.equal(bound.parts.length, 0, "a bound workspace needs no setup message");
+      if (previousToken === undefined) delete process.env.OMP_SPEC_REGISTRY_TOKEN;
+      else process.env.OMP_SPEC_REGISTRY_TOKEN = previousToken;
     } finally {
       if (previousAppData === undefined) delete process.env.APPDATA;
       else process.env.APPDATA = previousAppData;

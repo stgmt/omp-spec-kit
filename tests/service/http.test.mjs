@@ -52,7 +52,9 @@ async function setup({ projects = ["stgmt/alpha"], unbound = [], extraSpecs = []
   const service = await startService({ configPath, storePath, cloneDir: path.join(base, "clone"), port: 0, identity: IDENTITY, logger: () => {} });
   servers.push(service.server);
   services.push(service);
-  return { fixture, service, bare, storePath, url: `http://127.0.0.1:${service.server.address().port}/mcp` };
+  const api = `http://127.0.0.1:${service.server.address().port}`;
+  await fixture.activateService({ api, projects });
+  return { fixture, service, bare, storePath, url: `${api}/mcp` };
 }
 
 async function rpc(url, body, token) {
@@ -84,7 +86,7 @@ function withoutProvenance(envelope) {
   return copy;
 }
 
-describe("POST /mcp — official SDK, stateless, YouTrack-verified callers", () => {
+describe("POST /mcp — official SDK, stateless, registry-verified callers", () => {
   it("serves tools/list and tools/call for a verified writer without an initialize handshake", async () => {
     const { fixture, url } = await setup();
     const token = await fixture.userToken("alice");
@@ -307,12 +309,12 @@ describe("POST /mcp — official SDK, stateless, YouTrack-verified callers", () 
     assert.equal(data.setup.required, false);
   });
 
-  it("refuses a user without tenant groups (live NO_SCOPES)", async () => {
+  it("refuses a caller without a registry token", async () => {
     const { fixture, url } = await setup();
     const daveToken = await fixture.userToken("dave");
     const response = await rpc(url, { jsonrpc: "2.0", id: 1, method: "tools/list" }, daveToken);
-    assert.equal(response.status, 403);
-    assert.match(response.json.error, /NO_SCOPES/);
+    assert.equal(response.status, 401);
+    assert.match(response.json.error, /MISSING_TOKEN/u);
   });
 
   it("filters tools/list by role (reader has no write tools)", async () => {

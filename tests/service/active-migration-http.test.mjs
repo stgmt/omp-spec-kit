@@ -75,10 +75,11 @@ async function setup(t) {
   await git(bare, ["-c", "user.name=spec-bot", "-c", "user.email=bot@example.invalid", "tag", "-a", `spec/${project}/${spec}/1.0.0`, oldHead, "-m", "old publication"]);
   const config = path.join(base, "config.json");
   await writeFile(config, JSON.stringify(auth.config(project, bare)));
-  const env = { ...process.env, SPEC_REGISTRY_YT_URL: auth.url, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0" };
+  const env = { ...process.env };
   const options = { configPath: config, cloneDir: path.join(base, "clone"), storeFile: path.join(base, "registry.db"), port: 0, identity, logger: () => {}, env };
   service = await startService(options);
   assert.equal(service.store.driver, "sqlite");
+  await auth.provision(`http://127.0.0.1:${service.server.address().port}`, [project]);
   service.store.insertLedgerIfAbsent({ specKey: `${project}/${spec}`, version: "1.0.0", digest: oldTree, commitSha: oldHead, repoUrl: bare, repoBranch: branch });
   const ctx = { base, bare, oldHead, oldTree, service, auth, options, url: `http://127.0.0.1:${service.server.address().port}/mcp` };
   ctx.stop = async () => {

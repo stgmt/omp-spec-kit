@@ -69,7 +69,6 @@ async function setup({ projects = ["stgmt/alpha"], tenants = null, extraSeed = n
   });
 
   const config = fixture.serviceConfigFor(bare, { projects });
-  if (tenants) config.tenants = tenants;
   config.repoPolicy = { allowedHosts: ["file"] };
   const configPath = path.join(base, "projects.json");
   await writeFile(configPath, JSON.stringify(config, null, 2));
@@ -87,6 +86,7 @@ async function setup({ projects = ["stgmt/alpha"], tenants = null, extraSeed = n
   servers.push(service.server);
   services.push(service);
   const api = `http://127.0.0.1:${service.server.address().port}`;
+  await fixture.activateService({ api, projects, tenants });
   return {
     fixture,
     service,
