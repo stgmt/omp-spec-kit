@@ -129,7 +129,8 @@ export async function callTool(url, token, name, args, headers = {}) {
         semanticReviewReceipt: _receipt, ...proposedMigration } = args;
       const reviewId = `${args.requestId ?? "migration"}-review`;
       const inspect = await callTool(url, token, "spec_patch", {
-        intent: "reviewSemantic", project: reviewProject, spec: reviewSpec, proposedMigration,
+        intent: "reviewSemantic", project: reviewProject, spec: reviewSpec,
+        ...(args.topic ? { topic: args.topic } : {}), proposedMigration,
         requestId: reviewId, reason: "Fixture owner inspects the exact proposed migration", dryRun: true,
       }, headers);
       const inspected = inspect.structuredContent;
@@ -138,19 +139,22 @@ export async function callTool(url, token, name, args, headers = {}) {
           id, sha256, decision: "accept", reason: "Fixture owner reviewed this exact proposed migration target",
         }));
         const recorded = await callTool(url, token, "spec_patch", {
-          intent: "reviewSemantic", project: reviewProject, spec: reviewSpec, proposedMigration,
+          intent: "reviewSemantic", project: reviewProject, spec: reviewSpec,
+          ...(args.topic ? { topic: args.topic } : {}), proposedMigration,
           requestId: reviewId, reason: "Fixture owner inspects the exact proposed migration", decisions, dryRun: false,
         }, headers);
         const receipt = recorded.structuredContent?.data?.semanticReviewReceipt;
         if (recorded.structuredContent?.data?.outcome === "REVIEW_RECORDED" && typeof receipt === "string") {
           const semantic = { semanticDecisions: decisions, semanticReviewReceipt: receipt };
+          if (cacheKey !== null) guidedRequests.set(cacheKey, { ...(guidedRequests.get(cacheKey) ?? {}), ...semantic });
           result = await callTool(url, token, name, { ...args, ...semantic }, headers);
-          if (cacheKey !== null && result.structuredContent?.data?.outcome === "APPLIED") {
-            guidedRequests.set(cacheKey, { ...(guidedRequests.get(cacheKey) ?? {}), ...semantic });
-          }
         }
       }
-    } catch { /* Keep the original refusal if review is not available. */ }
+    } catch (error) {
+      // Application refusals arrive as envelopes; thrown errors here are
+      // transport/client failures (for example a crashed server process).
+      throw error;
+    }
   }
   // Upstream service tests predate instruction delivery. Exercise the real
   // guided client flow (preview, receipts, apply) whenever the server asks
