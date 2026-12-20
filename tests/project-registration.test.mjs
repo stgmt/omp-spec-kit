@@ -104,23 +104,25 @@ async function rejection(promise) {
 }
 
 describe("project refusals name the way out", () => {
-  it("PROJECT_NOT_ALLOWED carries the allowed set and one registration action", () => {
+  it("PROJECT_NOT_ALLOWED carries the allowed set without mistaking a grant denial for an unregistered project", () => {
     const scope = new RequestScope({ projects: ["acme/existing"] });
     const decision = scope.resolve({ explicitProject: "acme/unknown" });
     assert.equal(decision.error.code, "PROJECT_NOT_ALLOWED");
     assert.deepEqual(decision.error.extra.candidates, ["acme/existing"]);
-    assert.equal(decision.error.extra.causeCode, "PROJECT_NOT_REGISTERED");
-    assert.match(decision.error.extra.nextAction, /"action":"register"/u);
-    assert.match(decision.error.extra.nextAction, /acme\/unknown/u);
+    assert.equal(decision.error.extra.causeCode, undefined);
+    assert.doesNotMatch(decision.error.extra.nextAction, /register|bind|token|fine-grained/iu);
+    assert.match(decision.error.extra.nextAction, /project id/iu);
+    assert.match(decision.error.extra.nextAction, /administrator/iu);
     assert.match(decision.error.message, /allowed: acme\/existing/u);
   });
 
-  it("a caller with no project at all still learns how to register one", () => {
+  it("a caller with no project at all is sent to an administrator for a grant, not to self-registration", () => {
     const decision = new RequestScope({ projects: [] }).resolve({});
     assert.equal(decision.error.code, "PROJECT_REQUIRED");
     assert.deepEqual(decision.error.extra.candidates, []);
-    assert.equal(decision.error.extra.causeCode, "PROJECT_NOT_REGISTERED");
-    assert.match(decision.error.extra.nextAction, /"action":"register"/u);
+    assert.equal(decision.error.extra.causeCode, undefined);
+    assert.doesNotMatch(decision.error.extra.nextAction, /register|bind|token|fine-grained/iu);
+    assert.match(decision.error.extra.nextAction, /administrator/iu);
   });
 
   it("a listing is still allowed without a selected project", () => {
@@ -336,16 +338,19 @@ describe("dispatch: registration and diagnosis for an unknown project", () => {
     });
     assert.equal(result.envelope.ok, false);
     assert.equal(result.envelope.error.code, "PROJECT_NOT_ALLOWED");
-    assert.match(result.envelope.error.nextAction, /"action":"register"/u);
+    assert.doesNotMatch(result.envelope.error.nextAction, /"action":"register"/u);
+    assert.equal(result.envelope.error.causeCode, null);
   });
 
   it("preflight answers for an unregistered project when the caller is an owner", async () => {
     let seen = null;
+    let restricted = null;
     const dispatcher = createDispatcher({
       mounts: { requireConfigured: () => { throw new Error("preflight must not require a configuration"); } },
       wrappers: {
-        mcpPreflight: async ({ project }) => {
+        mcpPreflight: async ({ project, scopeRestricted }) => {
           seen = project;
+          restricted = scopeRestricted;
           return { envelope: { schemaVersion: "spec-kernel@2", requestId: null, operation: "mcpPreflight", ok: true, graph: null, page: null, data: { setup: { required: true } }, error: null, diagnostics: [], provenance: null } };
         },
       },
@@ -359,6 +364,28 @@ describe("dispatch: registration and diagnosis for an unknown project", () => {
     });
     assert.equal(result.envelope.ok, true);
     assert.equal(seen, "acme/widgets");
+    assert.equal(restricted, true, "the refusal is internal context, never an argument the caller can set");
+  });
+
+  it("never opens a service for a scope-restricted preflight, even without a diagnostic wrapper", async () => {
+    let opened = 0;
+    const dispatcher = createDispatcher({
+      mounts: {
+        serviceFor: () => { opened += 1; throw new Error("must not open a corpus outside the grant"); },
+        requireConfigured: () => { opened += 1; throw new Error("must not configure a project outside the grant"); },
+      },
+      serviceContracts: TOOL_CONTRACTS,
+    });
+    const owner = { role: "owner", scope: new RequestScope({ projects: ["stgmt/alpha"] }) };
+    const result = await dispatcher.callTool({
+      tool: "mcp_preflight",
+      args: { schemaVersion: "spec-kernel@2", project: "stgmt/beta" },
+      ctx: owner,
+    });
+    assert.equal(opened, 0);
+    assert.equal(result.envelope.ok, false);
+    assert.equal(result.envelope.error.code, "PROJECT_NOT_ALLOWED");
+    assert.doesNotMatch(JSON.stringify(result.envelope), /PROJECT_NOT_REGISTERED|"action":"register"|fine-grained-pat/u);
   });
 
   it("preflight still refuses an unknown project for a writer", async () => {
@@ -375,6 +402,8 @@ describe("dispatch: registration and diagnosis for an unknown project", () => {
     });
     assert.equal(result.envelope.ok, false);
     assert.equal(result.envelope.error.code, "PROJECT_NOT_ALLOWED");
+    assert.equal(result.envelope.error.causeCode, null);
+    assert.doesNotMatch(JSON.stringify(result.envelope), /PROJECT_NOT_REGISTERED|"action":"register"|fine-grained-pat/u);
   });
 
   it("the hosted transport never serves a corpus from a worktree path", async () => {

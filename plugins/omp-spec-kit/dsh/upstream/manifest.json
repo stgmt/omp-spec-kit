@@ -2,7 +2,7 @@
   "schema": "omp-spec-kit-dsh-upstream@1",
   "source": "omp-spec-kit",
   "generatedBy": "scripts/build-dsh-bundle.mjs",
-  "upstreamVersion": "4.2.0",
+  "upstreamVersion": "4.2.1",
   "files": {
     "adapters/tool-contracts.js": {
       "sha256": "47cdf714ad79b89ce9ece37505cfc6733f1a5c03159a98e24ffaa25760f5e405"

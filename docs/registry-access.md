@@ -12,6 +12,16 @@ Registry access requires the SQLite store. The JSONL store is a legacy/local fal
 - Registering a project grants **nobody** scope, including the registering login: the project becomes usable only after an owner creates or updates a principal grant naming it.
 - Issue, rotation, revocation and principal changes are owner-only and audited. Audit rows contain the actor, operation and result (target login/token id) and never the clear token.
 
+### Single-team deployment: `projectAccess: "all"`
+
+Per-project grants are the default for shared deployments. For a personal or trusted single-team server, set:
+
+```json
+{ "auth": { "mode": "registry", "projectAccess": "all" } }
+```
+
+Every valid, non-revoked token then sees every configured or self-registered project, including projects registered after startup. Its principal's stored `projects` list remains unchanged and is not consulted for project selection in this mode, so an agent does not need a GitHub PAT or a manual grant to open an already registered project. Authentication and roles still apply: missing, unknown, revoked or expired tokens are refused; readers cannot write; writers cannot use owner-only administrative routes or forced operations; unknown roles are refused. New repository registration and owner administration still require the appropriate role and credential. Omit `projectAccess` (or set `"grants"`) to keep per-project grants.
+
 ## First start
 
 Generate an owner bootstrap credential and pass it to the service. It is an operator-local secret, not a YouTrack token.
