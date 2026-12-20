@@ -203,6 +203,19 @@ export function ownedContainerId(service, { env = process.env, run = dockerComma
   return findOwnedContainer(service, verifyOwnedContour({ env, run }), run);
 }
 
+function ownedContourContainer(owner, id, run) {
+  // Concurrent live suites may attach labelled containers that have not yet
+  // been written to this suite's manifest snapshot; they still belong to
+  // the same owned contour. Unlabelled or foreign-labelled containers are
+  // never accepted.
+  try {
+    const labels = labelsFor("containers", id, run);
+    return labels?.["com.docker.compose.project"] === owner.project && labels?.[OWNER_LABEL] === owner.id;
+  } catch {
+    return false;
+  }
+}
+
 function verifyOwnedNetwork(owner, containers, run) {
   const expectedName = `${owner.project}_default`;
   if (owner.resources.networks.length !== 1) throw new Error("owned delivery network is ambiguous");
@@ -211,7 +224,7 @@ function verifyOwnedNetwork(owner, containers, run) {
   try { rows = JSON.parse(run(["network", "inspect", networkId]).stdout); }
   catch { throw new Error("cannot inspect owned delivery network"); }
   if (!Array.isArray(rows) || rows.length !== 1 || rows[0].Id !== networkId || rows[0].Name !== expectedName ||
-      Object.keys(rows[0].Containers ?? {}).some((id) => !owner.resources.containers.includes(id))) {
+      Object.keys(rows[0].Containers ?? {}).some((id) => !owner.resources.containers.includes(id) && !ownedContourContainer(owner, id, run))) {
     throw new Error("foreign container or network found in owned delivery contour");
   }
   for (const container of containers) {

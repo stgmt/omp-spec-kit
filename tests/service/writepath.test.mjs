@@ -734,6 +734,8 @@ describe("write path over POST /mcp (live-verified identity)", () => {
 
   it("surfaces a clone-index reset failure during a failed-push mirror landing", async () => {
     const { bare, cloneDir, url, tokens } = await setup();
+    const tasksPath = path.join(cloneDir, ".specs", "spec-kernel", "TASKS.md");
+    await writeFile(tasksPath, `${await readFile(tasksPath, "utf8")}\nOperator unstaged tail\n`);
     const parent = await realpath(path.dirname(bare));
     const target = await realpath(bare);
     assert.equal(path.relative(parent, target), "specs.git");
@@ -799,6 +801,8 @@ describe("write path over POST /mcp (live-verified identity)", () => {
 
   it("surfaces a soft-reset failure during a failed-push mirror landing", async () => {
     const { bare, cloneDir, url, tokens } = await setup();
+    const tasksPath = path.join(cloneDir, ".specs", "spec-kernel", "TASKS.md");
+    await writeFile(tasksPath, `${await readFile(tasksPath, "utf8")}\nOperator unstaged tail\n`);
     const parent = await realpath(path.dirname(bare));
     const target = await realpath(bare);
     assert.equal(path.relative(parent, target), "specs.git");
