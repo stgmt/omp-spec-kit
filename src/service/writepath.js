@@ -333,6 +333,15 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
         // state from the conflict checks below.
         mounts.serviceFor(project).forgetApplied?.(requestId);
       }
+      // The index belongs to the whole worktree, not to one specification.
+      // Refuse before staging or migrating anything when tracked, staged or
+      // untracked local changes are present in the managed checkout.
+      if (args.dryRun !== true && worktree !== null) {
+        const dirty = await worktree.git.run(["status", "--porcelain=v1", "-z", "--untracked-files=all"], { cwd: worktree.cwd });
+        if (dirty.stdout !== "") {
+          return { envelope: errorEnvelope("specPatch", requestId, "CONFLICT", "Spec branch worktree contains local changes; preserve and resolve them before writing", { causeCode: "SPEC_WORKTREE_DIRTY", specSlug: spec }) };
+        }
+      }
       if (args.dryRun === false && worktree && !migration && !semanticTransition && !bddTransition) {
         try {
           const scope = authorityScope({ project, spec, topic, worktree });

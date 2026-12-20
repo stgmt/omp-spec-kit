@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "5f4565d3ef01482add6e790eea35b9dbab81d72fc06b754feacd7b6eefcb2cd7",
+  "aggregateSha256": "274ec091d0ff85294c3f4fcbddbf2c8a351122e202996f82e34b1c54f4c8e2f9",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -1495,8 +1495,8 @@
     },
     {
       "path": "src/service/writepath.js",
-      "bytes": 115857,
-      "sha256": "5e25e4424a185cbe0bd657f78cf46aaa5ddaf593f9ac56a0d96eb412d6ccce93"
+      "bytes": 116543,
+      "sha256": "cad0fcb3057b8047fb9fbd7f2d7d96b668a4c0fef3ecb49bc9fe13ac8fba4f50"
     },
     {
       "path": "src/tools/endpoint-alloc.js",
