@@ -148,13 +148,13 @@
       "sha256": "66de0e711122980d067b1b2656864895ade1ab5a8f880549346d33c1669ebce0"
     },
     "upstream/kernel/vendor/markdown-it.js": {
-      "sha256": "6226981446e6e3611f1164fe3581af0fa6ebd99f3828b30ea3b89c5fdeaa75a1"
+      "sha256": "a2283e9347fcaaf3a61125b64531c85dcdfce9ac20937dc929e468b67054eb94"
     },
     "upstream/kernel/vendor/saxen.js": {
       "sha256": "b0e1e315f0f12426c0164e72b6a6ed8ed2f362729bf24abab62553ad365ed5e7"
     },
     "upstream/manifest.json": {
-      "sha256": "c056d8f62e7b4e4d03cd1fce26b6b932f656fbe3f34c94a118b8b58831b6380d"
+      "sha256": "0493e609d45605acf7d9d59dabe5b4e7eb4e3ba3ac51c63caf45a56a545b9efa"
     }
   }
 }

@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "65f72ca11b046bc970070e9732714f1b883593c14b81c9ca9baadb04027c9ad4",
+  "aggregateSha256": "4e374f4c1cbfb9fdbc207cb4aa0656e8dd54337cf2dce52585f03677cf4b9f84",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -141,7 +141,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/manifest.json",
       "bytes": 6692,
-      "sha256": "835bd595b0010ef22bd8fcd61165c9b98150bb8ea5f407fd7a0a64fefdd8d0d4"
+      "sha256": "4373282c4d2df8075aff8779feb5215be61a90494cc3586d62e6b6076bcc2b11"
     },
     {
       "path": "plugins/omp-spec-kit/dsh/skills/bpmn-process-authoring/SKILL.md",
@@ -336,7 +336,7 @@
     {
       "path": "plugins/omp-spec-kit/dsh/upstream/manifest.json",
       "bytes": 4374,
-      "sha256": "c056d8f62e7b4e4d03cd1fce26b6b932f656fbe3f34c94a118b8b58831b6380d"
+      "sha256": "0493e609d45605acf7d9d59dabe5b4e7eb4e3ba3ac51c63caf45a56a545b9efa"
     },
     {
       "path": "plugins/omp-spec-kit/hooks/hooks.json",
