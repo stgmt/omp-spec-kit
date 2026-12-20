@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "dac7c98b84d6fcd7851f26f84d6a97dfb048102ee9f1c68499d3bd2a46115303",
+  "aggregateSha256": "1d2d1cac8f9cf2a1c6bf810546577c0e6e3ba23b337d97a7656706b27333d7eb",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -3000,8 +3000,8 @@
     },
     {
       "path": "tests/service/authority-publish-transfer-edges.test.mjs",
-      "bytes": 15459,
-      "sha256": "1401fc74a9d1ef86f37e1a2bc7fb498364d14db8a3fcf8a83457fb0456411a79"
+      "bytes": 16749,
+      "sha256": "deb0117080cff008790d825fdc4bce1007d7f0ca8873dafeb5f11c120bf7bbf7"
     },
     {
       "path": "tests/service/combined-transfer-cancel-http.test.mjs",
@@ -3145,8 +3145,8 @@
     },
     {
       "path": "tests/service/semantic-active-transfer-cancel.test.mjs",
-      "bytes": 12212,
-      "sha256": "719bdcdd7e8fa20665abc996d5ac318f770895a600eed3dcbc2f85b13c27fe9b"
+      "bytes": 12477,
+      "sha256": "1ad8bb5b13e7a7d84f81f6a4bfb19868b214ddce99b47afdbef9bce95cdea49d"
     },
     {
       "path": "tests/service/semantic-authority-race.test.mjs",

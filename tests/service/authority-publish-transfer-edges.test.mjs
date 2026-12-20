@@ -6,6 +6,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { test } from "node:test";
 import { startService } from "../../src/service/index.js";
+import { GitClient } from "../../src/service/git.js";
 import { repositoryBindingId } from "../../src/service/migration-snapshot.js";
 import { withAuthorityRunnerLease } from "../../src/service/authority-runner.js";
 import { confirmSemanticReview, semanticAuthorityKey } from "../../src/service/semantic-authority.js";
@@ -126,8 +127,16 @@ test("held review is pending at MCP and cannot confirm against a different remot
   assert.equal(saved.value.state, "locked");
   assert.notEqual(saved.value.targetCommit, initialHead);
   const worktree = await service.mounts.worktreeFor(project, spec, { strict: true, preserveChanges: true });
+  const heldRunner = await service.store.getScopedAuthority("authority-runner", reservation.scope, reservation.key);
+  assert.equal(heldRunner.status, "present");
+  // Simulate the original server process having died after the held review
+  // was journaled: the lease is durably bound to its full Git operation.
+  const deadOwner = await service.store.compareAndSetScopedAuthority("authority-runner", reservation.scope, reservation.key,
+    heldRunner.digest, { ...heldRunner.value, pid: 0x7fffffff });
+  assert.equal(deadOwner.ok, true);
   const result = await withAuthorityRunnerLease({ store: service.store, scope: reservation.scope, requestHash: reservation.key,
-    ref: `refs/heads/spec-${spec}`, baseCommit: saved.value.baseCommit, targetCommit: saved.value.targetCommit },
+    ref: `refs/heads/spec-${spec}`, baseCommit: saved.value.baseCommit, targetCommit: saved.value.targetCommit,
+    targetTree: heldRunner.value.targetTree, targetKind: heldRunner.value.targetKind ?? "spec", tag: heldRunner.value.tag ?? null, worktree },
   (lease) => confirmSemanticReview({ store: service.store, project, spec, worktree, requestHash: reservation.key,
     reviewer: saved.value.reviewer, lease }));
   assert.equal(result.code, "SEMANTIC_REVIEW_REMOTE_MISMATCH", JSON.stringify(result));
@@ -153,9 +162,15 @@ test("transfer recovery refuses a different snapshot and only the original reque
   service.store.compareAndSetScopedAuthority = compare;
   assert.ok(["GIT_MERGE_FAILED", "AUTHORITY_RUNNER_UNAVAILABLE"].includes(stopped.error?.code), JSON.stringify(stopped));
   const worktree = await service.mounts.worktreeFor(project, spec, { strict: true, preserveChanges: true });
-  const target = await git(worktree.cwd, "rev-parse", "HEAD");
-  assert.notEqual(target, before);
   const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic: null };
+  // The runner journal retains the prepared merge commit even after the
+  // checkout is restored to base on interruption.
+  const runnerRow = service.store.db.prepare(`SELECT record_key FROM scoped_authority_records
+    WHERE kind='authority-runner' AND project=? AND spec=? AND topic=''`).get(project, spec);
+  assert.ok(runnerRow?.record_key, "the interrupted transfer must journal its runner");
+  const runner = await service.store.getScopedAuthority("authority-runner", scope, runnerRow.record_key);
+  const target = runner.value?.targetCommit ?? await git(worktree.cwd, "rev-parse", "HEAD");
+  assert.notEqual(target, before);
   const authorityBefore = await service.store.getScopedAuthority("semantic", scope, semanticAuthorityKey());
   for (const requestId of [undefined, "different-request"]) {
     const cancel = await call("spec_branch", { ...request, action: "cancelTransfer", requestId });
@@ -164,10 +179,10 @@ test("transfer recovery refuses a different snapshot and only the original reque
     assert.deepEqual(await service.store.getScopedAuthority("semantic", scope, semanticAuthorityKey()), authorityBefore);
     assert.equal(await git(bare, "rev-parse", `refs/heads/spec-${spec}`), before);
   }
-  const showBytes = worktree.git.showBytes.bind(worktree.git);
+  const showBytes = GitClient.prototype.showBytes;
   let injected = false;
-  worktree.git.showBytes = async (commit, file, options) => {
-    const bytes = await showBytes(commit, file, options);
+  GitClient.prototype.showBytes = async function (commit, file, options) {
+    const bytes = await showBytes.call(this, commit, file, options);
     if (commit === target && file === `.specs/${spec}/FR.md`) {
       injected = true;
       return Buffer.concat([bytes, Buffer.from("\nAn unreviewed snapshot change.\n")]);
@@ -176,7 +191,7 @@ test("transfer recovery refuses a different snapshot and only the original reque
   };
   let recovered;
   try { recovered = await call("spec_branch", request); }
-  finally { worktree.git.showBytes = showBytes; }
+  finally { GitClient.prototype.showBytes = showBytes; }
   assert.equal(injected, true, "the test must alter the reconstructed snapshot used by recovery");
   assert.equal(recovered.error?.code, "SEMANTIC_REVIEW_REQUIRED", JSON.stringify(recovered));
   assert.equal(await git(bare, "rev-parse", `refs/heads/spec-${spec}`), before);

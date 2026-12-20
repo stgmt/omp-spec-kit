@@ -94,13 +94,17 @@ test("ACTIVE transfer cancellation protects the tag, exact owner and unknown pus
   assert.ok(["GIT_MERGE_FAILED", "AUTHORITY_RUNNER_UNAVAILABLE"].includes(interrupted.error?.code), JSON.stringify(interrupted.error));
   service.store.compareAndSetScopedAuthority = scopedCas;
   const worktree = await service.mounts.worktreeFor(project, spec, { strict: true, preserveChanges: true });
-  const commit = (await exec("git", ["-C", worktree.cwd, "rev-parse", "HEAD"])).stdout.trim();
-  const message = (await exec("git", ["-C", worktree.cwd, "show", "-s", "--format=%B", commit])).stdout;
-  const requestHash = /^Spec-Semantic-Transfer-Request-Hash: ([a-f0-9]{64})$/mu.exec(message)?.[1];
-  assert.ok(requestHash);
+  // The authority runner journal, not the resettable checkout HEAD or a commit
+  // trailer, is the durable source of the exact transfer request identity.
+  const runnerRow = service.store.db.prepare(`SELECT record_key FROM scoped_authority_records
+    WHERE kind='authority-runner' AND project=? AND spec=? AND topic=''`).get(project, spec);
+  assert.ok(runnerRow?.record_key, "the interrupted transfer must persist its authority runner journal");
+  const requestHash = runnerRow.record_key;
   const scope = { project, repository: repositoryBindingId(worktree.repoUrl), spec, topic: null };
   const initialRunner = await service.store.getScopedAuthority("authority-runner", scope, requestHash);
   assert.equal(initialRunner.status, "present");
+  const commit = initialRunner.value.targetCommit;
+  assert.match(commit, /^[a-f0-9]{40,64}$/u);
   const publication = service.store.getPublicationReservation(`${project}/${spec}`, "2.0.0");
   assert.ok(publication);
   const authority = () => readSemanticReviewAuthority({ store: service.store, project, spec, topic: null, worktree: { ...worktree, head: baseCommit } });
