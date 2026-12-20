@@ -1,7 +1,7 @@
 {
   "schema": "omp-spec-kit-cucumber-source-inputs@1",
   "algorithm": "sha256(path NUL sha256 NUL bytes LF), paths code-point sorted",
-  "aggregateSha256": "c850c3894b42ba17194efb36c633e8be19e97d6cedb1ad800beb91dee3fd86b7",
+  "aggregateSha256": "5f4565d3ef01482add6e790eea35b9dbab81d72fc06b754feacd7b6eefcb2cd7",
   "entries": [
     {
       "path": ".claude-plugin/marketplace.json",
@@ -945,8 +945,8 @@
     },
     {
       "path": "src/authoring/proposals.js",
-      "bytes": 114678,
-      "sha256": "866ecf584557d91904c1cc01855aa283898ef5ef750ea71223001485139afb1e"
+      "bytes": 114639,
+      "sha256": "e38f456e1bce88f017e79bb4bdc9ab57fbeaf71113855c71879dd0fa64d283ce"
     },
     {
       "path": "src/authoring/proposed-migration-review.js",
@@ -965,8 +965,8 @@
     },
     {
       "path": "src/authoring/service.js",
-      "bytes": 36979,
-      "sha256": "7b384613ac7f1545968dc209144983ff2e9521851aa5fa8344ad1d97b76642eb"
+      "bytes": 36508,
+      "sha256": "351a7be9da24f2b3c3e02859814d9d2bc2e04b3854399b9daef39e00aeed9578"
     },
     {
       "path": "src/authoring/task-reference-links.js",
@@ -1580,8 +1580,8 @@
     },
     {
       "path": "tests/authoring-task-links-review.test.mjs",
-      "bytes": 13830,
-      "sha256": "20fda6f00ef9c727279f38cd5a6663863d0554201a222488a9af4d97142765da"
+      "bytes": 13783,
+      "sha256": "b4a8cdecc9d991379b919f8777ec20d66d0c72ad75e1087c5f65da8db881359c"
     },
     {
       "path": "tests/authoring-task-requirements.test.mjs",
@@ -2825,8 +2825,8 @@
     },
     {
       "path": "tests/kernel-bpmn-inspect.test.mjs",
-      "bytes": 20401,
-      "sha256": "9db963abbfc409f63abc812636e6eafb1cf4d1ab685c078c4967050b74a5ded9"
+      "bytes": 20406,
+      "sha256": "2de73d513bae29f578d231c158edb18ee728bd8c701ac1c06a952a681150be44"
     },
     {
       "path": "tests/kernel-bpmn.test.mjs",
@@ -2865,8 +2865,8 @@
     },
     {
       "path": "tests/kernel-qualified-trace.test.mjs",
-      "bytes": 8672,
-      "sha256": "f33b45933723041eabb7cd878de9ab3965633542e1808b39b669c4f226de91ff"
+      "bytes": 8677,
+      "sha256": "913a0886b5423c586588f03c28c86d20852f5af46d003cfdbea4c4cfdeb78a2a"
     },
     {
       "path": "tests/kernel-stale-local-ids.test.mjs",
@@ -2990,8 +2990,8 @@
     },
     {
       "path": "tests/service/active-migration-http.test.mjs",
-      "bytes": 33593,
-      "sha256": "5a832cc554080c99899888b25acfb5f39670e97b5f2482aaaf02b92f0f94eb4b"
+      "bytes": 36098,
+      "sha256": "e8d1f9f78d1ec35c398259f003153aebcbd1c3ae9418cdd50c610629567776bd"
     },
     {
       "path": "tests/service/archive-force-dispatch.test.mjs",
@@ -3080,8 +3080,8 @@
     },
     {
       "path": "tests/service/lib/scoped-service.mjs",
-      "bytes": 8840,
-      "sha256": "7955912c454454ea9dfb5ac4a38ca4344eee0ba50b5459d66a25a3810494ae87"
+      "bytes": 8987,
+      "sha256": "8eb588fc652a086f3956bf27ce16a8f1af713440c852c4a98c37b905604fa2e6"
     },
     {
       "path": "tests/service/lib/service-kernel-fixture.mjs",

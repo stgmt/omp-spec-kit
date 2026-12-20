@@ -8,7 +8,7 @@ import { parseBpmnDocument } from "../src/kernel/parsers/bpmn.js";
 import { bpmnCoverage } from "../src/kernel/query/extended.js";
 import { bpmnProcessTemplate } from "../src/authoring/bpmn-template.js";
 import { applyOperation, operationForFacade } from "../src/authoring/proposals.js";
-import { SpecPatchService } from "../src/authoring/service.js";
+import { SpecPatchService } from "./helpers/instruction-client.mjs";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
 import { TOOL_CONTRACTS, validateContractArguments } from "../src/adapters/tool-contracts.js";
 import { createSpecService } from "../src/adapters/query-service.js";

@@ -3,7 +3,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { SpecPatchService } from "../src/authoring/service.js";
+import { SpecPatchService } from "./helpers/instruction-client.mjs";
 import { applyOperation } from "../src/authoring/proposals.js";
 import { writeCoveredSpec } from "./helpers/approved-coverage-fixture.mjs";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
@@ -48,7 +48,7 @@ describe("task links and review state", () => {
       entity: "TASK-95",
       subject: "Задача со ссылкой",
       requirements: ["FR-1"],
-    }, { hostedCoverage: true, semanticGateBypass: true });
+    });
     assert.equal(result.ok, true, JSON.stringify(result.error ?? {}).slice(0, 300));
   });
 

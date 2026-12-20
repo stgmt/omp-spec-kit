@@ -126,6 +126,22 @@ async function reviewTopic(ctx, topic) {
   assert.equal(recorded.data?.outcome, "APPLIED", JSON.stringify(recorded));
 }
 
+async function reviewProposedMigration(ctx, args) {
+  const { intent: _intent, project: _project, spec: _spec, dryRun: _dryRun, expectedProposalHash: _hash,
+    instructionReceipts: _receipts, instructionPreview: _preview, clientContext: _client, semanticDecisions: _decisions,
+    semanticReviewReceipt: _reviewReceipt, ...proposedMigration } = args;
+  const request = { intent: "reviewSemantic", project, spec, ...(args.topic ? { topic: args.topic } : {}),
+    proposedMigration, reason: "Fixture owner inspects the exact proposed migration", dryRun: true,
+    requestId: `${args.requestId}-review` };
+  const inspected = await tool(ctx.url, ctx.auth.owner, "spec_patch", request);
+  assert.equal(inspected.data?.outcome, "PREVIEW", JSON.stringify(inspected));
+  const decisions = inspected.data.candidateReview.targets.map(({ id, sha256 }) => ({
+    id, sha256, decision: "accept", reason: "Fixture owner reviewed this exact proposed migration target" }));
+  const recorded = await tool(ctx.url, ctx.auth.owner, "spec_patch", { ...request, decisions, dryRun: false });
+  assert.equal(recorded.data?.outcome, "REVIEW_RECORDED", JSON.stringify(recorded));
+  return { semanticDecisions: decisions, semanticReviewReceipt: recorded.data.semanticReviewReceipt };
+}
+
 test("published ACTIVE migration requires owner and a free Version, atomically tags and records the new commit, and preserves old snapshot", async (t) => {
   const ctx = await setup(t);
   const missing = await tool(ctx.url, ctx.auth.owner, "spec_patch", { ...(await migration(ctx)), dryRun: true });
@@ -176,18 +192,17 @@ test("a competing version tag during atomic push leaves the published branch and
   assert.ok(local === null || local === oldTagObject, `owned temporary tag leaked locally: ${local}`);
 });
 
-// Pending adaptation: the automatic proposed-migration owner review now
-// precedes apply and must be split from the dirty-worktree refusal assertion.
-test.skip("migration refuses a dirty managed worktree without erasing the local edits", async (t) => {
+test("migration refuses a dirty managed worktree without erasing the local edits", async (t) => {
   const ctx = await setup(t);
   const args = await migration(ctx, "1.0.1");
   const preview = await tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, dryRun: true });
   assert.equal(preview.data?.outcome, "PREVIEW", JSON.stringify(preview));
+  const review = await reviewProposedMigration(ctx, args);
   const worktree = await ctx.service.mounts.worktreeFor(project, spec, { strict: true, preserveChanges: true });
   const readme = path.join(worktree.cwd, ".specs", spec, "README.md");
   const localText = "# Local unsaved work\n";
   await writeFile(readme, localText);
-  const result = await tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, dryRun: false, expectedProposalHash: preview.data.proposalHash });
+  const result = await tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, ...review, dryRun: false, expectedProposalHash: preview.data.proposalHash });
   assert.notEqual(result.data?.outcome, "APPLIED", JSON.stringify(result));
   assert.equal(await readFile(readme, "utf8"), localText);
   assert.equal(await git(ctx.bare, ["rev-parse", branch]), ctx.oldHead);
@@ -238,6 +253,7 @@ test("crash after durable reservation and before Git push resumes the same commi
   const args = await migration(ctx, "1.0.1");
   const preview = await tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, dryRun: true });
   assert.equal(preview.data?.outcome, "PREVIEW", JSON.stringify(preview));
+  const review = await reviewProposedMigration(ctx, args);
   const mirrorDir = (await ctx.service.mounts.ensureRepo(project, { fetch: false })).mirrorDir;
   await ctx.stop();
   const gitUrl = pathToFileURL(path.resolve("src/service/git.js")).href;
@@ -252,7 +268,7 @@ test("crash after durable reservation and before Git push resumes the same commi
   const port = Number(/READY:(\d+)/u.exec(ready)?.[1]);
   assert.ok(port, ready);
   ctx.url = `http://127.0.0.1:${port}/mcp`;
-  await assert.rejects(tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, dryRun: false, expectedProposalHash: preview.data.proposalHash }));
+  await assert.rejects(tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, ...review, dryRun: false, expectedProposalHash: preview.data.proposalHash }));
   const [exitCode] = await exited;
   assert.equal(exitCode, 42, childError);
   const store = await createStore({ file: ctx.options.storeFile });
@@ -267,7 +283,7 @@ test("crash after durable reservation and before Git push resumes the same commi
   await git(mirrorDir, ["gc", "--prune=now"]);
   assert.equal(await git(mirrorDir, ["rev-parse", `${pending.tagObject}^{}`]), pending.commitSha);
   await ctx.restart();
-  const replay = await tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, dryRun: false, expectedProposalHash: preview.data.proposalHash });
+  const replay = await tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, ...review, dryRun: false, expectedProposalHash: preview.data.proposalHash });
   assert.equal(replay.data?.outcome, "APPLIED", JSON.stringify(replay));
   assert.equal(await git(ctx.bare, ["rev-parse", branch]), pending.commitSha);
   assert.equal(await git(ctx.bare, ["rev-parse", tagRef("1.0.1")]), pending.tagObject);
@@ -276,13 +292,12 @@ test("crash after durable reservation and before Git push resumes the same commi
   await assert.rejects(git(mirrorDir, ["rev-parse", "--verify", protectedRef]));
 });
 
-// Pending adaptation: this fault point predates proposed-migration review and
-// is not hit by the reviewed-migration apply path.
-test.skip("crash after protecting the tag but before reservation safely resumes the same request", async (t) => {
+test("crash after protecting the tag but before reservation safely resumes the same request", async (t) => {
   const ctx = await setup(t);
   const args = await migration(ctx, "1.0.1");
   const preview = await tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, dryRun: true });
   assert.equal(preview.data?.outcome, "PREVIEW", JSON.stringify(preview));
+  const review = await reviewProposedMigration(ctx, args);
   const mirrorDir = (await ctx.service.mounts.ensureRepo(project, { fetch: false })).mirrorDir;
   await ctx.stop();
   const gitUrl = pathToFileURL(path.resolve("src/service/git.js")).href;
@@ -297,7 +312,7 @@ test.skip("crash after protecting the tag but before reservation safely resumes 
   const port = Number(/READY:(\d+)/u.exec(ready)?.[1]);
   assert.ok(port, ready);
   ctx.url = `http://127.0.0.1:${port}/mcp`;
-  await assert.rejects(tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, dryRun: false, expectedProposalHash: preview.data.proposalHash }));
+  await assert.rejects(tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, ...review, dryRun: false, expectedProposalHash: preview.data.proposalHash }));
   assert.equal((await exited)[0], 46, childError);
   const store = await createStore({ file: ctx.options.storeFile });
   assert.equal(store.getPublicationReservation(`${project}/${spec}`, "1.0.1"), null);
@@ -309,7 +324,7 @@ test.skip("crash after protecting the tag but before reservation safely resumes 
   await git(mirrorDir, ["gc", "--prune=now"]);
   assert.equal(await git(ctx.bare, ["rev-parse", branch]), ctx.oldHead);
   await ctx.restart();
-  const replay = await tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, dryRun: false, expectedProposalHash: preview.data.proposalHash });
+  const replay = await tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, ...review, dryRun: false, expectedProposalHash: preview.data.proposalHash });
   assert.equal(replay.data?.outcome, "APPLIED", JSON.stringify(replay));
   assert.equal(await git(ctx.bare, ["rev-parse", branch]), commit);
   assert.equal(await git(ctx.bare, ["rev-parse", tagRef("1.0.1")]), tagObject);
@@ -322,6 +337,7 @@ test("crash after atomic Git push recovers the ledger without a second commit or
   const args = await migration(ctx, "1.0.1");
   const preview = await tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, dryRun: true });
   assert.equal(preview.data?.outcome, "PREVIEW", JSON.stringify(preview));
+  const review = await reviewProposedMigration(ctx, args);
   await ctx.stop();
   const gitUrl = pathToFileURL(path.resolve("src/service/git.js")).href;
   const serviceUrl = pathToFileURL(path.resolve("src/service/index.js")).href;
@@ -335,7 +351,7 @@ test("crash after atomic Git push recovers the ledger without a second commit or
   const port = Number(/READY:(\d+)/u.exec(ready)?.[1]);
   assert.ok(port, ready);
   ctx.url = `http://127.0.0.1:${port}/mcp`;
-  await assert.rejects(tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, dryRun: false, expectedProposalHash: preview.data.proposalHash }));
+  await assert.rejects(tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, ...review, dryRun: false, expectedProposalHash: preview.data.proposalHash }));
   assert.equal((await exited)[0], 43, childError);
   const store = await createStore({ file: ctx.options.storeFile });
   const pending = store.getPublicationReservation(`${project}/${spec}`, "1.0.1");
@@ -345,7 +361,7 @@ test("crash after atomic Git push recovers the ledger without a second commit or
   assert.equal(await git(ctx.bare, ["rev-parse", branch]), pending.commitSha);
   assert.equal(await git(ctx.bare, ["rev-parse", tagRef("1.0.1")]), pending.tagObject);
   await ctx.restart();
-  const replay = await tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, dryRun: false, expectedProposalHash: preview.data.proposalHash });
+  const replay = await tool(ctx.url, ctx.auth.owner, "spec_patch", { ...args, ...review, dryRun: false, expectedProposalHash: preview.data.proposalHash });
   assert.equal(replay.data?.outcome, "APPLIED", JSON.stringify(replay));
   assert.equal(await git(ctx.bare, ["rev-parse", branch]), pending.commitSha);
   assert.equal(await git(ctx.bare, ["rev-parse", tagRef("1.0.1")]), pending.tagObject);
@@ -354,9 +370,7 @@ test("crash after atomic Git push recovers the ledger without a second commit or
 });
 
 for (const beforeReservation of [false, true]) {
-// Pending adaptation: ACTIVE merge recovery needs the reviewed-topic payload
-// carried across the child-process crash boundary.
-test.skip(beforeReservation ? "crash before ACTIVE merge reservation resumes the protected merge commit" : "crash before ACTIVE merge push resumes the reserved merge commit without losing the work branch", async (t) => {
+test(beforeReservation ? "crash before ACTIVE merge reservation resumes the protected merge commit" : "crash before ACTIVE merge push resumes the reserved merge commit without losing the work branch", async (t) => {
   const ctx = await setup(t);
   const topic = "recover-merge";
   const workBranch = `${branch}--${topic}`;
@@ -418,9 +432,7 @@ test.skip(beforeReservation ? "crash before ACTIVE merge reservation resumes the
 });
 }
 
-// Pending adaptation: ACTIVE merge recovery needs the reviewed-topic payload
-// carried across the child-process crash boundary.
-test.skip("crash after ACTIVE merge push recovers its ledger and safely removes the merged work branch", async (t) => {
+test("crash after ACTIVE merge push recovers its ledger and safely removes the merged work branch", async (t) => {
   const ctx = await setup(t);
   const topic = "recover-landed-merge";
   const workBranch = `${branch}--${topic}`;
