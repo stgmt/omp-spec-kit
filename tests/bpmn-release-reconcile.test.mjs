@@ -150,6 +150,62 @@ describe("pipeline grill status", () => {
     assert.equal(status.state, "stale");
     assert.equal(status.errorCount, 1);
   });
+
+  const confirmedReceipt = ({ spec = SLUG, artifacts = [{ path: "GLOSSARY.yaml", sha256: sha256(glossary) }] } = {}) => [
+    "schema: omp-spec-kit/grill-receipt@1",
+    "stage: grill",
+    "at: '2026-12-20T00:00:00Z'",
+    `spec: ${spec}`,
+    "artifacts:",
+    ...artifacts.flatMap((artifact) => [`  - path: ${artifact.path}`, `    sha256: ${artifact.sha256}`]),
+    "humanConfirmation:",
+    "  question: Какие термины и решения фиксируем?",
+    "  answer: Термин пул и решение DEC-1.",
+    "  at: '2026-12-20T00:00:00Z'",
+    "",
+  ].join("\n");
+
+  it("does not count a receipt that names another specification", () => {
+    const status = pipelineStatus({
+      spec: SLUG, readmeText: "Process-Model: required\n", glossaryText: glossary, briefText: null, designText: design,
+      receiptText: confirmedReceipt({ spec: "other-spec" }),
+    });
+    assert.equal(status.state, "in_progress");
+    assert.equal(status.complete, false);
+    assert.equal(status.have.verified, false);
+    assert.equal(status.errorCount, 1);
+    assert.ok(status.missing.includes("receipt"));
+  });
+
+  it("does not report complete for a receipt without artifacts or matching hashes", () => {
+    const empty = pipelineStatus({
+      spec: SLUG, readmeText: "Process-Model: required\n", glossaryText: glossary, briefText: null, designText: design,
+      receiptText: confirmedReceipt({ artifacts: [] }),
+    });
+    assert.equal(empty.state, "in_progress");
+    assert.equal(empty.complete, false);
+    assert.equal(empty.have.verified, false);
+    assert.ok(empty.missing.includes("receipt"));
+
+    const missingDesign = pipelineStatus({
+      spec: SLUG, readmeText: "Process-Model: required\n", glossaryText: glossary, briefText: null, designText: design,
+      receiptText: confirmedReceipt({ artifacts: [{ path: "DESIGN.md", sha256: sha256("not the design") }] }),
+    });
+    assert.equal(missingDesign.state, "stale");
+    assert.equal(missingDesign.complete, false);
+    assert.equal(missingDesign.have.verified, false);
+  });
+
+  it("does not count invalid YAML artifacts as grill progress", () => {
+    const status = pipelineStatus({
+      spec: SLUG, readmeText: "Process-Model: required\n",
+      glossaryText: "schema: wrong\nterms:\n  пул:\n    definition: x\n",
+      briefText: "schema: wrong\nactors: []\n", receiptText: null, designText: design,
+    });
+    assert.equal(status.have.terms, 0);
+    assert.equal(status.have.briefEntries, 0);
+    assert.equal(status.state, "in_progress");
+  });
 });
 
 describe("bpmnCoverage exemption spellings", () => {

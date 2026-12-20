@@ -27,7 +27,7 @@ function decisionCount(designText) {
   return (designText.match(/^## DEC-[1-9][0-9]*\b/gmu) ?? []).length;
 }
 
-function parseReceipt(receiptText) {
+function parseReceipt(receiptText, expectedSpec) {
   if (typeof receiptText !== "string" || receiptText.trim() === "") return { present: false };
   let doc;
   try {
@@ -45,6 +45,12 @@ function parseReceipt(receiptText) {
   }
   if (data.stage !== "grill") {
     return { present: true, valid: false, reason: "receipt stage must be \"grill\"" };
+  }
+  if (typeof data.spec !== "string" || data.spec !== expectedSpec) {
+    return { present: true, valid: false, reason: `receipt spec must be "${expectedSpec}"` };
+  }
+  if (!Array.isArray(data.artifacts) || data.artifacts.length === 0) {
+    return { present: true, valid: false, artifacts: [], hasConfirmation: false, reason: "receipt must list at least one artifact" };
   }
   const confirmation = data.humanConfirmation;
   const hasConfirmation = confirmation && typeof confirmation === "object" &&
@@ -64,17 +70,17 @@ export function pipelineStatus({
   designText = null,
 } = {}) {
   const mode = processModelMode(readmeText);
-  const glossary = typeof glossaryText === "string" ? parseGlossary(glossaryText) : { terms: [], errors: [] };
-  const termCount = glossary.terms?.length ?? 0;
+  const glossary = typeof glossaryText === "string" ? parseGlossary(glossaryText) : { terms: [], errors: [], ok: false };
+  const termCount = glossary.ok === true ? glossary.terms.length : 0;
   const decisions = decisionCount(designText);
   const brief = typeof briefText === "string"
     ? parseProcessBriefDocument({ path: "PROCESS_BRIEF.yaml", specSlug: spec, text: briefText })
     : null;
-  const briefAnswered = brief?.brief
+  const briefAnswered = brief?.ok === true && brief.brief
     ? Object.values(brief.brief.sections).reduce((sum, entries) => sum + entries.length, 0)
     : 0;
 
-  const receipt = parseReceipt(receiptText);
+  const receipt = parseReceipt(receiptText, spec);
   const artifactTexts = new Map([
     ["GLOSSARY.yaml", glossaryText],
     ["PROCESS_BRIEF.yaml", briefText],
@@ -99,7 +105,7 @@ export function pipelineStatus({
   let state;
   if (!receipt.present) state = termCount > 0 || decisions > 0 || briefAnswered > 0 ? "in_progress" : "not_started";
   else if (!receipt.valid || !receipt.hasConfirmation) state = "in_progress";
-  else if (receipt.artifacts.length > 0 && !hashesMatch) state = "stale";
+  else if (!hashesMatch) state = "stale";
   else if (termCount >= 1 && decisions >= 1) state = "complete";
   else state = "in_progress";
 
