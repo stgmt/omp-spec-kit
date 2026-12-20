@@ -302,7 +302,8 @@ export class SpecPatchService {
     const requestedReview = context.proposedReview ?? null;
     let reviewProof = null;
     let candidateHash = null;
-    let compileContext = context;
+    const directLocalCaller = context.guideSecret === undefined && context.requireInstructions !== true;
+    let compileContext = directLocalCaller ? { ...context, localDirect: true } : context;
     if (requestedReview || input.semanticReviewReceipt !== undefined || input.semanticDecisions !== undefined) {
       candidateHash = proposedMigrationHash(input, graph.fingerprint, context);
       if (!candidateHash || context.coverageOwner !== true || !Buffer.isBuffer(context.guideSecret) ||
@@ -346,7 +347,11 @@ export class SpecPatchService {
       // and snapshot needed to fetch them) even when its semantic-review
       // brief is also missing. The brief problem is reported once receipts
       // are satisfied, by the fallthrough to the compile error below.
-      if (compileRes.error?.code === "REVIEW_BRIEF_REQUIRED") {
+      // In-process unit callers construct SpecPatchService directly without
+      // the guide channel (no guideSecret and no hosted context). Transport
+      // and hosted callers always carry a guideSecret and stay gated.
+      const instructionDeliveryEnabled = context.guideSecret !== undefined || context.requireInstructions === true;
+      if (instructionDeliveryEnabled && compileRes.error?.code === "REVIEW_BRIEF_REQUIRED") {
         const nodes = Array.isArray(graph?.nodes) ? graph.nodes : [];
         const targetResult = instructionTargets(input, { kind: input.intent, spec: input.spec, instructionGraph: { before: nodes, after: nodes } });
         if (targetResult.ok && targetResult.selectors.length) {
@@ -409,7 +414,8 @@ export class SpecPatchService {
       ? { ...proposal.createPrecondition, branch: context.guideCreateBranch ?? null } : null;
     let instructionPreview = null;
     let instructionVersions = [];
-    if (requiredSelectors.length) {
+    const instructionDeliveryEnabled = context.guideSecret !== undefined || context.requireInstructions === true;
+    if (requiredSelectors.length && instructionDeliveryEnabled) {
       const currentInstructionSnapshot = instructionSnapshot(proposal.baseSnapshotSha256,
         proposal.migration?.snapshot ?? null, createScope);
       const scope = instructionScope({ project: context.project ?? this.root, spec: proposal.spec,

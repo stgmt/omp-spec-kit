@@ -736,7 +736,8 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
         // repository. Release the project snapshot lock before that network
         // step so readers are not blocked while the candidate is still absent.
         // Drop the uncommitted local scaffold from the readable corpus first.
-        await mounts.refreshProject(project).catch(() => {});
+        let scaffoldReadRootRefreshed = false;
+        await mounts.refreshProject(project).then(() => { scaffoldReadRootRefreshed = true; }).catch(() => {});
         release();
         let created;
         try {
@@ -748,7 +749,7 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
         }
         if (!created.ok) {
           queryService.forgetApplied?.(requestId);
-          await mounts.refreshProject?.(project).catch((refreshError) => logger(`refresh after failed create failed for ${project}/${spec}: ${refreshError.message}`));
+          if (!scaffoldReadRootRefreshed) await mounts.refreshProject?.(project).catch((refreshError) => logger(`refresh after failed create failed for ${project}/${spec}: ${refreshError.message}`));
           return { envelope: errorEnvelope("specPatch", requestId, "CONFLICT", "specification branch could not be created after the scaffold was validated", { causeCode: created.error?.code ?? null, retryable: true, specSlug: spec }) };
         }
         await mounts.refreshProject?.(project).catch((refreshError) => logger(`refresh after create failed for ${project}/${spec}: ${refreshError.message}`));

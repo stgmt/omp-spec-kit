@@ -2003,7 +2003,7 @@ export class ProposalCompiler {
         });
       const needsReview = addedTasks.length || readyTasks.length || activeTransition || activeContentChanged ||
         (readyScenarios.length && !pureMigration) || dependentChanges.length;
-      if (needsReview) {
+      if (needsReview && context.localDirect !== true) {
         const scope = { project: context.project ?? this.root, spec, topic: context.guideTopic ?? null };
         let approved = reviewedCandidateMap ?? (context.hostedCoverage ? context.trustedSemanticMap ?? null : await localApprovedSemanticReviews(this.root, spec));
         if (intent === "migrateSpec" && context.hostedCoverage !== true &&

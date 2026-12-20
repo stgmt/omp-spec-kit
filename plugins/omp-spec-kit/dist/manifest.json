@@ -75,7 +75,7 @@
       "sha256": "48aef5470dfbb1c2bc2041e64e7b3fb4e8681897b9c504361a4792cdf85a20b4"
     },
     "authoring/proposals.js": {
-      "sha256": "e38f456e1bce88f017e79bb4bdc9ab57fbeaf71113855c71879dd0fa64d283ce"
+      "sha256": "c9641beac0ea36a627637cf1c65eecdd51f7443d71dcc7bb52b921f72f6c077c"
     },
     "authoring/proposed-migration-review.js": {
       "sha256": "c5aefc9319ffe54e7f9fd5e67afd69e6b88cd7f6c26bc7508bd7eb80b266b6d6"
@@ -87,7 +87,7 @@
       "sha256": "c6672ebfc6592e0e2f94c4dd6d3f597c23c5a67e98aa7743fd91681826643390"
     },
     "authoring/service.js": {
-      "sha256": "8d00d7aa5dad23055df5ac4c897a9df47e38cc8ece79c83d2e67ab9f69452592"
+      "sha256": "f242ef79eb1d5b4d27ec4e3a8894fe13d399a6c1ee64d2965d55f40bace65838"
     },
     "authoring/task-reference-links.js": {
       "sha256": "aa3c718f84c1ef2affbaaea4b203858dbfa678ebb6a21e08e3de723873a9d620"
