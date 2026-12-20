@@ -68,20 +68,6 @@ export class RequestScope {
   }
 
   /**
-   * The one call that turns "this project is unknown" into a usable project.
-   * Every refusal that can be caused by an unregistered project carries it, so
-   * a caller never has to guess what to do next.
-   */
-  #registrationAction(project) {
-    return `spec_repo ${JSON.stringify({
-      action: "register",
-      project: project ?? "<owner/project>",
-      repoUrl: "<git-url>",
-      token: "<fine-grained-pat-with-contents-rw>",
-    })}`;
-  }
-
-  /**
    * The single project-selection contract: an explicit argument wins, then the
    * host's session project, then "every project I may see" for a listing, and
    * otherwise a refusal. Callers translate `error.code` into their envelope;
@@ -98,9 +84,8 @@ export class RequestScope {
             extra: {
               parameter: "project",
               receivedSummary: explicit,
-              causeCode: "PROJECT_NOT_REGISTERED",
               candidates: [...this.#projects],
-              nextAction: this.#registrationAction(explicit),
+              nextAction: "Verify the project id. If it is correct, ask a Spec Kit administrator to add this project to this principal's grants.",
             },
           },
         };
@@ -117,9 +102,8 @@ export class RequestScope {
             extra: {
               parameter: "project",
               receivedSummary: this.#sessionProject,
-              causeCode: "PROJECT_NOT_REGISTERED",
               candidates: [...this.#projects],
-              nextAction: this.#registrationAction(this.#sessionProject),
+              nextAction: "Verify the project id. If it is correct, ask a Spec Kit administrator to add this project to this principal's grants.",
             },
           },
         };
@@ -157,13 +141,12 @@ export class RequestScope {
     return {
       error: {
         code: "PROJECT_REQUIRED",
-    message: "no project is available to this caller: the principal's grant names no project on this deployment, so pass project (owner/project) and register it",
+    message: "no project is available to this caller: the principal's grants name no project on this deployment; ask a Spec Kit administrator to assign one",
         extra: {
           parameter: "project",
           expected: "owner/project",
           candidates: [],
-          causeCode: "PROJECT_NOT_REGISTERED",
-          nextAction: this.#registrationAction(null),
+          nextAction: "Ask a Spec Kit administrator to assign this principal to a project.",
         },
       },
     };

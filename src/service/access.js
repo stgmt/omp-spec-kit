@@ -52,7 +52,10 @@ function validateTtl(ttlMinutes) {
  * bootstrap record on the next start. Registry access is deliberately
  * SQLite-only: the JSONL fallback cannot carry durable auth state.
  */
-export function createRegistryAccess({ store, projects, env = process.env, logger = () => {} }) {
+export function createRegistryAccess({ store, projects, projectAccess = "grants", env = process.env, logger = () => {} }) {
+  if (!["grants", "all"].includes(projectAccess)) {
+    throw new AccessConfigError('projectAccess must be "grants" or "all"');
+  }
   if (!store || store.driver !== "sqlite" ||
       typeof store.getAccessTokenByHash !== "function" || typeof store.putAccessToken !== "function" ||
       typeof store.getAccessToken !== "function" || typeof store.listAccessTokens !== "function" ||
@@ -190,12 +193,16 @@ export function createRegistryAccess({ store, projects, env = process.env, logge
     const principal = store.getAccessPrincipal(record.login);
     if (!principal || principal.revokedAt) throw new AuthError(401, "UNAUTHORIZED", "principal is missing or revoked", { nextAction: TOKEN_NEXT_ACTION });
     if (!ACCESS_ROLES.includes(principal.role)) throw new AuthError(403, "FORBIDDEN", "principal role is not recognized", { nextAction: GRANT_NEXT_ACTION });
-    if (!Array.isArray(principal.projects) || principal.projects.length === 0) throw new AuthError(403, "FORBIDDEN", "principal has no project scope", { nextAction: GRANT_NEXT_ACTION });
+    const allProjects = projectAccess === "all";
+    if (!allProjects && (!Array.isArray(principal.projects) || principal.projects.length === 0)) {
+      throw new AuthError(403, "FORBIDDEN", "principal has no project scope", { nextAction: GRANT_NEXT_ACTION });
+    }
+    const scopes = allProjects ? projectList() : [...principal.projects];
     return {
       identity: { login: principal.login, userId: principal.login, name: principal.login },
       role: principal.role,
-      scopes: [...principal.projects],
-      defaultScope: principal.projects.length === 1 ? principal.projects[0] : null,
+      scopes,
+      defaultScope: scopes.length === 1 ? scopes[0] : null,
       tokenId: record.id,
     };
   }

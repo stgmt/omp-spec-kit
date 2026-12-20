@@ -2,6 +2,15 @@
 
 All notable changes to `omp-spec-kit`. Claims are limited to recorded evidence.
 
+## 4.2.1 — 2026-12-20
+
+### Added
+- **Simplified project access for personal or trusted single-team deployments.** `auth.projectAccess: "all"` lets every valid, non-revoked token read and write every configured or self-registered project without per-project grants or a new repository PAT for already registered projects. The principal's stored grants are untouched, new projects become visible immediately, and the default remains per-project `"grants"`. Token authentication, revocation, roles and owner-only administration are still enforced.
+
+### Fixed
+- **A grant refusal is no longer diagnosed as a missing registration.** Scoped refusals keep `PROJECT_NOT_ALLOWED` without `PROJECT_NOT_REGISTERED` or register/PAT advice. Owner `mcp_preflight` for a registered project outside the caller's grant reports `PROJECT_SCOPE_REQUIRED` with `mutationReady: false` and never opens the project's corpus. Registration guidance remains only for a genuinely unknown project.
+- **Release preflight no longer invokes removed YouTrack delivery scenarios.** The obsolete `test:delivery-live` command was removed with YouTrack core code in 4.1.0.
+
 ## 4.2.0 — 2026-12-20
 
 ### Added

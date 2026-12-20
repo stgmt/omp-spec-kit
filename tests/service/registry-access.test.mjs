@@ -43,16 +43,25 @@ async function callTool(url, token, name, args) {
   return response.json.result;
 }
 
-async function setup() {
+async function setup({ projectAccess, secondProject = false } = {}) {
   const base = await mkdtemp(path.join(tmpdir(), "omp-registry-access-e2e-"));
   const bare = path.join(base, "specs.git");
   await execFileAsync("git", ["init", "--bare", "--initial-branch=main", bare]);
   await seedSpecBranch(bare, { project: PROJECT, spec: "spec-kernel", files: await serviceKernelFixture() });
+  const projects = [{ id: PROJECT }];
+  const bindings = [{ project: PROJECT, repoUrl: bare }];
+  if (secondProject) {
+    const beta = path.join(base, "beta.git");
+    await execFileAsync("git", ["init", "--bare", "--initial-branch=main", beta]);
+    await seedSpecBranch(beta, { project: "stgmt/beta", spec: "spec-beta", files: await serviceKernelFixture() });
+    projects.push({ id: "stgmt/beta" });
+    bindings.push({ project: "stgmt/beta", repoUrl: beta });
+  }
   const configPath = path.join(base, "projects.json");
   await writeFile(configPath, JSON.stringify({
-    projects: [{ id: PROJECT }],
-    bindings: [{ project: PROJECT, repoUrl: bare }],
-    auth: { mode: "registry" },
+    projects,
+    bindings,
+    auth: { mode: "registry", ...(projectAccess === undefined ? {} : { projectAccess }) },
   }, null, 2));
   const storePath = path.join(base, "registry.db");
   const service = await startService({
@@ -100,6 +109,42 @@ async function issueToken(base, login, extra = {}, token = BOOTSTRAP) {
 }
 
 describe("registry-issued access over HTTP", () => {
+  it("auth.projectAccess all lets a limited writer use beta without rewriting its grants but keeps token and admin boundaries", async () => {
+    const { url, base } = await setup({ projectAccess: "all", secondProject: true });
+    const created = await createPrincipal(base, { login: "scoped-writer", role: "writer", projects: [PROJECT] });
+    assert.equal(created.status, 201);
+    assert.deepEqual(created.body.projects, [PROJECT]);
+    const issued = await issueToken(base, "scoped-writer");
+    assert.equal(issued.status, 201);
+    assert.deepEqual(issued.body.projects, [PROJECT], "stored grant remains narrow");
+
+    const catalog = await callTool(url, issued.body.token, "spec_catalog", { project: "stgmt/beta", view: "specs" });
+    assert.equal(catalog.isError, false, JSON.stringify(catalog.structuredContent?.error ?? {}));
+    assert.deepEqual(catalog.structuredContent.data.specs, ["spec-beta"]);
+    const preflight = await callTool(url, issued.body.token, "mcp_preflight", { project: "stgmt/beta" });
+    assert.equal(preflight.structuredContent.ok, true, JSON.stringify(preflight.structuredContent.error ?? {}));
+    assert.equal(preflight.structuredContent.data.setup.required, false);
+    assert.equal(preflight.structuredContent.data.mutationReady, true);
+
+    const adminAttempt = await createPrincipal(base, { login: "other", role: "reader", projects: [PROJECT] }, issued.body.token);
+    assert.equal(adminAttempt.status, 403, "writer still cannot administer grants");
+    const revoked = await fetch(`${base}/access/tokens/${issued.body.id}`, { method: "DELETE", headers: adminHeaders() });
+    assert.equal(revoked.status, 200);
+    const after = await rpc(url, { jsonrpc: "2.0", id: 1, method: "tools/list" }, issued.body.token);
+    assert.equal(after.status, 401, "revocation still applies in all-projects mode");
+    assert.equal((await rpc(url, { jsonrpc: "2.0", id: 2, method: "tools/list" })).status, 401);
+  });
+
+  it("omitting projectAccess keeps per-project grants enforced", async () => {
+    const { url, base } = await setup({ secondProject: true });
+    const created = await createPrincipal(base, { login: "scoped-writer", role: "writer", projects: [PROJECT] });
+    assert.equal(created.status, 201);
+    const issued = await issueToken(base, "scoped-writer");
+    const refused = await callTool(url, issued.body.token, "spec_catalog", { project: "stgmt/beta", view: "specs" });
+    assert.equal(refused.isError, true);
+    assert.equal(refused.structuredContent.error.code, "PROJECT_NOT_ALLOWED");
+  });
+
   it("serves MCP with a registry token and no YouTrack", async () => {
     const { url, base, service } = await setup();
     assert.equal("projection" in service, false, "startService must not expose a projection object");

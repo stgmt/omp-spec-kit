@@ -29,5 +29,8 @@ export function parseAuthConfig(raw) {
   if (raw.youtrack !== undefined || raw.appBridge !== undefined || raw.roleGroups !== undefined) {
     throw new AuthConfigError("auth.mode registry does not accept YouTrack fields");
   }
-  return { mode: "registry" };
+  if (raw.projectAccess !== undefined && !["grants", "all"].includes(raw.projectAccess)) {
+    throw new AuthConfigError('auth.projectAccess must be "grants" or "all"');
+  }
+  return raw.projectAccess === "all" ? { mode: "registry", projectAccess: "all" } : { mode: "registry" };
 }

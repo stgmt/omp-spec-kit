@@ -1,6 +1,6 @@
 {
   "schema": "omp-spec-kit-dist-manifest@1",
-  "pluginVersion": "4.2.0",
+  "pluginVersion": "4.2.1",
   "files": {
     "adapters/document-service.js": {
       "sha256": "d40e3eb943312f8266ae7c2e8d8ac673de1f38d90984f7ec977a19b3479e0249"
@@ -12,7 +12,7 @@
       "sha256": "86d57b54adaab2f6d8cb785451914a6d4eb6727b1c8e912a76254ddccf17381a"
     },
     "adapters/plugin-version.js": {
-      "sha256": "e84747b5d8c1d142cde56b9d4aa163643f68d2f932e417f8cb1287890b41d33f"
+      "sha256": "b48cfa88bf864cb0eedd4988dc77afc951f5a08fa9cde85e85b17d870908d947"
     },
     "adapters/query-service.js": {
       "sha256": "06bdcaf7794dc50e7f0d90499a8735bc6fd7336db5593b22b680d9803f182a36"
@@ -84,7 +84,7 @@
       "sha256": "144091f2edc07fd1a5f7cb0266626f3bd4eb0065323ed3aadabaa3db8699595a"
     },
     "extension.js": {
-      "sha256": "5c1aac264a1614f33c0277949c36a9108d686180ecb549258b983c886a3d3264"
+      "sha256": "9bf3fe433b321392d10231f240a7db8f7cb22209bb69883a1c282cdae79b3578"
     },
     "gate/automatic-adapter.js": {
       "sha256": "82c385544c2aa793679512b93ef150cfd382722f0cbcc1dd28b99b710e3d3ed8"

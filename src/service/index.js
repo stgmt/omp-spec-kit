@@ -84,7 +84,9 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
   mounts.extraProjects = () => [...mounts.registeredProjects()];
   // Registered projects become grantable immediately; resolve the configured
   // set at call time rather than freezing the startup config list.
-  const auth = createRegistryAccess({ store, projects: () => mounts.configuredProjects(), env, logger });
+  const auth = createRegistryAccess({
+    store, projects: () => mounts.configuredProjects(), projectAccess: config.auth?.projectAccess ?? "grants", env, logger,
+  });
   const claims = createClaimStore({ store });
   const claimOps = createClaimOps({ claims, mounts });
   const registryIndex = ({ scope }) => buildRegistryIndex({ mounts, claims, ledger: store ?? { getLedger: () => [] }, scope });
@@ -218,18 +220,44 @@ export function buildServiceStack({ mounts, config, identity = botIdentityFromEn
   // selected project, repository binding, corpus availability and write
   // readiness are reported separately. The served project is carried by the
   // response provenance (withServedProject) instead of a second data field.
-  const preflightSetup = async ({ args, project, projectSource = null, requestId, schemaVersion }) => {
+  const preflightSetup = async ({ args, project, projectSource = null, requestId, schemaVersion, scopeRestricted = false }) => {
     const row = store?.getBinding?.(project) ?? null;
     const registrationRow = store?.getRegistration?.(project) ?? null;
+    const known = registrationRow !== null || row !== null
+      || (Array.isArray(config.projects) && config.projects.includes(project));
+    if (scopeRestricted && known) {
+      // The project exists, but this principal cannot use it. Never turn that
+      // refusal into register/bind advice or probe its corpus to fill a
+      // diagnosis: nothing outside the caller's grant is read or written.
+      return {
+        envelope: serviceSuccess("mcpPreflight", requestId, {
+          kind: "mcp-preflight",
+          connection: { healthy: true, transport: "http" },
+          project: { selected: project, source: projectSource, selectedByCaller: (projectSource ?? null) === "explicit" },
+          repository: { binding: "unknown", rootId: null },
+          worktree: { transport: "http", declared: false },
+          contract: contractSummary(),
+          corpus: { present: false, available: false },
+          setup: {
+            required: true,
+            code: "PROJECT_SCOPE_REQUIRED",
+            action: null,
+            command: null,
+            operator: "The project is not available to this principal. Ask a Spec Kit administrator to add the project to the principal's grants.",
+          },
+          credential: { repository: "not-evaluated", repair: null },
+          registration: { status: "not-evaluated" },
+          mutationReady: false,
+        }),
+      };
+    }
     const ready = row?.status === "active" || (row?.status === "migrating" && Boolean(row.migratedFrom));
     const bindingStatus = typeof row?.status === "string" ? row.status : "required";
     if (!ready) {
       // Setup finishes over MCP only: the REST bind mirror is gone, so the
-      // command names the tool call an agent must make. A project nobody owns
-      // yet needs registration, not binding: bind is refused for it because it
-      // is outside the caller's scope.
-      const known = registrationRow !== null
-        || (Array.isArray(config.projects) && config.projects.includes(project));
+      // command names the tool call an agent must make. An owner denied by
+      // scope reaches this branch only when the project is absent from both
+      // bindings and registrations; only then is a register action justified.
       const action = known ? setupAction(project) : registerAction(project);
       const repairCommand = known ? setupCommand(project) : registerCommand(project);
       return {
