@@ -13,7 +13,7 @@ import { isValidSpecSlug } from "../kernel/identity.js";
 import { changedReadyCoverageFindings, changedTaskCoverageFindings, coverageRegion } from "../authoring/bdd-coverage.js";
 import { introducedDefinitionFindings } from "../authoring/definition-integrity.js";
 import { readRepositorySpecs } from "../kernel/adapters/fs.js";
-import { buildKernelGraph } from "../kernel/graph/build.js";
+import { buildKernelGraphAsync } from "../kernel/graph/build.js";
 import { canonicalDocumentFilename, canonicalDocumentKind, GHERKIN_DOCUMENT_KINDS, isLegacySpecificationDocument } from "../kernel/types.js";
 import { gherkinPairFindings, parseGherkinDocument } from "../kernel/parsers/gherkin.js";
 
@@ -368,7 +368,7 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
       const before = coverageRegion(await headText(criteria));
       const baselineRepository = await readRepositorySpecs({ root: worktree.cwd });
       if (baselineRepository.error) throw new Error("Cannot read the canonical specification before merge");
-      const baseline = buildKernelGraph(baselineRepository);
+      const baseline = await buildKernelGraphAsync(baselineRepository);
       await worktree.git.run([
         "-c", `user.name=${identity.name}`, "-c", `user.email=${identity.email}`,
         "merge", "--no-ff", "--no-commit", topicRef,
@@ -408,7 +408,7 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
       }
       const repository = await readRepositorySpecs({ root: worktree.cwd });
       if (repository.error) throw new Error("Cannot read the merged specification");
-      const resulting = buildKernelGraph(repository);
+      const resulting = await buildKernelGraphAsync(repository);
       if (!resulting.graph.valid) {
         await worktree.git.run(["merge", "--abort"], workOptions);
         return failure(requestId, "VALIDATION_FAILED", "Merged specification graph is invalid", {

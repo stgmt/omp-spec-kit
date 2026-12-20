@@ -57,7 +57,7 @@ if (aggregateSourceBytes !== aggregateLimit) throw new Error("aggregate benchmar
 
 const worker = `
 import { performance } from "node:perf_hooks";
-const [{ readRepositorySpecs }, { buildKernelGraph }] = await Promise.all([
+const [{ readRepositorySpecs }, { buildKernelGraphAsync }] = await Promise.all([
   import(${JSON.stringify(readerUrl)}), import(${JSON.stringify(graphUrl)}),
 ]);
 global.gc?.();
@@ -65,7 +65,7 @@ const baselineRssBytes = process.memoryUsage().rss;
 const start = performance.now();
 const read = await readRepositorySpecs({ root: process.env.OMP_LARGE_BENCH_ROOT });
 if (read.error) throw new Error(JSON.stringify(read.error));
-const built = buildKernelGraph({ files: read.files });
+const built = await buildKernelGraphAsync({ files: read.files });
 const elapsedMs = performance.now() - start;
 const peakRssBytes = process.resourceUsage().maxRSS * 1024;
 console.log(JSON.stringify({

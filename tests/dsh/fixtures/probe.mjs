@@ -17,7 +17,7 @@ export async function apply(ctx) {
       const registry = ctx.get("skills");
       if (registry !== undefined) {
         skills = (await registry.list({ cwd: process.cwd() }))
-          .filter((entry) => ["spec-inventory", "spec-elicitation", "engineering-anti-bike", "bpmn-process-authoring"].includes(entry.name))
+          .filter((entry) => ["spec-inventory", "spec-elicitation", "engineering-anti-bike", "bpmn-process-authoring", "spec-grill"].includes(entry.name))
           .map((entry) => ({ name: entry.name, provider: entry.provider, source: entry.source, base: entry.resourceBase?.path }))
           .sort((left, right) => left.name.localeCompare(right.name));
       }

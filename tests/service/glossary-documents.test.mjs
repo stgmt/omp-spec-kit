@@ -31,7 +31,7 @@ describe("glossary document actions", () => {
   });
 
   it("returns the status the provider reports", async () => {
-    const data = { exists: false, ref: "glossary", path: "glossary/acme/booking/GLOSSARY.md", project: "acme/booking" };
+    const data = { exists: false, ref: "glossary", path: "glossary/acme/booking/GLOSSARY.yaml", project: "acme/booking" };
     await withService({ glossary: { status: async () => ({ ok: true, data }) } }, async (service) => {
       const envelope = await service.runQuery("documents", { action: "glossaryStatus" }, SCHEMA);
       assert.equal(envelope.ok, true, JSON.stringify(envelope.error ?? {}));
@@ -79,3 +79,4 @@ describe("glossary document actions", () => {
     });
   });
 });
+

@@ -70,7 +70,7 @@ const EXPECTED_PATCH_LINES = Object.freeze([
   "toolCallTimeoutMs: 60000",
   "failOnStartupError: false",
 ]);
-const SKILLS = Object.freeze(["spec-inventory", "spec-elicitation", "engineering-anti-bike", "bpmn-process-authoring"]);
+const SKILLS = Object.freeze(["spec-inventory", "spec-elicitation", "engineering-anti-bike", "bpmn-process-authoring", "spec-grill"]);
 
 function fail(message) {
   throw new Error(`verify-dsh-bundle: ${message}`);

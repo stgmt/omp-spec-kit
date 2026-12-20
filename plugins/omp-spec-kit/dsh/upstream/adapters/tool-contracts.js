@@ -312,7 +312,11 @@ export const TOOL_CONTRACTS = Object.freeze([
         fields: Object.freeze([field("spec", "string")]),
       }),
       bpmnCoverage: Object.freeze({
-        description: "Check the opt-in BPMN coverage declaration (Process-Model: required or exempt: reason in README.md), process document presence and diagram completeness, and DMN attachment of conditional gateways. Findings are reported without affecting readiness or validation verdicts.",
+        description: "Check the BPMN coverage declaration (Process-Model: required, exempt — reason, or exempt: reason in README.md), process document presence and diagram completeness, gateway conditions, and DMN attachment of conditional gateways and rows. Findings are reported without affecting readiness or validation verdicts.",
+        fields: Object.freeze([field("spec", "string")]),
+      }),
+      pipeline: Object.freeze({
+        description: "Report read-only grill stage visibility for one specification: state not_started, in_progress, complete or stale, what already exists, what is missing, the human question to confirm, and findings. A missing grill for Process-Model: required is an error finding in this report; every other non-exempt specification gets a warning. This check never blocks a write.",
         fields: Object.freeze([field("spec", "string")]),
       }),
       validation: Object.freeze({

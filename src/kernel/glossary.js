@@ -1,37 +1,41 @@
-// Project glossary: one authoritative Markdown table per project.
+// Project glossary: one authoritative YAML document per project.
 //
-// Pure module. It parses glossary text, serializes it back, and scans prose for
-// the forbidden forms a glossary declares. Nothing here reads files, git or the
-// registry: the service layer owns the branch, the project path and the write
-// path. Keeping the rules here means the preview and the write cannot disagree
-// about what a valid glossary is, the same way readiness keeps its rule text in
-// one constant.
+// Pure module. It parses glossary YAML, serializes it back, and scans prose
+// for the forbidden forms a glossary declares. Nothing here reads files, git
+// or the registry: the service layer owns the branch, the project path and the
+// write path. Keeping the rules here means the preview and the write cannot
+// disagree about what a valid glossary is, the same way readiness keeps its
+// rule text in one constant.
 //
-// Spec: `.specs/project-glossary` (FR-1, FR-3, FR-5; SCHEMA).
+// Spec: `.specs/project-glossary` (FR-1, FR-3, FR-5; SCHEMA) and
+// `bpmn-process-model` FR-16/SCHEMA-5. The canonical serialisation is YAML
+// (`schema: omp-spec-kit/glossary@1`); there is no Markdown fallback.
 import { sha256Bytes } from "./normalize.js";
 import { scanBlocks } from "./parsers/md-blocks.js";
+import { parseDocument, stringify } from "./vendor/yaml.js";
 
 /** The document cap the document service already enforces for spec documents. */
 export const GLOSSARY_MAX_BYTES = 2 * 1024 * 1024;
-export const GLOSSARY_HEADING = "# Глоссарий";
-export const GLOSSARY_COLUMNS = Object.freeze(["id", "термин", "определение", "запрещённые формы"]);
-const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/u;
+export const GLOSSARY_SCHEMA = "omp-spec-kit/glossary@1";
+const TERM_FIELDS = new Set(["definition", "synonyms", "forbidden", "broader", "narrower", "related"]);
+const LIST_FIELDS = ["synonyms", "forbidden", "broader", "narrower", "related"];
 
 // Every refusal is named here once; the service renders these codes instead of
 // writing its own strings.
 export const GLOSSARY_ERROR_CODES = Object.freeze({
   TOO_LARGE: "GLOSSARY_TOO_LARGE",
-  HEADING_MISSING: "GLOSSARY_HEADING_MISSING",
-  TABLE_MISSING: "GLOSSARY_TABLE_MISSING",
-  COLUMNS_INVALID: "GLOSSARY_COLUMNS_INVALID",
-  UNESCAPED_PIPE: "UNESCAPED_PIPE",
-  ID_INVALID: "GLOSSARY_ID_INVALID",
-  ID_DUPLICATE: "GLOSSARY_ID_DUPLICATE",
-  CELL_EMPTY: "GLOSSARY_CELL_EMPTY",
+  YAML_INVALID: "GLOSSARY_YAML_INVALID",
+  SCHEMA_INVALID: "GLOSSARY_SCHEMA_INVALID",
+  TERMS_INVALID: "GLOSSARY_TERMS_INVALID",
+  TERM_EMPTY: "GLOSSARY_TERM_EMPTY",
   TERM_DUPLICATE: "GLOSSARY_TERM_DUPLICATE",
-  FORM_DUPLICATE: "GLOSSARY_FORM_DUPLICATE",
+  DEFINITION_MISSING: "GLOSSARY_DEFINITION_MISSING",
+  FIELD_INVALID: "GLOSSARY_FIELD_INVALID",
+  UNKNOWN_FIELD: "GLOSSARY_UNKNOWN_FIELD",
   FORM_EQUALS_TERM: "GLOSSARY_FORM_EQUALS_TERM",
-  SEPARATOR_IN_FORM: "SEPARATOR_IN_FORM",
+  FORM_DUPLICATE: "GLOSSARY_FORM_DUPLICATE",
+  SYNONYM_DUPLICATE: "GLOSSARY_SYNONYM_DUPLICATE",
+  RELATION_TARGET_MISSING: "GLOSSARY_RELATION_TARGET_MISSING",
 });
 
 /**
@@ -51,59 +55,39 @@ function byteLength(text) {
   return Buffer.byteLength(text, "utf8");
 }
 
-function isFenceOrTable(line) {
-  const trimmed = line.trim();
-  return trimmed.startsWith("|");
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-/** Split one table row on unescaped pipes; returns null when the row is malformed. */
-function splitRow(line) {
-  const cells = [];
-  let current = "";
-  let escaped = false;
-  let start = 0;
-  const trimmedStart = line.length - line.trimStart().length;
-  for (let i = trimmedStart; i < line.length; i += 1) {
-    const char = line[i];
-    if (escaped) {
-      current += char;
-      escaped = false;
-      continue;
-    }
-    if (char === "\\") {
-      escaped = true;
-      current += char;
-      continue;
-    }
-    if (char === "|") {
-      cells.push({ text: current, column: start + 1 });
-      current = "";
-      start = i + 1;
-      continue;
-    }
-    current += char;
+function lineAtOffset(text, offset) {
+  if (typeof offset !== "number" || offset < 0) return null;
+  const clamped = Math.min(offset, text.length);
+  return text.slice(0, clamped).split("\n").length;
+}
+
+function readStringList(value, field, term, line, errors) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    errors.push(failure(GLOSSARY_ERROR_CODES.FIELD_INVALID, `term "${term}" field "${field}" must be a list of strings`, line, 1));
+    return [];
   }
-  cells.push({ text: current, column: start + 1 });
-  // The row edges are pipes, not cells: drop by position, never by emptiness,
-  // so a legitimately empty first cell still counts as a cell.
-  const trimmed = line.trim();
-  if (trimmed.startsWith("|") && cells.length > 0) cells.shift();
-  if (/(?<!\\)\|$/u.test(trimmed) && cells.length > 0) cells.pop();
-  return cells;
-}
-
-function unescapeCell(value) {
-  return value.replace(/\\([\\|])/gu, "$1").trim();
-}
-
-function isSeparatorRow(line) {
-  return /^\s*\|(?:\s*:?-+:?\s*\|)+\s*$/u.test(line);
+  const out = [];
+  for (const entry of value) {
+    if (typeof entry !== "string" || entry.trim() === "") {
+      errors.push(failure(GLOSSARY_ERROR_CODES.FIELD_INVALID, `term "${term}" field "${field}" has an empty or non-string entry`, line, 1));
+      continue;
+    }
+    out.push(entry.trim());
+  }
+  return out;
 }
 
 /**
- * Parse glossary text.
+ * Parse glossary YAML.
  * Returns `{ ok, terms, sha256, errors }`; `sha256` is the hash of the exact
- * input bytes, so a caller can compare it with the version it read.
+ * input bytes, so a caller can compare it with the version it read. Each term
+ * is `{ id, term, definition, synonyms, forbiddenForms, broader, narrower,
+ * related, line }` where `id` is the canonical term key.
  */
 export function parseGlossary(text) {
   const bytes = Buffer.from(text, "utf8");
@@ -116,156 +100,185 @@ export function parseGlossary(text) {
       errors: [failure(GLOSSARY_ERROR_CODES.TOO_LARGE, `glossary exceeds ${GLOSSARY_MAX_BYTES} bytes`, null, null)],
     };
   }
-  const lines = text.split("\n");
+
+  let doc;
+  try {
+    doc = parseDocument(text, { uniqueKeys: true });
+  } catch (error) {
+    return {
+      ok: false,
+      terms: [],
+      sha256: digest,
+      errors: [failure(GLOSSARY_ERROR_CODES.YAML_INVALID, `glossary is not valid YAML: ${String(error?.message ?? error).split("\n")[0]}`, null, null)],
+    };
+  }
+  if (doc.errors.length > 0) {
+    return {
+      ok: false,
+      terms: [],
+      sha256: digest,
+      errors: doc.errors.map((error) => failure(
+        GLOSSARY_ERROR_CODES.YAML_INVALID,
+        `glossary is not valid YAML: ${String(error.message ?? error).split("\n")[0]}`,
+        error.linePos?.[0]?.line ?? null,
+        error.linePos?.[0]?.col ?? null,
+      )),
+    };
+  }
+
   const errors = [];
-  let headingLine = null;
-  for (let i = 0; i < lines.length; i += 1) {
-    if (lines[i].trim() === GLOSSARY_HEADING) {
-      headingLine = i;
-      break;
-    }
-  }
-  if (headingLine === null) {
+  const data = doc.toJS();
+  if (!isPlainObject(data)) {
     return {
       ok: false,
       terms: [],
       sha256: digest,
-      errors: [failure(GLOSSARY_ERROR_CODES.HEADING_MISSING, `glossary has no "${GLOSSARY_HEADING}" heading`, null, null)],
+      errors: [failure(GLOSSARY_ERROR_CODES.SCHEMA_INVALID, "glossary must be a YAML mapping", 1, 1)],
     };
   }
-  let headerIndex = null;
-  for (let i = headingLine + 1; i < lines.length; i += 1) {
-    if (lines[i].trim() === "") continue;
-    if (isFenceOrTable(lines[i])) {
-      headerIndex = i;
-      break;
+  for (const key of Object.keys(data)) {
+    if (key !== "schema" && key !== "terms") {
+      errors.push(failure(GLOSSARY_ERROR_CODES.SCHEMA_INVALID, `glossary has unknown top-level field "${key}"`, 1, 1));
     }
-    break;
   }
-  if (headerIndex === null) {
-    return {
-      ok: false,
-      terms: [],
-      sha256: digest,
-      errors: [failure(GLOSSARY_ERROR_CODES.TABLE_MISSING, "glossary has no table after the heading", headingLine + 1, 1)],
-    };
+  if (data.schema !== GLOSSARY_SCHEMA) {
+    errors.push(failure(GLOSSARY_ERROR_CODES.SCHEMA_INVALID, `glossary schema must be "${GLOSSARY_SCHEMA}"`, 1, 1));
   }
-  const headerCells = splitRow(lines[headerIndex]);
-  const header = headerCells.map((cell) => unescapeCell(cell.text));
-  if (header.length !== GLOSSARY_COLUMNS.length || header.some((cell, index) => cell !== GLOSSARY_COLUMNS[index])) {
-    errors.push(
-      failure(
-        GLOSSARY_ERROR_CODES.COLUMNS_INVALID,
-        `glossary columns must be "${GLOSSARY_COLUMNS.join(" | ")}"`,
-        headerIndex + 1,
-        1,
-      ),
-    );
+  if (!isPlainObject(data.terms)) {
+    errors.push(failure(GLOSSARY_ERROR_CODES.TERMS_INVALID, "glossary terms must be a mapping", 1, 1));
+    return { ok: false, terms: [], sha256: digest, errors };
   }
-  const separatorIndex = headerIndex + 1;
-  if (separatorIndex >= lines.length || !isSeparatorRow(lines[separatorIndex])) {
-    errors.push(
-      failure(GLOSSARY_ERROR_CODES.TABLE_MISSING, "glossary table has no separator row", headerIndex + 1, 1),
-    );
+
+  const itemLineByTerm = new Map();
+  const mapItems = doc.contents?.items ?? [];
+  for (const item of mapItems) {
+    const key = item?.key?.value;
+    if (typeof key === "string") itemLineByTerm.set(key, lineAtOffset(text, item.key.range?.[0]));
   }
+
   const terms = [];
-  const byId = new Map();
-  const byTerm = new Map();
-  const byForm = new Map();
-  for (let i = separatorIndex + 1; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (line.trim() === "") break;
-    if (!isFenceOrTable(line)) break;
-    const lineNumber = i + 1;
-    const cells = splitRow(line);
-    if (cells.length !== GLOSSARY_COLUMNS.length) {
-      errors.push(
-        failure(
-          GLOSSARY_ERROR_CODES.UNESCAPED_PIPE,
-          `row has ${cells.length} cells, expected ${GLOSSARY_COLUMNS.length}; escape a literal pipe as \\|`,
-          lineNumber,
-          (cells[GLOSSARY_COLUMNS.length]?.column ?? line.length),
-        ),
-      );
+  const byNormalizedTerm = new Map();
+  const bySynonym = new Map();
+  const byForbidden = new Map();
+  const relationChecks = [];
+
+  for (const [rawTerm, rawValue] of Object.entries(data.terms)) {
+    const term = String(rawTerm).trim();
+    const line = itemLineByTerm.get(rawTerm) ?? null;
+    if (term === "") {
+      errors.push(failure(GLOSSARY_ERROR_CODES.TERM_EMPTY, "glossary term must not be empty", line, 1));
       continue;
     }
-    const [idCell, termCell, definitionCell, formsCell] = cells.map((cell) => unescapeCell(cell.text));
-    if (idCell === "" || termCell === "" || definitionCell === "") {
-      errors.push(failure(GLOSSARY_ERROR_CODES.CELL_EMPTY, "id, term and definition must not be empty", lineNumber, 1));
+    const normalizedTerm = normalizeGlossaryText(term);
+    if (byNormalizedTerm.has(normalizedTerm)) {
+      errors.push(failure(GLOSSARY_ERROR_CODES.TERM_DUPLICATE, `term "${term}" repeats a term already declared`, line, 1));
       continue;
     }
-    if (!ID_PATTERN.test(idCell)) {
-      errors.push(
-        failure(GLOSSARY_ERROR_CODES.ID_INVALID, `id must match ${ID_PATTERN.source}`, lineNumber, cells[0].column),
-      );
+    byNormalizedTerm.set(normalizedTerm, line);
+    if (!isPlainObject(rawValue)) {
+      errors.push(failure(GLOSSARY_ERROR_CODES.FIELD_INVALID, `term "${term}" must be a mapping`, line, 1));
+      continue;
     }
-    if (byId.has(idCell)) {
-      errors.push(failure(GLOSSARY_ERROR_CODES.ID_DUPLICATE, `id "${idCell}" is already declared`, lineNumber, cells[0].column));
-    } else {
-      byId.set(idCell, lineNumber);
+    for (const key of Object.keys(rawValue)) {
+      if (!TERM_FIELDS.has(key)) {
+        errors.push(failure(GLOSSARY_ERROR_CODES.UNKNOWN_FIELD, `term "${term}" has unknown field "${key}"`, line, 1));
+      }
     }
-    const normalizedTerm = normalizeGlossaryText(termCell);
-    if (byTerm.has(normalizedTerm)) {
-      errors.push(
-        failure(GLOSSARY_ERROR_CODES.TERM_DUPLICATE, `term "${termCell}" repeats a term already declared`, lineNumber, cells[1].column),
-      );
-    } else {
-      byTerm.set(normalizedTerm, lineNumber);
+    const definition = typeof rawValue.definition === "string" ? rawValue.definition.trim() : "";
+    if (definition === "") {
+      errors.push(failure(GLOSSARY_ERROR_CODES.DEFINITION_MISSING, `term "${term}" needs a nonempty definition`, line, 1));
+      continue;
     }
-    const forms = formsCell === "" ? [] : formsCell.split(";").map((form) => form.trim());
-    for (const form of forms) {
-      if (form === "") {
-        errors.push(
-          failure(GLOSSARY_ERROR_CODES.SEPARATOR_IN_FORM, "forbidden form list has an empty entry", lineNumber, cells[3].column),
-        );
+    const synonyms = readStringList(rawValue.synonyms, "synonyms", term, line, errors);
+    const forbiddenInput = readStringList(rawValue.forbidden, "forbidden", term, line, errors);
+    const broader = readStringList(rawValue.broader, "broader", term, line, errors);
+    const narrower = readStringList(rawValue.narrower, "narrower", term, line, errors);
+    const related = readStringList(rawValue.related, "related", term, line, errors);
+
+    const keptSynonyms = [];
+    for (const synonym of synonyms) {
+      const normalized = normalizeGlossaryText(synonym);
+      if (normalized === normalizedTerm || byNormalizedTerm.has(normalized) || bySynonym.has(normalized)) {
+        errors.push(failure(GLOSSARY_ERROR_CODES.SYNONYM_DUPLICATE, `synonym "${synonym}" for term "${term}" duplicates a term or synonym`, line, 1));
         continue;
       }
-      const normalizedForm = normalizeGlossaryText(form);
-      if (normalizedForm === normalizedTerm) {
-        errors.push(
-          failure(
-            GLOSSARY_ERROR_CODES.FORM_EQUALS_TERM,
-            `forbidden form "${form}" equals the term "${termCell}"`,
-            lineNumber,
-            cells[3].column,
-          ),
-        );
-        continue;
-      }
-      if (byForm.has(normalizedForm)) {
-        errors.push(
-          failure(GLOSSARY_ERROR_CODES.FORM_DUPLICATE, `forbidden form "${form}" is already declared`, lineNumber, cells[3].column),
-        );
-        continue;
-      }
-      byForm.set(normalizedForm, lineNumber);
+      bySynonym.set(normalized, term);
+      keptSynonyms.push(synonym);
     }
-    terms.push({ id: idCell, term: termCell, definition: definitionCell, forbiddenForms: forms, line: lineNumber });
+    const forbiddenForms = [];
+    for (const form of forbiddenInput) {
+      const normalized = normalizeGlossaryText(form);
+      if (normalized === normalizedTerm) {
+        errors.push(failure(GLOSSARY_ERROR_CODES.FORM_EQUALS_TERM, `forbidden form "${form}" equals the term "${term}"`, line, 1));
+        continue;
+      }
+      if (byForbidden.has(normalized)) {
+        errors.push(failure(GLOSSARY_ERROR_CODES.FORM_DUPLICATE, `forbidden form "${form}" is already declared`, line, 1));
+        continue;
+      }
+      byForbidden.set(normalized, term);
+      forbiddenForms.push(form);
+    }
+    terms.push({
+      id: term,
+      term,
+      definition,
+      synonyms: keptSynonyms,
+      forbiddenForms,
+      broader,
+      narrower,
+      related,
+      line,
+    });
+    relationChecks.push({ term, line, broader, narrower, related });
   }
+
+  const declaredTerms = new Set(Object.keys(data.terms));
+  for (const check of relationChecks) {
+    for (const field of ["broader", "narrower", "related"]) {
+      for (const target of check[field]) {
+        if (!declaredTerms.has(target)) {
+          errors.push(failure(
+            GLOSSARY_ERROR_CODES.RELATION_TARGET_MISSING,
+            `term "${check.term}" ${field} names unknown term "${target}"`,
+            check.line,
+            1,
+          ));
+        }
+      }
+    }
+  }
+
   return { ok: errors.length === 0, terms, sha256: digest, errors };
 }
 
-function escapeCell(value) {
-  return String(value).replace(/\\/gu, "\\\\").replace(/\|/gu, "\\|");
-}
-
 /**
- * Serialize terms back to the canonical document. Order is stable (by id) so a
- * no-op write produces identical bytes and cannot create a new version.
+ * Serialize terms back to the canonical YAML document. Order is stable (by
+ * normalized term) so a no-op write produces identical bytes and cannot
+ * create a new version.
  */
 export function serializeGlossary(terms) {
-  const rows = [...terms].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
-  const lines = [GLOSSARY_HEADING, ""];
-  lines.push(`| ${GLOSSARY_COLUMNS.join(" | ")} |`);
-  lines.push(`|${GLOSSARY_COLUMNS.map(() => "---").join("|")}|`);
+  const rows = [...terms].sort((a, b) => {
+    const left = normalizeGlossaryText(a.term ?? a.id ?? "");
+    const right = normalizeGlossaryText(b.term ?? b.id ?? "");
+    return left < right ? -1 : left > right ? 1 : 0;
+  });
+  const mapping = {};
   for (const term of rows) {
-    lines.push(
-      `| ${escapeCell(term.id)} | ${escapeCell(term.term)} | ${escapeCell(term.definition)} | ${escapeCell(
-        (term.forbiddenForms ?? []).join("; "),
-      )} |`,
-    );
+    const key = String(term.term ?? term.id ?? "").trim();
+    if (key === "") continue;
+    const value = { definition: String(term.definition ?? "").trim() };
+    const synonyms = term.synonyms ?? [];
+    if (synonyms.length) value.synonyms = synonyms;
+    const forbidden = term.forbiddenForms ?? term.forbidden ?? [];
+    if (forbidden.length) value.forbidden = forbidden;
+    if ((term.broader ?? []).length) value.broader = term.broader;
+    if ((term.narrower ?? []).length) value.narrower = term.narrower;
+    if ((term.related ?? []).length) value.related = term.related;
+    mapping[key] = value;
   }
-  return `${lines.join("\n")}\n`;
+  const text = stringify({ schema: GLOSSARY_SCHEMA, terms: mapping }, { lineWidth: 0 });
+  return text.endsWith("\n") ? text : `${text}\n`;
 }
 
 const BOUNDARY = /[\p{L}\p{M}\p{N}_]/u;

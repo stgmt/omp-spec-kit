@@ -31,7 +31,7 @@
       "sha256": "dcc54cfdd433d14c92a1a17f25b357899d982c1d25f47d2e4c10ccc42e3b7fa0"
     },
     "lib/skills.js": {
-      "sha256": "4cb8141c697b3d3ad683ab09f0ee1a6dda3858ca2e714cbbc8cd257e6a50d878"
+      "sha256": "515d36298a142e8db3f8073279453e4008dbce9992b490106eac624847e9aa33"
     },
     "lib/tool-names.js": {
       "sha256": "026215fbf5be1b610fcc05ee230a2aced5a40baefa5cf6dd20fdb07609240db9"
@@ -48,11 +48,14 @@
     "skills/spec-elicitation/SKILL.md": {
       "sha256": "2a5cfbb8a01ee53f3605ae6af21744e387a8b44beb56572c120d2e4feca7962e"
     },
+    "skills/spec-grill/SKILL.md": {
+      "sha256": "c88474a03c5017f6171a022b52e25428f52134845aabe31059ffb05129345a7b"
+    },
     "skills/spec-inventory/SKILL.md": {
       "sha256": "25c3f5808affc370b31b763034044a7e9cac6f54510ceda16787ef5088df6bfb"
     },
     "upstream/adapters/tool-contracts.js": {
-      "sha256": "57e5a9250256476a5dc5ce563a621573b0981ebbc17d4687e9a142d917503fd7"
+      "sha256": "47cdf714ad79b89ce9ece37505cfc6733f1a5c03159a98e24ffaa25760f5e405"
     },
     "upstream/authoring/elicitation-guard.js": {
       "sha256": "4c86660e730306356037b5afbbfc8a96fa7033a1d0f70ca0fc7e66de40b3061c"
@@ -78,8 +81,11 @@
     "upstream/kernel/diagnostics.js": {
       "sha256": "04c3778d0bcdaae9eccc277ef33004bf0012fdbe2357589452450481c1ec1687"
     },
+    "upstream/kernel/glossary.js": {
+      "sha256": "03900b9dd892d1b95ebd2d713a57cfe28964dfc2d9edfeed09adccfe276494b7"
+    },
     "upstream/kernel/graph/build.js": {
-      "sha256": "6619fb3385fa39ff296899e2af36ac49864da27f5019d8820cd75417cd2d176e"
+      "sha256": "2bb40e734e9dbd68510e835a1fabeafc9857efa247288cab1748b3ac6168161d"
     },
     "upstream/kernel/graph/invariants.js": {
       "sha256": "bbcde11d9bad8c2d2a751a6a0c972d1aed4e9a64d028258181040d4cd03db04b"
@@ -91,7 +97,7 @@
       "sha256": "200b259400e5e89e41aadca8ad2cff9284d2edc5ae4fe6cf8cb2b0f2ec160985"
     },
     "upstream/kernel/index.js": {
-      "sha256": "266b44e88d48bb282db75394e541b96f7e9ed9172cac814a6bfd5f599a989ac6"
+      "sha256": "092e161240b5c3ae3b8c0f340bafd37d91b8f7b9237fb51dfb316c57b1f03a44"
     },
     "upstream/kernel/limits.js": {
       "sha256": "2d5c84c2b0e71a6bb033d535bed325df93d519715858563f3abe06c279afa981"
@@ -103,10 +109,10 @@
       "sha256": "55a04f8cae1eecf29b931418f555d858f5c2b6e386071c5af0ab92c6c442ccc1"
     },
     "upstream/kernel/parsers/bpmn.js": {
-      "sha256": "1ff3ad48fc0249dc91e865599ec1d39b8389b1a049094d0766e37e4603391c58"
+      "sha256": "cee2e6e32c757c834b5c718bef30c968476945e353c9ec42aa82c3746c48fccd"
     },
     "upstream/kernel/parsers/dmn.js": {
-      "sha256": "1d3193ede58b293118217d6e9e7f09a6c795d5c6f752048fcd6919fd7a19eb83"
+      "sha256": "01e29e906113d507dd7080b5ec8b968c157d0e3d2cf39764094a80ab603d7acb"
     },
     "upstream/kernel/parsers/gherkin.js": {
       "sha256": "c8e2da65fb1c649abe52c48c7b9ea7f768c1efbec24e96d3acc8d6a220734dd9"
@@ -120,8 +126,8 @@
     "upstream/kernel/parsers/md-inline.js": {
       "sha256": "5ed8c30c1d78e1390451fce76bbc1c7b4e2ead293d4f4c6b4e66660fc615c476"
     },
-    "upstream/kernel/parsers/xml-tree.js": {
-      "sha256": "b896090a26b2770d60d285077c6c0600642840fcb153307ddac443f418b53c89"
+    "upstream/kernel/parsers/yaml-documents.js": {
+      "sha256": "038c0644178e635f8c0dab303e9c43b47de64bbf7a7ace45b6f5f8517267c6b6"
     },
     "upstream/kernel/project-id.js": {
       "sha256": "9102317f6fa10936ee969647dc6f38dee2de71f0ea60521b3a9733942d0423c2"
@@ -142,7 +148,7 @@
       "sha256": "dbb6a1186fca653d985e0fe06f3db327d87e7075c0d1b7b17684346bf294fb07"
     },
     "upstream/kernel/types.js": {
-      "sha256": "8c79f35ee353f540bc146b35b8ce29ec13389ef68a09e0a5f9d95c537f149abb"
+      "sha256": "3ab73769dc3543adda620781ee304e562a73d06d21a456d75d77177d86b4dda2"
     },
     "upstream/kernel/vendor/gherkin.js": {
       "sha256": "66de0e711122980d067b1b2656864895ade1ab5a8f880549346d33c1669ebce0"
@@ -150,11 +156,14 @@
     "upstream/kernel/vendor/markdown-it.js": {
       "sha256": "a2283e9347fcaaf3a61125b64531c85dcdfce9ac20937dc929e468b67054eb94"
     },
-    "upstream/kernel/vendor/saxen.js": {
-      "sha256": "b0e1e315f0f12426c0164e72b6a6ed8ed2f362729bf24abab62553ad365ed5e7"
+    "upstream/kernel/vendor/moddle.js": {
+      "sha256": "ce1c8cf78e505aba723f0472b56c3b72c692f8b5dda6c6ff2773ebe2909110b0"
+    },
+    "upstream/kernel/vendor/yaml.js": {
+      "sha256": "f9224eb13aec778fd4768a308afc45c0af05943722054ee87dc236233fb6217a"
     },
     "upstream/manifest.json": {
-      "sha256": "875b3309350d104414ac5a8bc03d1fb9c197309f26307926e738f5bd8545b728"
+      "sha256": "83476bfe97d77d5bdb9ed861ccd8e0192f1c2380e155d216c59ae935be042970"
     }
   }
 }

@@ -19,6 +19,8 @@ export const FIXED_DOCUMENT_FILES = Object.freeze({
   FILE_CHANGES: "FILE_CHANGES.md",
   CHANGELOG: "CHANGELOG.md",
   FIXTURES: "FIXTURES.md",
+  GLOSSARY: "GLOSSARY.yaml",
+  PROCESS_BRIEF: "PROCESS_BRIEF.yaml",
   ROADMAP: "ROADMAP.md",
 });
 
@@ -37,6 +39,8 @@ export const DOCUMENT_KINDS = Object.freeze([
   "CHANGELOG",
   "FIXTURES",
   "SCHEMA",
+  "GLOSSARY",
+  "PROCESS_BRIEF",
   "ROADMAP",
   "BPMN_PROCESS",
   "DMN_DECISIONS",
@@ -44,13 +48,17 @@ export const DOCUMENT_KINDS = Object.freeze([
 
 export const GHERKIN_DOCUMENT_KINDS = Object.freeze(["USER_STORIES", "USE_CASES"]);
 
+// YAML documents are canonical text, but they are not Markdown: no headings,
+// no anchors, and no reference parsing. A structural validator owns them.
+export const YAML_DOCUMENT_KINDS = Object.freeze(["GLOSSARY", "PROCESS_BRIEF"]);
+
 // XML documents (BPMN process, DMN decisions) are canonical text parsed by
 // their own structural parsers, never by the Markdown parser.
 export const XML_DOCUMENT_KINDS = Object.freeze(["BPMN_PROCESS", "DMN_DECISIONS"]);
 
 export const MARKDOWN_DOCUMENT_KINDS = Object.freeze(
   DOCUMENT_KINDS.filter(
-    (kind) => !GHERKIN_DOCUMENT_KINDS.includes(kind) && !XML_DOCUMENT_KINDS.includes(kind),
+    (kind) => !GHERKIN_DOCUMENT_KINDS.includes(kind) && !YAML_DOCUMENT_KINDS.includes(kind) && !XML_DOCUMENT_KINDS.includes(kind),
   ),
 );
 
@@ -475,6 +483,8 @@ export const DIAGNOSTIC_CODES = Object.freeze([
   "DMN_UNSAFE_XML",
   "DMN_HIT_POLICY_MISSING",
   "DMN_ENGINE_EXTENSION",
+  "GLOSSARY_INVALID",
+  "PROCESS_BRIEF_INVALID",
 ]);
 
 export const DIAGNOSTIC_SEVERITIES = Object.freeze(["ERROR", "WARNING", "INFO"]);
@@ -520,6 +530,8 @@ export const DIAGNOSTIC_DEFAULT_SEVERITY = Object.freeze({
   DMN_UNSAFE_XML: "ERROR",
   DMN_HIT_POLICY_MISSING: "WARNING",
   DMN_ENGINE_EXTENSION: "WARNING",
+  GLOSSARY_INVALID: "ERROR",
+  PROCESS_BRIEF_INVALID: "ERROR",
 });
 
 // Closed remediation keys.
@@ -563,6 +575,8 @@ export const REMEDIATIONS = Object.freeze({
   DMN_UNSAFE_XML: "remove-doctype-and-external-entities",
   DMN_HIT_POLICY_MISSING: "declare-hit-policy",
   DMN_ENGINE_EXTENSION: "use-descriptive-subset",
+  GLOSSARY_INVALID: "fix-glossary-yaml",
+  PROCESS_BRIEF_INVALID: "fix-process-brief-yaml",
 });
 
 export const QUERY_OPERATIONS = Object.freeze([

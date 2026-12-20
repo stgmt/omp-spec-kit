@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
-import { buildKernelGraph } from "../src/kernel/graph/build.js";
+import { buildKernelGraphAsync } from "../src/kernel/graph/build.js";
 import { sha256Bytes } from "../src/kernel/normalize.js";
 import { canonicalDocumentKind, GHERKIN_DOCUMENT_KINDS, canonicalDocumentFilename } from "../src/kernel/types.js";
 
@@ -26,7 +26,7 @@ for (const spec of selectedSpecs) {
     throw new Error(`missing canonical Gherkin pair for ${spec}`);
   }
 }
-const { graph, diagnostics } = buildKernelGraph({ files });
+const { graph, diagnostics } = await buildKernelGraphAsync({ files });
 if (!graph.valid) throw new Error(`invalid authoring corpus: ${diagnostics.filter(({ severity }) => severity === "ERROR").map(({ message }) => message).join("; ")}`);
 
 const documents = files.map(({ path: filename, bytes }) => ({ path: filename, bytes: bytes.length, sha256: sha256Bytes(bytes) }));
