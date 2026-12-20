@@ -8,7 +8,7 @@ const widgetPage = new URL("../../tools/spec-graph-app/widgets/spec-app/index.ht
 // These bytes were reviewed together with this SDK guard. A product change
 // needs a fresh review; matching a newly changed checkout alone proves nothing.
 const reviewedDashboardSha256 = "f79f80547a0582708b8237929bb83972751c6eec5d152896ce1057cee5874504";
-const reviewedHandlerSha256 = "64011d72da4b7ffd3a8f24151491a89f8ee89f964fd486c738ad81df29605c10";
+const reviewedHandlerSha256 = "8f790c9ef4ae685287cea7896e83d67eac4bf610a2681c61a00302ad0b5f780f";
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const safeId = /^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$/u;
 

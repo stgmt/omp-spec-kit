@@ -12,6 +12,7 @@ import { seedSpecBranch } from "./lib/spec-repo.mjs";
 import { serviceKernelFixture } from "./lib/service-kernel-fixture.mjs";
 import { startMigrationAuthMock } from "./lib/migration-http-auth.mjs";
 import { isolateGitEnvironment } from "../helpers/git-env.mjs";
+import { withDefaultReviewBrief } from "../helpers/review-brief.mjs";
 
 const exec = promisify(execFile);
 const project = "stgmt/alpha";
@@ -40,6 +41,7 @@ test("ACTIVE transfer cancellation protects the tag, exact owner and unknown pus
     env: { ...process.env, SPEC_REGISTRY_YT_URL: auth.url, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0", SPEC_REGISTRY_FETCH_TTL_MS: "0" } });
   const url = `http://127.0.0.1:${service.server.address().port}/mcp`;
   const call = async (name, args, token = auth.owner) => {
+    args = withDefaultReviewBrief(args);
     const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });
     const body = await response.json();

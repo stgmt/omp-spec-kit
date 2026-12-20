@@ -327,6 +327,11 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
             proposalHash: replay.proposalHash, outcome: "APPLIED", reason: args.reason,
             ...(args.actorRef ? { actorRef: args.actorRef } : {}), changedDocuments: replay.files, findings: [] },
         }) };
+        // The branch now exists but does not carry this exact request's
+        // scaffold proof. A memoized local APPLIED response for the original
+        // requestId would otherwise hide the forged, missing or stale remote
+        // state from the conflict checks below.
+        mounts.serviceFor(project).forgetApplied?.(requestId);
       }
       if (args.dryRun === false && worktree && !migration && !semanticTransition && !bddTransition) {
         try {
@@ -727,9 +732,17 @@ export function createWritePipeline({ mounts, claims, identity, logger = () => {
           await mounts.refreshProject?.(project).catch((refreshError) => logger(`refresh after invalid scaffold failed for ${project}/${spec}: ${refreshError.message}`));
           return { envelope: errorEnvelope("specPatch", requestId, "INTERNAL_ERROR", `the isolated scaffold could not be published: ${error.message}`, { causeCode: "SCAFFOLD_CREATE_FAILED", retryable: true, specSlug: spec }) };
         }
+        // Publishing the isolated scaffold pushes from a private temporary
+        // repository. Release the project snapshot lock before that network
+        // step so readers are not blocked while the candidate is still absent.
+        // Drop the uncommitted local scaffold from the readable corpus first.
+        await mounts.refreshProject(project).catch(() => {});
+        release();
         let created;
         try {
-          created = await branchManager.ensureCanonical({ project, spec, requestId, login: holder, specFiles });
+          const createProof = createScaffoldProof({ project, spec, principal: instructionPrincipal(ctx), args,
+            files: specFiles, proposalHash: envelope.data.proposalHash, secret: guideSecret });
+          created = await branchManager.ensureCanonical({ project, spec, requestId, login: holder, specFiles, createProof });
         } catch (error) {
           created = { ok: false, error: { code: error?.code ?? "SCAFFOLD_PUBLISH_FAILED" } };
         }

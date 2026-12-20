@@ -112,7 +112,7 @@
       "sha256": "c8e2da65fb1c649abe52c48c7b9ea7f768c1efbec24e96d3acc8d6a220734dd9"
     },
     "upstream/kernel/parsers/markdown.js": {
-      "sha256": "97ca5e12633f8652a257394e7054240ab3dc67ef0cb3df023120716d156b3aa1"
+      "sha256": "e639b91b0397575f35f206fe019cffaa04d073d41ee3c9254f470f12a01cc276"
     },
     "upstream/kernel/parsers/md-blocks.js": {
       "sha256": "48227bd34638fb48443da3f6baaccec0ce67952f9ca014e4a0be660686710749"
@@ -154,7 +154,7 @@
       "sha256": "b0e1e315f0f12426c0164e72b6a6ed8ed2f362729bf24abab62553ad365ed5e7"
     },
     "upstream/manifest.json": {
-      "sha256": "0493e609d45605acf7d9d59dabe5b4e7eb4e3ba3ac51c63caf45a56a545b9efa"
+      "sha256": "53edb0e80a67a686759bb5bc93ed7a396c6dcda5dfe26a878d6c8dcb0a219fd7"
     }
   }
 }

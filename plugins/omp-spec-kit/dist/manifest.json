@@ -90,7 +90,7 @@
       "sha256": "8d00d7aa5dad23055df5ac4c897a9df47e38cc8ece79c83d2e67ab9f69452592"
     },
     "authoring/task-reference-links.js": {
-      "sha256": "c46caf15cff21621a38f07b5b273c66efc2e64d7fb501428831bd3624f90921e"
+      "sha256": "aa3c718f84c1ef2affbaaea4b203858dbfa678ebb6a21e08e3de723873a9d620"
     },
     "authoring/transactions.js": {
       "sha256": "3f2eb264e745063da52ad2edfcdaf4b3e5f3bfb580e109200dca57db1c8b5dd3"
@@ -168,7 +168,7 @@
       "sha256": "c8e2da65fb1c649abe52c48c7b9ea7f768c1efbec24e96d3acc8d6a220734dd9"
     },
     "kernel/parsers/markdown.js": {
-      "sha256": "97ca5e12633f8652a257394e7054240ab3dc67ef0cb3df023120716d156b3aa1"
+      "sha256": "e639b91b0397575f35f206fe019cffaa04d073d41ee3c9254f470f12a01cc276"
     },
     "kernel/parsers/md-blocks.js": {
       "sha256": "48227bd34638fb48443da3f6baaccec0ce67952f9ca014e4a0be660686710749"

@@ -135,11 +135,11 @@ test("jsonl never exposes a reservation that is still pending persistence or who
   const other = { ...entry, ...otherScope, requestHash: digest("4"), targetCommit: oid("2"), targetTree: oid("3") };
   const savingOther = store.reservePreservedMigration(other);
   const firstRead = store.getPreservedMigration(scope, entry.requestHash);
-  assert.equal(await store.getPreservedMigration(otherScope, other.requestHash), null);
+  assert.equal((await savingOther).ok, true);
+  assert.equal((await store.getPreservedMigration(otherScope, other.requestHash)).state, "pending");
   release();
   await assert.rejects(saving, /injected persistence failure/u);
   assert.equal(await firstRead, null);
-  assert.equal((await savingOther).ok, true);
   assert.equal(await store.getPreservedMigration(scope, entry.requestHash), null);
   assert.equal((await store.getPreservedMigration(otherScope, other.requestHash)).state, "pending");
   assert.equal((await store.reservePreservedMigration(entry)).ok, true);

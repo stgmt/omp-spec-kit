@@ -14,6 +14,7 @@ import { serviceKernelFixture } from "./lib/service-kernel-fixture.mjs";
 import { startMigrationAuthMock } from "./lib/migration-http-auth.mjs";
 import { isolateGitEnvironment } from "../helpers/git-env.mjs";
 import { holdAuthorityLock } from "./lib/hold-authority-lock.mjs";
+import { withDefaultReviewBrief } from "../helpers/review-brief.mjs";
 
 const exec = promisify(execFile);
 const git = async (cwd, ...args) => (await exec("git", args, { cwd, windowsHide: true })).stdout.trim();
@@ -49,6 +50,7 @@ async function fixture(t, { active = false, ready = false, driver = null } = {})
       SPEC_REGISTRY_PROJECTION: "0", SPEC_REGISTRY_FETCH_TTL_MS: "0",
       ...(driver ? { SPEC_REGISTRY_STORE_DRIVER: driver } : {}) } });
   const call = async (name, args, token = auth.owner) => {
+    args = withDefaultReviewBrief(args);
     const response = await fetch(`http://127.0.0.1:${service.server.address().port}/mcp`, { method: "POST",
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });

@@ -18,7 +18,7 @@ test("transfer cancellation distinguishes an absent intent from an unavailable s
     compareAndSetScopedAuthority: async () => { writes += 1; },
   };
   const mounts = {
-    acquireWriteLock: async () => () => {},
+    withProjectLock: async (_project, work) => work(async () => {}),
     ensureRepo: async () => ({ repoUrl: "fixture.git" }),
     worktreeFor: async () => { checkouts += 1; return { repoUrl: "fixture.git", cwd: "fixture", git: {} }; },
   };

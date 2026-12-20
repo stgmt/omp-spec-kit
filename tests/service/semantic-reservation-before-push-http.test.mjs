@@ -9,6 +9,7 @@ import { startService } from "../../src/service/index.js";
 import { seedSpecBranch } from "./lib/spec-repo.mjs";
 import { startMigrationAuthMock } from "./lib/migration-http-auth.mjs";
 import { isolateGitEnvironment } from "../helpers/git-env.mjs";
+import { withDefaultReviewBrief } from "../helpers/review-brief.mjs";
 
 const exec = promisify(execFile);
 const git = async (cwd, ...args) => (await exec("git", args, { cwd, windowsHide: true })).stdout.trim();
@@ -38,6 +39,7 @@ test("hosted review never pushes if its supposed reservation is absent", { timeo
       SPEC_REGISTRY_YT_URL: auth.url, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789",
       SPEC_REGISTRY_PROJECTION: "0", SPEC_REGISTRY_FETCH_TTL_MS: "0" } });
   const tool = async (name, args) => {
+    args = withDefaultReviewBrief(args);
     const response = await fetch(`http://127.0.0.1:${service.server.address().port}/mcp`, { method: "POST",
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${auth.owner}` },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });

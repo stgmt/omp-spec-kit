@@ -9,6 +9,7 @@ import { startService } from "../../src/service/index.js";
 import { seedSpecBranch } from "./lib/spec-repo.mjs";
 import { startMigrationAuthMock } from "./lib/migration-http-auth.mjs";
 import { isolateGitEnvironment } from "../helpers/git-env.mjs";
+import { withDefaultReviewBrief } from "../helpers/review-brief.mjs";
 
 const exec = promisify(execFile);
 const project = "stgmt/alpha", spec = "review-demo";
@@ -51,6 +52,7 @@ test("ready Examples title and description changes require review", async (t) =>
     port: 0, identity, logger: () => {}, env });
   service = await start();
   const tool = async (name, args, token = auth.owner) => {
+    args = withDefaultReviewBrief(args);
     const response = await fetch(`http://127.0.0.1:${service.server.address().port}/mcp`, { method: "POST",
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });

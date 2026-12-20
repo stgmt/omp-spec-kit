@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { seedSpecBranch } from "./lib/spec-repo.mjs";
 import { startMigrationAuthMock } from "./lib/migration-http-auth.mjs";
 import { isolateGitEnvironment } from "../helpers/git-env.mjs";
+import { withDefaultReviewBrief } from "../helpers/review-brief.mjs";
 
 const exec = promisify(execFile);
 const project = "stgmt/alpha", spec = "jsonl-shared-review";
@@ -70,6 +71,7 @@ test("separate hosted processes sharing JSONL block a pending decision and obser
   }
   const first = await start("first"), second = await start("second");
   async function call(server, name, args) {
+    args = withDefaultReviewBrief(args);
     const response = await fetch(server.url, { method: "POST",
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${auth.owner}` },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });

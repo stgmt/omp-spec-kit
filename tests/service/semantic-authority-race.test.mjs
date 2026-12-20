@@ -11,6 +11,7 @@ import { startMigrationAuthMock } from "./lib/migration-http-auth.mjs";
 import { isolateGitEnvironment } from "../helpers/git-env.mjs";
 import { semanticAuthorityKey } from "../../src/service/semantic-authority.js";
 import { repositoryBindingId } from "../../src/service/migration-snapshot.js";
+import { withDefaultReviewBrief } from "../helpers/review-brief.mjs";
 
 const exec = promisify(execFile);
 const project = "stgmt/alpha";
@@ -50,6 +51,7 @@ test("a delayed semantic authority record cannot resurrect a later rejected revi
   const first = await start("clone-a");
   const second = await start("clone-b");
   const call = async (service, name, args) => {
+    args = withDefaultReviewBrief(args);
     const response = await fetch(`http://127.0.0.1:${service.server.address().port}/mcp`, { method: "POST",
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${auth.owner}` },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });

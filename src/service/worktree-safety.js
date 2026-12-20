@@ -134,8 +134,15 @@ export async function noResetObstacles({ git, cwd, target }) {
       const match = /^(\d{6}) (?:blob|commit) ([0-9a-f]{40,64})\t([\s\S]+)$/u.exec(record);
       if (!match || match[3].split("/").some((part) => !part || part === "." || part === ".." || part.includes("\\"))) return false;
       if (sparse && !scratchMaterializesPath(match[3], sparse.spec, sparse)) {
-        const prior = tracked.get(match[3]);
-        if (!prior || prior.mode !== match[1] || prior.oid !== match[2]) return false;
+        // Sparse scratch does not check out these paths. A merge may add or
+        // update them in the index without touching local files, but must
+        // not delete previously tracked outside paths (checked below). A
+        // non-regular entry is safe only while it stays exactly unchanged;
+        // newly introduced regular files may be skipped in the checkout.
+        if (!["100644", "100755"].includes(match[1])) {
+          const prior = tracked.get(match[3]);
+          if (!prior || prior.mode !== match[1] || prior.oid !== match[2]) return false;
+        }
         outsideSeen.add(match[3]);
         continue;
       }
@@ -158,4 +165,3 @@ export async function noResetObstacles({ git, cwd, target }) {
       await safeFilters(git, cwd, targetPaths);
   } catch { return false; }
 }
-

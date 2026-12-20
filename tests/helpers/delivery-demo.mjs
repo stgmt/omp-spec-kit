@@ -126,7 +126,10 @@ export async function seedDeliveryDemo({ call, project, spec, resume = false, on
       await writeFile(path.join(destination, name), content, { flag: "wx" });
     }
     assert.ok(metadata?.bddCoverage, "the checked-in fixture must have BDD coverage");
-    const mcp = { callTool: async ({ name, arguments: args }) => ({ structuredContent: await call(name, args) }) };
+    const mcp = { callTool: async ({ name, arguments: args }) => {
+      const structuredContent = await call(name, args);
+      return { structuredContent, content: [{ type: "text", text: JSON.stringify(structuredContent) }] };
+    } };
     const seed = () => seedDemo({ mcp, project, templateDir: templates, collectPendingReview: true });
     let result = await seed();
     if (!result.pendingReviews.length) return result;

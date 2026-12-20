@@ -58,12 +58,16 @@ async function fixture(t) {
     reason: "Test isolated scaffold creation", clientContext: "first-agent" };
   const required = await tool("spec_patch", { ...request, dryRun: true });
   assert.equal(required.error?.code, "INSTRUCTION_REQUIRED");
-  const guide = await tool("spec_catalog", { view: "instruction", ...required.error.requiredSelectors[0],
-    project, spec, snapshot: required.error.instructionSnapshot, clientContext: request.clientContext });
-  assert.equal(guide.ok, true);
-  const preview = await tool("spec_patch", { ...request, instructionReceipts: [guide.data.receipt], dryRun: true });
+  const receipts = [];
+  for (const selector of required.error.requiredSelectors) {
+    const guide = await tool("spec_catalog", { view: "instruction", ...selector,
+      project, spec, snapshot: required.error.instructionSnapshot, clientContext: request.clientContext });
+    assert.equal(guide.ok, true, JSON.stringify(guide.error));
+    receipts.push(guide.data.receipt);
+  }
+  const preview = await tool("spec_patch", { ...request, instructionReceipts: receipts, dryRun: true });
   assert.equal(preview.data?.outcome, "PREVIEW");
-  const apply = { ...request, instructionReceipts: [guide.data.receipt],
+  const apply = { ...request, instructionReceipts: receipts,
     instructionPreview: preview.data.instructionPreview, dryRun: false };
   const elicitation = await tool("spec_patch", apply);
   assert.equal(elicitation.error?.code ?? elicitation.data?.error?.code, "ELICITATION_REQUIRED");

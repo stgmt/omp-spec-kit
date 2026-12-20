@@ -14,6 +14,7 @@ import { readRepositorySpecs } from "../../src/kernel/adapters/fs.js";
 import { buildKernelGraph } from "../../src/kernel/graph/build.js";
 import { semanticReviewTargets } from "../../src/authoring/semantic-review.js";
 import { semanticReviewRegion } from "../../src/authoring/semantic-review.js";
+import { withDefaultReviewBrief } from "../helpers/review-brief.mjs";
 
 const exec = promisify(execFile);
 const project = "stgmt/alpha";
@@ -42,6 +43,7 @@ test("draft merge remains possible and only an owner can request review transfer
     env: { ...process.env, SPEC_REGISTRY_YT_URL: auth.url, SPEC_REGISTRY_YT_SERVICE_TOKEN: "service-token-0123456789", SPEC_REGISTRY_PROJECTION: "0", SPEC_REGISTRY_FETCH_TTL_MS: "0" } });
   let url = `http://127.0.0.1:${service.server.address().port}/mcp`;
   const call = async (name, args, token = auth.owner) => {
+    args = withDefaultReviewBrief(args);
     const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });
     const body = await response.json();

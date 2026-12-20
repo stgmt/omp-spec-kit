@@ -48,6 +48,21 @@ export async function markIndexOnlyPaths(git, cwd, spec, includeAssets) {
   } finally { clearTimeout(timer); }
 }
 
+// A merge can materialize a newly added path even when the isolated checkout
+// intends to keep it index-only. The scratch tree is owned by this operation,
+// so remove those non-document checkouts again after the index is marked.
+export async function clearNonMaterializedWorktreeFiles({ git, cwd, spec, includeAssets = false }) {
+  const { stdout } = await git.run(["ls-files", "-z"], { cwd });
+  for (const name of stdout.split("\0").filter(Boolean)) {
+    if (scratchMaterializesPath(name, spec, { includeAssets })) continue;
+    const absolute = path.join(cwd, ...name.split("/"));
+    let info;
+    try { info = await lstat(absolute); }
+    catch (error) { if (error?.code === "ENOENT") continue; throw error; }
+    if (!info.isDirectory() && !info.isSymbolicLink()) await rm(absolute, { force: true });
+  }
+}
+
 // This is an owned, retained scratch repository. It shares only Git objects
 // with the mirror; its refs, index, checkout, config and hooks are separate.
 // It deliberately never calls worktree remove or recursively cleans a path.

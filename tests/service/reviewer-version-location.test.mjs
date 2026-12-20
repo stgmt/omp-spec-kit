@@ -98,7 +98,9 @@ test("published Version-only exemption requires root metadata immediately after 
       const after = await exec("git", ["show", `${head}:.specs/${spec}/README.md`], { cwd: ctx.bare, encoding: "buffer" });
       assert.deepEqual(after.stdout, Buffer.from(entry.before.replace("Version: 1.0.0", "Version: 1.0.1")));
     } else {
-      assert.equal(preview.error?.code, "SEMANTIC_REVIEW_REQUIRED", JSON.stringify(preview));
+      assert.equal(preview.error?.code, entry.name === "extra-line" ? "SEMANTIC_REVIEW_REQUIRED" : "VALIDATION_FAILED",
+        JSON.stringify(preview));
+      if (entry.name !== "extra-line") assert.equal(preview.error?.causeCode, "MIGRATION_VERSION_REQUIRED");
       const applied = await ctx.call("spec_patch", { ...args, dryRun: false, expectedProposalHash: "0".repeat(64) });
       assert.equal(applied.ok, false, JSON.stringify(applied));
       assert.equal(await git(ctx.bare, ["rev-parse", branch]), ctx.oldHead);

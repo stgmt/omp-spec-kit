@@ -11,6 +11,7 @@ import { startMigrationAuthMock } from "./lib/migration-http-auth.mjs";
 import { isolateGitEnvironment } from "../helpers/git-env.mjs";
 import { repositoryBindingId } from "../../src/service/migration-snapshot.js";
 import { semanticAuthorityKey } from "../../src/service/semantic-authority.js";
+import { withDefaultReviewBrief } from "../helpers/review-brief.mjs";
 
 const exec = promisify(execFile);
 const project = "stgmt/alpha", spec = "review-demo";
@@ -53,6 +54,7 @@ test("completed task history permits a reviewed future draft on a topic", async 
     port: 0, identity, logger: () => {}, env });
   service = await start();
   const tool = async (name, args, token = auth.owner) => {
+    args = withDefaultReviewBrief(args);
     const response = await fetch(`http://127.0.0.1:${service.server.address().port}/mcp`, { method: "POST",
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });

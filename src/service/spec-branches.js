@@ -25,7 +25,7 @@ import { trustedPreservedMigration } from "./migration-preservation.js";
 import { readBddCoverageAuthority, readReservedBddSource, reserveBddTransfer, confirmBddTransfer, cancelBddTransfer } from "./bdd-authority.js";
 import { withAuthorityRunnerLease } from "./authority-runner.js";
 import { hasPendingRetirement, noResetObstacles, protectedWorktreeDigest } from "./worktree-safety.js";
-import { createIsolatedGitWorktree } from "./isolated-git.js";
+import { clearNonMaterializedWorktreeFiles, createIsolatedGitWorktree, markIndexOnlyPaths } from "./isolated-git.js";
 
 const SPEC_BINDING_FILE = ".spec-kit.json";
 
@@ -1366,6 +1366,11 @@ export function createSpecBranchManager({ mounts, claims = null, identity, logge
       if (!(await worktree.git.revParse("MERGE_HEAD", workOptions).catch(() => null))) {
         return serviceSuccess("specBranch", requestId, { action: "merge", kind: "work", branch, spec, topic, commit: null, noop: true });
       }
+      // A merge can add or update paths outside the scratch checkout's
+      // materialized document scope. Keep those paths index-only so the
+      // checkout snapshot verifies them without pretending they exist on disk.
+      await markIndexOnlyPaths(worktree.git, worktree.cwd, spec, false);
+      await clearNonMaterializedWorktreeFiles({ git: worktree.git, cwd: worktree.cwd, spec });
       const prefix = `.specs/${spec}/`;
       const indexed = await worktree.git.run(["ls-files", "-z", "--", prefix], workOptions);
       const indexedPaths = indexed.stdout.split("\u0000").filter(Boolean);

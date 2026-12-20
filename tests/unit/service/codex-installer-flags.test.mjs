@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -109,6 +109,8 @@ test("Codex installer boolean flags are position independent and never write the
     const workspace = path.join(caseRoot, "workspace");
     mkdirSync(codexHome, { recursive: true });
     mkdirSync(workspace, { recursive: true });
+    execFileSync("git", ["-C", workspace, "init", "-q"], { stdio: "ignore" });
+    execFileSync("git", ["-C", workspace, "remote", "add", "origin", "https://github.com/stgmt/omp-spec-kit.git"], { stdio: "ignore" });
     assert.equal(realpathSync(codexHome), codexHome);
     assert.equal(realpathSync(workspace), workspace);
     const marker = path.join(caseRoot, "calls.txt");

@@ -58,11 +58,11 @@ test("JSONL never exposes a review until persistence succeeds, even with a concu
   const firstRead = store.getSemanticReview(entry);
   const other = { ...entry, topic: "other", sectionSha256: "d".repeat(64) };
   const second = store.recordSemanticReview(other);
-  assert.equal(await store.getSemanticReview(other), null);
+  await second;
+  assert.deepEqual(await store.getSemanticReview(other), other);
   release();
   await assert.rejects(first, /injected/u);
   assert.equal(await firstRead, null);
-  await second;
   assert.equal(await store.getSemanticReview(entry), null);
   assert.deepEqual(await store.getSemanticReview(other), other);
   store.close();

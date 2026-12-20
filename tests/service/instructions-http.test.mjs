@@ -357,7 +357,15 @@ test("stateless hosted MCP delivers branch-bound guides and migrates only that b
     reason: "Inspect the scaffold before activation", clientContext: "fresh-owner" };
   const targets = await tool("spec_patch", { ...reviewArgs, dryRun: true });
   assert.equal(targets.data?.outcome, "REVIEW_TARGETS", JSON.stringify(targets.error));
-  assert.deepEqual(targets.data.targets.map(({ id }) => id), [`${freshSpec}:DOC:README.md`]);
+  assert.deepEqual(targets.data.targets.map(({ id }) => id), [
+    `${freshSpec}:DOC:${freshSpec}-process.bpmn`,
+    `${freshSpec}:DOC:README.md`,
+    `${freshSpec}:End_1`,
+    `${freshSpec}:Flow_1`,
+    `${freshSpec}:Flow_2`,
+    `${freshSpec}:Start_1`,
+    `${freshSpec}:Task_1`,
+  ]);
   const decisions = targets.data.targets.map(({ id, sha256 }) => ({ id, sha256, decision: "accept",
     reason: "The owner inspected this scaffold" }));
   const review = await patchWithMcpInstructions(url, tool, { ...reviewArgs, decisions, dryRun: false });

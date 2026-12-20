@@ -209,7 +209,7 @@ test("changed foreign content or a rejected exact semantic target needs new appr
   assert.equal(reviewForeignTaskDependencies({ ...input, graph, files, task, authorities: sources }).code, "SEMANTIC_REVIEW_REQUIRED");
 });
 
-test("malformed, unresolved and parser-unindexed requirements fail without misclassifying prose or other valid refs", () => {
+test("malformed and unresolved requirements fail while continuation bullets remain valid references", () => {
   for (const field of ["**Requirements:** alpha:FR-0", "**Requirements:** alpha:FR-1, invalid", "**Requirements:**",
     "**Implements:** alpha:FR-0", "**Implements:**\n- alpha:FR-0",
     "| Title | Implements |\n| --- | --- |\n| bad | alpha:FR-0 | "]) {
@@ -219,9 +219,10 @@ test("malformed, unresolved and parser-unindexed requirements fail without miscl
   const unresolved = fixture({ field: "**Requirements:** missing:FR-1" });
   assert.equal(reviewForeignTaskDependencies({ ...unresolved, authorities: [] }).code, "CROSS_SPEC_REFERENCE_UNRESOLVED");
   const bullet = fixture({ field: "**Requirements:**\n- alpha:FR-1" });
-  assert.equal(reviewForeignTaskDependencies({ ...bullet, authorities: [] }).code, "CROSS_SPEC_REFERENCE_UNINDEXED");
+  assert.equal(reviewForeignTaskDependencies({ ...bullet, authorities: [] }).code, "CROSS_SPEC_AUTHORITY_REQUIRED");
   const other = selectAuthorities(fixture({ field: "**Requirements:** alpha:FR-1\n**Refs:** alpha:US-1\n**Related:** Details about FR-0 in a report" }), "alpha");
-  assert.equal(reviewForeignTaskDependencies(other).ok, true);
+  const otherResult = reviewForeignTaskDependencies(other);
+  assert.equal(otherResult.ok, true, JSON.stringify(otherResult));
 });
 
 test("Markdown requirement links use their resolved target, not a same-numbered local requirement", () => {

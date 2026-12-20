@@ -48,8 +48,17 @@ export function taskReferenceLinks({ graph, task }) {
     const referenced = references.some((entry) => entry.span?.path === link.path && overlaps(entry.span, link.useSpan));
     if (!field && !referenced) continue;
     spans.push(link.useSpan);
-    const labels = [...new Set(tokenizeTargets(link.labelText ?? "")
-      .map(({ text }) => extractReferenceTarget(text)?.target).filter(Boolean))];
+    // BPMN element ids are deliberately permissive words, so a prose link
+    // label ("See alpha requirement") must not turn ordinary words into entity
+    // labels. Only actual referenced identities participate in label checks.
+    const referencedIdentity = ({ text }) => {
+      const target = extractReferenceTarget(text)?.target;
+      if (!target) return null;
+      const qualified = splitCanonicalId(target);
+      const kind = qualified ? localIdKind(qualified.localId) : localIdKind(target);
+      return kind === "BPMN_ELEMENT" ? null : target;
+    };
+    const labels = [...new Set(tokenizeTargets(link.labelText ?? "").map(referencedIdentity).filter(Boolean))];
     const exactLabel = String(link.labelText ?? "").trim().replace(/^`|`$/gu, "");
     const malformedLabel = /^(?:[A-Za-z0-9._-]+:)?(?:FR|NFR|AC)-[A-Za-z0-9._-]+$/u.test(exactLabel) && (() => {
       const at = exactLabel.indexOf(":");
