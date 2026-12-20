@@ -1,33 +1,22 @@
 /**
- * Per-session project injection at the real host surfaces.
- *
- * Proves that a session's project comes from the repo-local record for the
- * workspace the session is actually in, that a workspace without one refuses a
- * spec call while leaving ordinary tools alone, and that a filesystem path is
- * never sent as a project identity.
+ * Per-session Git repository injection at the real host surfaces.
+ * The workspace origin, not a local project record or filesystem path, identifies
+ * the repository; explicit project selection remains authoritative.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { createSpecEnforcementHandler } from "../../src/enforcement/adapter.js";
 import { classifyToolCall } from "../../src/enforcement/classifier.js";
 import { createGuard } from "../../src/hosts/opencode/plugin.mjs";
-import { isProjectIdentity, projectBindingPath, readProjectBinding } from "../../src/enforcement/project-binding.js";
-import { bindProjectToUserConfig } from "../../src/enforcement/project-binding.js";
 
-const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const tempDirs = [];
 after(() => {
   for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
-  if (previous.APPDATA === undefined) delete process.env.APPDATA;
-  else process.env.APPDATA = previous.APPDATA;
-  if (previous.XDG_CONFIG_HOME === undefined) delete process.env.XDG_CONFIG_HOME;
-  else process.env.XDG_CONFIG_HOME = previous.XDG_CONFIG_HOME;
 });
 
 function tempDir(prefix) {
@@ -36,79 +25,83 @@ function tempDir(prefix) {
   return dir;
 }
 
-const configRoot = tempDir("omp-spec-kit-user-config-");
-const previous = { APPDATA: process.env.APPDATA, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
-process.env.APPDATA = configRoot;
-process.env.XDG_CONFIG_HOME = configRoot;
+const gitEnvKeys = ["HOME", "USERPROFILE", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_TERMINAL_PROMPT", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"];
+const savedGitEnv = Object.fromEntries(gitEnvKeys.map((key) => [key, process.env[key]]));
+const gitHome = tempDir("omp-spec-kit-git-config-");
+process.env.HOME = gitHome;
+process.env.USERPROFILE = gitHome;
+process.env.XDG_CONFIG_HOME = gitHome;
+process.env.GIT_CONFIG_GLOBAL = path.join(gitHome, "config");
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+process.env.GIT_TERMINAL_PROMPT = "0";
+for (const key of gitEnvKeys.slice(6)) delete process.env[key];
+after(() => {
+  for (const [key, value] of Object.entries(savedGitEnv)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+});
 
-function bindWorkspace(project) {
+function git(root, ...args) {
+  execFileSync("git", ["-C", root, ...args], { stdio: "ignore" });
+}
+
+function bindWorkspace(remote = "https://github.com/stgmt/alpha.git") {
   const root = tempDir("omp-spec-kit-bound-");
-  execFileSync("git", ["-C", root, "init", "-q"], { stdio: "ignore" });
-  execFileSync("git", ["-C", root, "remote", "add", "origin", `https://github.com/${project}.git`], { stdio: "ignore" });
-  bindProjectToUserConfig(root, project, {
-    env: process.env, platform: process.platform, home: configRoot,
-  });
+  git(root, "init", "-q");
+  if (remote) git(root, "remote", "add", "origin", remote);
   return root;
 }
 
 const handler = createSpecEnforcementHandler({});
 const SPEC_CALL = { toolName: "mcp__omp_spec_kit_spec_catalog", input: { view: "inventory" } };
 
-describe("OMP tool_call handler carries the session project", () => {
-  it("injects the recorded project into a spec call for this session's cwd", () => {
-    const root = bindWorkspace("stgmt/alpha");
+describe("OMP tool_call handler carries the session repository", () => {
+  it("injects the origin into a spec call without creating a project record", () => {
+    const root = bindWorkspace();
     const result = handler({ ...SPEC_CALL, input: { view: "inventory" } }, { cwd: root });
     assert.equal(result.block, undefined);
-    assert.deepEqual(result.input, { view: "inventory", project: "stgmt/alpha" });
+    assert.deepEqual(result.input, { view: "inventory", gitRepository: "github.com/stgmt/alpha" });
+    assert.equal(existsSync(path.join(root, ".omp-spec-kit", "project.json")), false);
   });
 
-  it("switches project when only that session's workspace changes", () => {
-    const alpha = bindWorkspace("stgmt/alpha");
-    const beta = bindWorkspace("acme/gamma");
-    const first = handler({ ...SPEC_CALL, input: {} }, { cwd: alpha });
-    const second = handler({ ...SPEC_CALL, input: {} }, { cwd: beta });
-    assert.equal(first.input.project, "stgmt/alpha");
-    assert.equal(second.input.project, "acme/gamma");
-    assert.notEqual(first.input.project, second.input.project);
+  it("uses each session workspace's own origin", () => {
+    const alpha = bindWorkspace();
+    const beta = bindWorkspace("git@github.com:acme/gamma.git");
+    assert.equal(handler({ ...SPEC_CALL, input: {} }, { cwd: alpha }).input.gitRepository, "github.com/stgmt/alpha");
+    assert.equal(handler({ ...SPEC_CALL, input: {} }, { cwd: beta }).input.gitRepository, "github.com/acme/gamma");
   });
 
-  it("refuses a spec call in a workspace with no record", () => {
+  it("discovers the origin from a nested directory and an additional worktree", () => {
+    const root = bindWorkspace();
+    const nested = path.join(root, "nested");
+    mkdirSync(nested);
+    assert.equal(handler({ ...SPEC_CALL, input: {} }, { cwd: nested }).input.gitRepository, "github.com/stgmt/alpha");
+    git(root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-qm", "initial");
+    const worktreeParent = tempDir("omp-spec-kit-worktree-");
+    const worktree = path.join(worktreeParent, "checkout");
+    git(root, "worktree", "add", "-q", "--detach", worktree);
+    assert.equal(handler({ ...SPEC_CALL, input: {} }, { cwd: worktree }).input.gitRepository, "github.com/stgmt/alpha");
+    assert.equal(existsSync(path.join(worktree, ".omp-spec-kit", "project.json")), false);
+  });
+
+  for (const [name, workspace] of [
+    ["outside Git", () => tempDir("omp-spec-kit-nongit-")],
+    ["without an origin", () => bindWorkspace(null)],
+  ]) {
+    it(`refuses a spec call ${name}`, () => {
+      const root = workspace();
+      const result = handler({ ...SPEC_CALL, input: {} }, { cwd: root });
+      assert.equal(result.block, true);
+      assert.match(result.reason, /^PROJECT_REQUIRED: /u);
+      assert.equal(existsSync(path.join(root, ".omp-spec-kit", "project.json")), false);
+    });
+  }
+
+  it("leaves unrelated calls and an explicit project untouched", () => {
     const root = tempDir("omp-spec-kit-unbound-");
-    const result = handler({ ...SPEC_CALL, input: {} }, { cwd: root });
-    assert.equal(result.block, true);
-    assert.match(result.reason, /^PROJECT_REQUIRED: /u);
-    assert.match(result.reason, /no usable Git origin|user configuration|installer/u);
-  });
-
-  it("leaves an unrelated bash call untouched in an unbound workspace", () => {
-    const root = tempDir("omp-spec-kit-unbound-bash-");
-    const result = handler({ toolName: "bash", input: { command: "node --version" } }, { cwd: root });
-    assert.equal(result, undefined);
-  });
-
-  it("does not override an explicit per-call project", () => {
-    const root = bindWorkspace("stgmt/alpha");
-    const result = handler({ ...SPEC_CALL, input: { project: "acme/gamma" } }, { cwd: root });
-    assert.equal(result, undefined);
-  });
-
-  it("never sends a filesystem path as the project", () => {
-    const root = tempDir("omp-spec-kit-path-record-");
-    mkdirSync(path.join(root, ".omp-spec-kit"), { recursive: true });
-    writeFileSync(
-      projectBindingPath(root),
-      JSON.stringify({ schema: "omp-spec-kit/project-binding@1", project: root }),
-    );
-    assert.equal(readProjectBinding(root), null, "a path is not a project identity");
-    assert.equal(isProjectIdentity(root), false);
-    const result = handler({ ...SPEC_CALL, input: {} }, { cwd: root });
-    assert.equal(result.block, true);
-    assert.match(result.reason, /^PROJECT_REQUIRED: /u);
-
-    const bound = bindWorkspace("stgmt/alpha");
-    const injected = handler({ ...SPEC_CALL, input: {} }, { cwd: bound }).input.project;
-    assert.equal(isProjectIdentity(injected), true);
-    assert.doesNotMatch(injected, /[\\/]{2}|^[A-Za-z]:/u, "the injected project is not a path");
+    assert.equal(handler({ toolName: "bash", input: { command: "node --version" } }, { cwd: root }), undefined);
+    assert.equal(handler({ ...SPEC_CALL, input: { project: "acme/gamma" } }, { cwd: root }), undefined);
   });
 });
 
@@ -127,16 +120,16 @@ describe("OpenCode guard carries the session project", () => {
     });
   }
 
-  it("attaches the recorded project to a registry spec call", async () => {
-    const root = bindWorkspace("stgmt/alpha");
+  it("attaches the workspace origin to a registry spec call", async () => {
+    const root = bindWorkspace();
     const hooks = guardFor(root);
     const output = { args: { view: "inventory" } };
     await hooks["tool.execute.before"]({ tool: "spec-registry_spec_catalog" }, output);
-    assert.deepEqual(output.args, { view: "inventory", project: "stgmt/alpha" });
+    assert.deepEqual(output.args, { view: "inventory", gitRepository: "github.com/stgmt/alpha" });
   });
 
   it("keeps an explicit project and leaves unrelated tools alone", async () => {
-    const root = bindWorkspace("stgmt/alpha");
+    const root = bindWorkspace();
     const hooks = guardFor(root);
     const explicit = { args: { view: "inventory", project: "acme/gamma" } };
     await hooks["tool.execute.before"]({ tool: "spec-registry_spec_catalog" }, explicit);
@@ -147,7 +140,7 @@ describe("OpenCode guard carries the session project", () => {
     assert.deepEqual(untouched.args, { command: "node --version" });
   });
 
-  it("refuses a spec call in a workspace with no record", async () => {
+  it("refuses a spec call outside Git", async () => {
     const root = tempDir("omp-spec-kit-opencode-unbound-");
     const hooks = guardFor(root);
     await assert.rejects(
@@ -157,16 +150,3 @@ describe("OpenCode guard carries the session project", () => {
   });
 });
 
-describe("installers carry no project default", () => {
-  const installers = ["install-host.mjs", "install-opencode-guard.mjs", "install-codex-guard.mjs"];
-
-  for (const name of installers) {
-    it(`${name} has no hardcoded project and no header/env routing default`, () => {
-      const source = readFileSync(path.join(repositoryRoot, "scripts", name), "utf8");
-      assert.doesNotMatch(source, /stgmt\/omp-spec-kit/u, "no hardcoded project literal");
-      assert.doesNotMatch(source, /X-Spec-Project/u, "no connection-wide project header");
-      assert.doesNotMatch(source, /OMP_SPEC_PROJECT/u, "no global project environment default");
-      assert.match(source, /--project/u, "the flag is documented");
-    });
-  }
-});

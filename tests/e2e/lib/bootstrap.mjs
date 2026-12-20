@@ -1,10 +1,12 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { lstat, mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { createYouTrackAdmin } from "./youtrack.mjs";
-import { REPO_ROOT } from "./compose.mjs";
+import { createRunOwnedToken, createYouTrackAdmin } from "./youtrack.mjs";
+import { REPO_ROOT, YT_URL } from "./compose.mjs";
+import { safeDockerEnvironment, verifyOwnedContour, verifyOwnedEndpoint, verifyOwnedGitStorage } from "./owned-contour.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -111,7 +113,9 @@ async function git(cwd, args) {
  * port-forwarder (clone works, push stalls) — the in-container route is the
  * reliable one and still exercises the real daemon + receive-pack.
  */
-export async function seedSpecsRepo({ logger = () => {} } = {}) {
+export function buildSeedScript(runId) {
+  if (!/^[a-f0-9-]{36}$/u.test(runId)) throw new Error("invalid fixture seed ID");
+  const seedDir = `/tmp/omp-seed-${runId}`;
   const branches = SEED_TREES.map((tree) => {
     const branch = `spec-${tree.spec}`;
     const metadata = JSON.stringify({
@@ -126,6 +130,12 @@ export async function seedSpecsRepo({ logger = () => {} } = {}) {
     const heredocs = Object.entries(tree.files).map(
       ([name, content]) => `  cat > ".specs/${tree.spec}/${name}" <<'SEED_EOF'\n${content}\nSEED_EOF`,
     );
+    const expected = [[".spec-kit.json", metadata + "\n"],
+      ...Object.entries(tree.files).map(([name, content]) => [`.specs/${tree.spec}/${name}`, content + "\n"])];
+    const checks = expected.map(([name, content]) => {
+      const hash = createHash("sha256").update(content).digest("hex");
+      return `  git show "origin/${branch}:${name}" | sha256sum | grep -q '^${hash}  -$' || { echo "existing fixture differs: ${branch}/${name}; preserving it" >&2; exit 1; }`;
+    });
     return [
       `if ! git ls-remote --exit-code --heads origin refs/heads/${branch} >/dev/null 2>&1; then`,
       `  git checkout -q --orphan ${branch}`,
@@ -140,33 +150,28 @@ export async function seedSpecsRepo({ logger = () => {} } = {}) {
       `  git push -q origin HEAD:refs/heads/${branch}`,
       "  echo SEEDED",
       "else",
-      `  git checkout -q -B ${branch} origin/${branch}`,
-      `  mkdir -p ".specs/${tree.spec}"`,
-      "  cat > .spec-kit.json <<'META_EOF'",
-      metadata,
-      "META_EOF",
-      ...heredocs,
-      "  git add -A",
-      "  if ! git diff --cached --quiet; then",
-      `    git commit -qm "seed update: ${branch}"`,
-      `    git push -q origin HEAD:refs/heads/${branch}`,
-      "    echo RESEEDED",
-      "  fi",
+      ...checks,
+      "  echo PRESERVED",
       "fi",
     ].join("\n");
   }).join("\n");
-  const script = [
+  return [
     "set -e",
-    "rm -rf /tmp/seed && git clone -q git://127.0.0.1/specs.git /tmp/seed",
-    "cd /tmp/seed",
+    `test ! -e "${seedDir}" && git clone -q git://127.0.0.1/specs.git "${seedDir}"`,
+    `cd "${seedDir}"`,
     "git config user.email seed@example.invalid",
     "git config user.name seed",
     branches,
     "echo UP_TO_DATE",
-    "rm -rf /tmp/seed",
   ].join("\n");
-  const { stdout } = await execFileAsync("docker", ["exec", "spec-auth-e2e-spec-git-1", "sh", "-c", script]);
-  if (!/SEEDED|RESEEDED|UP_TO_DATE/.test(stdout)) throw new Error(`specs repo seeding produced no marker: ${stdout.slice(0, 200)}`);
+}
+
+export async function seedSpecsRepo({ logger = () => {} } = {}) {
+  verifyOwnedContour();
+  const script = buildSeedScript(randomUUID());
+  const { id } = verifyOwnedGitStorage();
+  const { stdout } = await execFileAsync("docker", ["exec", id, "sh", "-c", script], { env: safeDockerEnvironment() });
+  if (!/SEEDED|PRESERVED|UP_TO_DATE/.test(stdout)) throw new Error(`specs repo seeding produced no marker: ${stdout.slice(0, 200)}`);
   logger(`specs repo: ${stdout.trim().split("\n").pop()}`);
 }
 
@@ -176,14 +181,21 @@ export async function seedSpecsRepo({ logger = () => {} } = {}) {
  * this fixture), then verifies the installed version matches the manifest.
  */
 export async function deployApp({ admin, token, hostUrl = null, logger = () => {} }) {
+  const owner = verifyOwnedContour();
+  const allowed = [YT_URL, `http://127.0.0.1:${owner.ports.ytExt}`];
+  if (!allowed.includes(hostUrl ?? YT_URL)) throw new Error("delivery app target is outside the owned contour");
+  const apps = await admin.listApps();
+  if (apps.some((app) => app.name === APP_NAME)) throw new Error("app already exists; preserving the installed app");
   const appDir = path.join(REPO_ROOT, "tools", "spec-graph-app");
   const work = await mkdtemp(path.join(tmpdir(), "spec-e2e-app-"));
   try {
     const { buildPackage } = await import("../../../scripts/app-package.mjs");
     const outDir = path.join(work, "package");
     await buildPackage(appDir, { outDir, zipPath: path.join(work, `${APP_NAME}.zip`) });
-    const { YT_URL } = await import("./compose.mjs");
     const cli = path.join(REPO_ROOT, "node_modules", "@jetbrains", "youtrack-apps-tools", "bin", "youtrack-app");
+    const target = hostUrl ?? YT_URL;
+    const endpoint = verifyOwnedEndpoint(target === YT_URL ? "youtrack" : "youtrack-ext");
+    if (target !== `http://127.0.0.1:${endpoint.port}`) throw new Error("delivery app endpoint changed");
     await execFileAsync(process.execPath, [cli, "app", "upload", "--directory", outDir], {
       env: { ...process.env, YOUTRACK_HOST: hostUrl ?? YT_URL, YOUTRACK_TOKEN: token },
       timeout: 120_000,
@@ -196,8 +208,32 @@ export async function deployApp({ admin, token, hostUrl = null, logger = () => {
     logger(`deployed ${APP_NAME} ${app.version} into YouTrack (${app.id}) via youtrack-app CLI`);
     return app.id;
   } finally {
-    await rm(work, { recursive: true, force: true });
+    const tempParent = await realpath(tmpdir());
+    const info = await lstat(work);
+    if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("invalid app fixture cleanup root");
+    const actual = await realpath(work);
+    if (path.dirname(actual) !== tempParent || !/^spec-e2e-app-[A-Za-z0-9]+$/u.test(path.basename(actual))) {
+      throw new Error("app fixture cleanup root escaped temporary directory");
+    }
+    await rm(actual, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
+}
+
+/** The anchor POST must independently verify the current YouTrack backing
+ * store immediately before writing. The injectable boundary is for tests. */
+export async function createOwnedAnchorIssue({ baseUrl, projectId, password = ADMIN_PASSWORD,
+  service = "youtrack", summary = "Auth E2E anchor issue", verify = verifyOwnedEndpoint, request = fetch }) {
+  if (service !== "youtrack" && service !== "youtrack-ext") throw new Error("unknown anchor issue service");
+  const endpoint = verify(service);
+  if (baseUrl !== `http://127.0.0.1:${endpoint.port}`) throw new Error("anchor issue target is outside the owned contour");
+  const response = await request(`${baseUrl}/api/issues?fields=id,idReadable`, {
+    method: "POST",
+    headers: { authorization: `Basic ${Buffer.from(`admin:${password}`).toString("base64")}`, "content-type": "application/json" },
+    body: JSON.stringify({ project: { id: projectId }, summary }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) throw new Error(`issue creation failed: ${response.status} ${(await response.text()).slice(0, 200)}`);
+  return response.json();
 }
 
 /**
@@ -207,6 +243,8 @@ export async function deployApp({ admin, token, hostUrl = null, logger = () => {
  * the scenarios need. No mocks anywhere.
  */
 export async function bootstrapFixture({ deployApp: shouldDeployApp = true, logger = () => {} } = {}) {
+  verifyOwnedContour();
+  const tokenRun = randomUUID();
   const admin = createYouTrackAdmin({ login: "admin", password: ADMIN_PASSWORD, logger });
   const me = await admin.me();
   const meNative = await admin.meNative();
@@ -226,16 +264,14 @@ export async function bootstrapFixture({ deployApp: shouldDeployApp = true, logg
     for (const groupName of spec.groups) {
       await admin.addUserToGroup(groups[groupName].id, user.id);
     }
-    // Lifecycle: replace the previous run's token instead of piling up a new one.
-    await admin.revokePermanentTokens({ userId: user.id, name: `${userLogin}-e2e` });
-    await admin.revokePermanentTokens({ userId: user.id, prefix: `suite-${userLogin}` });
-    const token = await admin.createPermanentToken({ userId: user.id, name: `${userLogin}-e2e`, serviceIds });
+    // Never delete credentials selected by name or prefix. The whole owned
+    // YouTrack fixture is discarded by contour cleanup after the run.
+    const token = await createRunOwnedToken(admin, { userId: user.id, name: `${userLogin}-e2e-${tokenRun}`, serviceIds });
     users[userLogin] = { id: user.id, login: userLogin, password: spec.password, token: token.token, tokenId: token.id, role: spec.role };
     logger(`provisioned ${userLogin} (${spec.role ?? "no groups"})`);
   }
 
-  await admin.revokePermanentTokens({ userId: me.id, name: "e2e-service" });
-  const adminToken = await admin.createPermanentToken({ userId: me.id, name: "e2e-service", serviceIds });
+  const adminToken = await createRunOwnedToken(admin, { userId: me.id, name: `e2e-service-${tokenRun}`, serviceIds });
 
   const project = await admin.createProject({ name: "Spec E2E", shortName: "SPEC", leaderId: meNative.id });
   const hubProjectId = await admin.hubProjectId("SPEC");
@@ -265,14 +301,7 @@ export async function bootstrapFixture({ deployApp: shouldDeployApp = true, logg
     issue = existingIssues[0];
     logger(`reusing anchor issue ${issue.idReadable}`);
   } else {
-    const issueResponse = await fetch(`${YT_URL}/api/issues?fields=id,idReadable`, {
-      method: "POST",
-      headers: { authorization: `Basic ${Buffer.from(`admin:${ADMIN_PASSWORD}`).toString("base64")}`, "content-type": "application/json" },
-      body: JSON.stringify({ project: { id: project.id }, summary: "Auth E2E anchor issue" }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!issueResponse.ok) throw new Error(`issue creation failed: ${issueResponse.status} ${(await issueResponse.text()).slice(0, 200)}`);
-    issue = await issueResponse.json();
+    issue = await createOwnedAnchorIssue({ baseUrl: YT_URL, projectId: project.id });
     logger(`created anchor issue ${issue.idReadable}`);
   }
 

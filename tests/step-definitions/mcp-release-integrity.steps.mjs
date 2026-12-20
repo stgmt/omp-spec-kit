@@ -357,9 +357,8 @@ Given("the copied package payload is missing its OMP MCP declaration", async fun
 When("the bounded pinned OMP manager handoff runs from project-a", async function () {
   const repositoryRoot = path.resolve(import.meta.dirname, "..", "..");
   const runtimeHost = path.join(repositoryRoot, "tests", "fixtures", "omp-discovery-runtime");
-  const home = path.join(this.mri.tempRoot, "omp-home");
   const agentRoot = path.join(this.mri.tempRoot, "omp-agent");
-  await Promise.all([mkdir(home, { recursive: true }), mkdir(agentRoot, { recursive: true })]);
+  await mkdir(agentRoot, { recursive: true });
   const inventoryArgs = {
     specSlugs: [],
     includeDocuments: false,
@@ -381,7 +380,6 @@ When("the bounded pinned OMP manager handoff runs from project-a", async functio
     cwd: this.mri.projectA,
     packageRoot: this.mri.packageRoot,
     verifiedPackageRoot: path.join(repositoryRoot, "plugins", "omp-spec-kit"),
-    home,
     agentRoot,
   });
 });

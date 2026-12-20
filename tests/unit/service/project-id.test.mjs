@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isValidProjectId, projectIdError } from "../../../src/service/project-id.js";
+import { isValidProjectId, projectIdError } from "../../../src/kernel/project-id.js";
 
 describe("project ids", () => {
   it("accepts owner/project segments", () => {

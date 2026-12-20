@@ -3,13 +3,13 @@ import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { SpecPatchService } from "../src/authoring/service.js";
+import { SpecPatchService, patchWithInstructions } from "./helpers/instruction-client.mjs";
 import { specificationDirectoryDigest, sha256 } from "../src/authoring/transactions.js";
 import { validateMigration } from "../src/authoring/migration.js";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
 import { buildKernelGraph } from "../src/kernel/graph/build.js";
 import { createSpecService } from "../src/adapters/query-service.js";
-import { spec, storyDoc, caseDoc, oldStory, oldCase, oldFeature, story, useCase, migrationInput } from "./helpers/migration-fixture.mjs";
+import { spec, storyDoc, caseDoc, oldStory, oldCase, oldFeature, story, useCase, migrationInput, migrationMap } from "./helpers/migration-fixture.mjs";
 
 async function workspace(t) {
   const parent = await realpath(tmpdir());
@@ -72,7 +72,7 @@ test("migration preview binds the trusted project, topic and branch tip", async 
   const { root, dir, input } = await workspace(t);
   const service = createSpecService(root);
   const base = { project: "owner/project", spec, topic: null, head: "a".repeat(40) };
-  const invoke = (scope, dryRun, expectedProposalHash) => service.runQuery("specPatch", {
+  const invoke = (scope, dryRun, expectedProposalHash) => patchWithInstructions(service, {
     ...input, dryRun, ...(expectedProposalHash ? { expectedProposalHash } : {}),
   }, { requestId: input.requestId, hostedCoverage: true, coverageOwner: true, migrationScope: scope });
   const original = await invoke(base, true);
@@ -525,10 +525,8 @@ async function paragraphStoryRequest(t, { source, context = source, actor, goal,
   const candidate = `Feature: Stories\n  Context: Feature Preview\n  @story:US-1\n  Rule: Review\n    Actor: ${actor}\n    Goal: ${goal}\n    Benefit: ${benefit}\n    Context:\n${context.split("\n").map((line) => `      ${line}`).join("\n")}\n    @id:SCEN-preview\n    Scenario: Show\n      Given one edit\n      When the author requests preview\n      Then the diff appears\n`;
   const scenarioLine = candidate.split("\n").findIndex((line) => line.includes("@id:SCEN-preview")) + 1;
   const storyEnd = original.split("\n").length - 1;
-  const map = (sourceDocument, hash, start, end, targetDocument, targetStartLine, targetEndLine) => ({
-    sourceDocument, sourceSha256: hash, sourceStartLine: start, sourceEndLine: end,
-    targetDocument, targetStartLine, targetEndLine,
-  });
+  const map = (sourceDocument, hash, start, end, targetDocument, targetStartLine, targetEndLine) =>
+    migrationMap({ [sourceDocument]: hash })(sourceDocument, start, end, targetDocument, targetStartLine, targetEndLine);
   const caseHash = snapshot.files.find((file) => file.path === "USE_CASES.md").sha256;
   const featureHash = snapshot.files.find((file) => file.path === `${spec}.feature`).sha256;
   const mapping = [

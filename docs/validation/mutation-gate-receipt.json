@@ -1,6 +1,6 @@
 {
   "schema": "omp-spec-kit-mutation-gate@2",
-  "timestamp": "2026-12-20T02:32:43.359Z",
+  "timestamp": "2026-12-20T06:47:04.806Z",
   "runtime": {
     "node": "v24.17.0",
     "platform": "win32",
@@ -9,7 +9,7 @@
   "workers": 4,
   "independentWorkerCopies": 25,
   "selfTest": "PASS",
-  "snapshotHash": "8f729c5e960d2ea6eeeda1be03673c34e699810836d57b27d5479ddeee26f806",
+  "snapshotHash": "7a44eef953075ec5aa794bf6ec20853d42fdb5004843e7386b7ff1caa23ddaab",
   "legacyCases": 173,
   "legacyGroups": 19,
   "mapping": [
@@ -1765,18 +1765,18 @@
       "assertion": "contract-count"
     },
     {
-      "id": "duplicate-operation",
-      "group": 3,
-      "status": "KILLED",
-      "leaf": "duplicate-operation",
-      "assertion": "duplicate-operation"
-    },
-    {
       "id": "duplicate-tool-name",
       "group": 2,
       "status": "KILLED",
       "leaf": "duplicate-tool-name",
       "assertion": "duplicate-tool-name"
+    },
+    {
+      "id": "duplicate-operation",
+      "group": 3,
+      "status": "KILLED",
+      "leaf": "duplicate-operation",
+      "assertion": "duplicate-operation"
     },
     {
       "id": "retired-names",
@@ -1786,18 +1786,18 @@
       "assertion": "retired-names\n\ntrue !== false\n"
     },
     {
-      "id": "mutating-predicate",
-      "group": 6,
-      "status": "KILLED",
-      "leaf": "mutating-predicate",
-      "assertion": "mutating-predicate\n\nfalse !== true\n"
-    },
-    {
       "id": "patch-annotations",
       "group": 5,
       "status": "KILLED",
       "leaf": "patch-annotations",
       "assertion": "patch-annotations\n\ntrue !== false\n"
+    },
+    {
+      "id": "mutating-predicate",
+      "group": 6,
+      "status": "KILLED",
+      "leaf": "mutating-predicate",
+      "assertion": "mutating-predicate\n\nfalse !== true\n"
     },
     {
       "id": "reject-extra-mutating-tool",
@@ -1818,7 +1818,7 @@
       "group": 8,
       "status": "KILLED",
       "leaf": "branch-uniqueness",
-      "assertion": "branch-uniqueness\n\n12 !== 6\n"
+      "assertion": "branch-uniqueness\n\n16 !== 8\n"
     },
     {
       "id": "unknown-fields",

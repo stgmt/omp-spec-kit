@@ -1,6 +1,7 @@
 import { serviceErrorEnvelope, serviceSuccess } from "../dispatch.js";
 import {
   field,
+  HOSTED_TOOL_NAMES,
   LOCAL_READ_TOOL_ANNOTATIONS,
   MUTATING_TOOL_ANNOTATIONS,
   optionalField,
@@ -25,7 +26,7 @@ const LOCAL_READ_REMOTE_ANNOTATIONS = LOCAL_READ_TOOL_ANNOTATIONS;
  */
 export const REPO_CONTRACTS = Object.freeze([
   {
-    tool: "spec_repo",
+    tool: HOSTED_TOOL_NAMES.repo,
     label: "Spec Repository",
     operation: "specRepo",
     description: "Register a project the deployment does not know (queued, then cloned in the background), report its progress, bind a project to its specs repository, unbind it, probe a credential, or list bindings. register, bind and unbind mutate; status, probe and bindings read.",

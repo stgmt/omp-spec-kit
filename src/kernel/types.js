@@ -19,6 +19,8 @@ export const FIXED_DOCUMENT_FILES = Object.freeze({
   FILE_CHANGES: "FILE_CHANGES.md",
   CHANGELOG: "CHANGELOG.md",
   FIXTURES: "FIXTURES.md",
+  GLOSSARY: "GLOSSARY.yaml",
+  PROCESS_BRIEF: "PROCESS_BRIEF.yaml",
   ROADMAP: "ROADMAP.md",
 });
 
@@ -37,6 +39,8 @@ export const DOCUMENT_KINDS = Object.freeze([
   "CHANGELOG",
   "FIXTURES",
   "SCHEMA",
+  "GLOSSARY",
+  "PROCESS_BRIEF",
   "ROADMAP",
   "BPMN_PROCESS",
   "DMN_DECISIONS",
@@ -44,13 +48,18 @@ export const DOCUMENT_KINDS = Object.freeze([
 
 export const GHERKIN_DOCUMENT_KINDS = Object.freeze(["USER_STORIES", "USE_CASES"]);
 
+// YAML documents are canonical text, but they are not Markdown: no headings,
+// no anchors, and no reference parsing. A structural validator owns them, so
+// the graph only declares the document until that validator lands.
+export const YAML_DOCUMENT_KINDS = Object.freeze(["GLOSSARY", "PROCESS_BRIEF"]);
+
 // XML documents (BPMN process, DMN decisions) are canonical text parsed by
 // their own structural parsers, never by the Markdown parser.
 export const XML_DOCUMENT_KINDS = Object.freeze(["BPMN_PROCESS", "DMN_DECISIONS"]);
 
 export const MARKDOWN_DOCUMENT_KINDS = Object.freeze(
   DOCUMENT_KINDS.filter(
-    (kind) => !GHERKIN_DOCUMENT_KINDS.includes(kind) && !XML_DOCUMENT_KINDS.includes(kind),
+    (kind) => !GHERKIN_DOCUMENT_KINDS.includes(kind) && !YAML_DOCUMENT_KINDS.includes(kind) && !XML_DOCUMENT_KINDS.includes(kind),
   ),
 );
 

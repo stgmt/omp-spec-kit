@@ -1,5 +1,6 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -10,7 +11,10 @@ const PROBE_FILE = "probe-omp-discovery-v18.0.11.mjs";
  * installed by the BDD image. Non-zero exits are returned because an
  * incomplete receipt is itself an asserted negative test result.
  */
-export async function runPinnedManagerProbe({ runtimeHost, cwd, packageRoot, verifiedPackageRoot, home, agentRoot }) {
+export async function runPinnedManagerProbe({ runtimeHost, cwd, packageRoot, verifiedPackageRoot, agentRoot }) {
+  if (process.platform !== "linux" || process.env.OMP_SPEC_KIT_BDD_CONTAINER !== "1" || !existsSync("/.dockerenv")) {
+    throw new Error("The pinned OMP manager handoff requires the disposable BDD container");
+  }
   const [distManifest, mcpConfig] = await Promise.all([
     readFile(path.join(verifiedPackageRoot, "dist", "manifest.json")),
     readFile(path.join(verifiedPackageRoot, ".mcp.json")),
@@ -43,8 +47,8 @@ export async function runPinnedManagerProbe({ runtimeHost, cwd, packageRoot, ver
         PATH: process.env.PATH,
         LANG: process.env.LANG ?? "C.UTF-8",
         CI: "1",
-        HOME: home,
-        USERPROFILE: home,
+        OMP_SPEC_KIT_BDD_CONTAINER: process.env.OMP_SPEC_KIT_BDD_CONTAINER,
+        PI_CONFIG_DIR: `.omp-spec-kit-probe-${randomUUID()}`,
         PI_CODING_AGENT_DIR: agentRoot,
         OMP_PROFILE: "bounded-probe",
       },

@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { startService } from "../../../src/service/index.js";
 import { loadLiveFixture } from "../../e2e/lib/live-fixture.mjs";
 import { seedSpecBranch } from "./spec-repo.mjs";
+import { applyGuidedPatch, prepareGuidedPatch } from "../../../src/mcp/guided-client.js";
 
 const execFileAsync = promisify(execFile);
 const IDENTITY = { name: "spec-bot", email: "bot@example.invalid" };
@@ -16,6 +17,7 @@ const SECRETS_KEY = "suite-secrets-key-0123456789";
 const servers = [];
 const services = [];
 const tempDirs = [];
+const guidedRequests = new Map();
 
 /** Close everything a scoped-service test started, in reverse order. */
 export async function closeScopedServices() {
@@ -106,9 +108,70 @@ export async function rpc(url, token, body, headers = {}) {
 }
 
 export async function callTool(url, token, name, args, headers = {}) {
-  const { status, json } = await rpc(url, token, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, headers);
-  if (!json?.result) throw new Error(`tool call failed (${status}): ${JSON.stringify(json).slice(0, 300)}`);
-  return json.result;
+  const raw = async (tool, input) => {
+    const { status, json } = await rpc(url, token, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: input } }, headers);
+    if (!json?.result) throw new Error(`tool call failed (${status}): ${JSON.stringify(json).slice(0, 300)}`);
+    return json.result;
+  };
+  const cacheKey = name === "spec_patch" && typeof args?.requestId === "string" ? `${token}|${args.requestId}` : null;
+  let effectiveArgs = args;
+  if (cacheKey !== null && guidedRequests.has(cacheKey)) {
+    effectiveArgs = { ...args, ...guidedRequests.get(cacheKey) };
+  }
+  let result = await raw(name, effectiveArgs);
+  if (name === "spec_patch" && args?.intent === "migrateSpec" && result.structuredContent?.error?.code === "SEMANTIC_REVIEW_REQUIRED") {
+    // Upstream migration tests predate proposed-migration review. Let the
+    // fixture owner inspect the exact proposed target, record the decisions
+    // through the public reviewSemantic flow, then retry the same migration.
+    try {
+      const { intent: _intent, project: reviewProject, spec: reviewSpec, dryRun: _dryRun, expectedProposalHash: _hash,
+        instructionReceipts: _receipts, instructionPreview: _preview, clientContext: _context, semanticDecisions: _decisions,
+        semanticReviewReceipt: _receipt, ...proposedMigration } = args;
+      const reviewId = `${args.requestId ?? "migration"}-review`;
+      const inspect = await callTool(url, token, "spec_patch", {
+        intent: "reviewSemantic", project: reviewProject, spec: reviewSpec,
+        ...(args.topic ? { topic: args.topic } : {}), proposedMigration,
+        requestId: reviewId, reason: "Fixture owner inspects the exact proposed migration", dryRun: true,
+      }, headers);
+      const inspected = inspect.structuredContent;
+      if (inspected?.data?.outcome === "PREVIEW" && Array.isArray(inspected.data.candidateReview?.targets)) {
+        const decisions = inspected.data.candidateReview.targets.map(({ id, sha256 }) => ({
+          id, sha256, decision: "accept", reason: "Fixture owner reviewed this exact proposed migration target",
+        }));
+        const recorded = await callTool(url, token, "spec_patch", {
+          intent: "reviewSemantic", project: reviewProject, spec: reviewSpec,
+          ...(args.topic ? { topic: args.topic } : {}), proposedMigration,
+          requestId: reviewId, reason: "Fixture owner inspects the exact proposed migration", decisions, dryRun: false,
+        }, headers);
+        const receipt = recorded.structuredContent?.data?.semanticReviewReceipt;
+        if (recorded.structuredContent?.data?.outcome === "REVIEW_RECORDED" && typeof receipt === "string") {
+          const semantic = { semanticDecisions: decisions, semanticReviewReceipt: receipt };
+          if (cacheKey !== null) guidedRequests.set(cacheKey, { ...(guidedRequests.get(cacheKey) ?? {}), ...semantic });
+          result = await callTool(url, token, name, { ...args, ...semantic }, headers);
+        }
+      }
+    } catch (error) {
+      // Application refusals arrive as envelopes; thrown errors here are
+      // transport/client failures (for example a crashed server process).
+      throw error;
+    }
+  }
+  // Upstream service tests predate instruction delivery. Exercise the real
+  // guided client flow (preview, receipts, apply) whenever the server asks
+  // for it, instead of bypassing the instruction gate.
+  if (name === "spec_patch" && result.structuredContent?.error?.code === "INSTRUCTION_REQUIRED") {
+    const call = async (tool, input) => (await raw(tool, input)).structuredContent;
+    const prepared = await prepareGuidedPatch(call, args);
+    if (cacheKey !== null) guidedRequests.set(cacheKey, {
+      clientContext: prepared.request.clientContext,
+      instructionReceipts: prepared.request.instructionReceipts,
+      instructionPreview: prepared.preview.instructionPreview,
+    });
+    if (args.dryRun === true) return { ...result, structuredContent: { ok: true, data: prepared.preview } };
+    const applied = await applyGuidedPatch(call, prepared);
+    return { ...result, isError: applied.ok !== true, structuredContent: applied };
+  }
+  return result;
 }
 
 export async function content(url, token, name, args, headers = {}) {

@@ -69,26 +69,33 @@ jobs:
         run: |
           node scripts/verify-marketplace.mjs && touch .omp-spec-kit-marketplace-ok
           node scripts/verify-package.mjs && touch .omp-spec-kit-package-ok
-      - name: Capture live OMP 18.0.11 manager handoff
-        env:
-          DISCOVERY_PROJECT: ${{ runner.temp }}/omp-discovery-v18.0.11
-          DISCOVERY_HOME: ${{ runner.temp }}/omp-discovery-home-v18.0.11
+      - name: Build isolated OMP evidence runtime
         run: |
           set -euo pipefail
-          mkdir -p "$DISCOVERY_PROJECT/.specs" "$DISCOVERY_HOME" "$GITHUB_WORKSPACE/dist-evidence/mri-discovery"
-          cp -r "$OMP_SPEC_KIT_CORPUS_ROOT/.specs/." "$DISCOVERY_PROJECT/.specs/"
-          dist_manifest_sha="$(sha256sum plugins/omp-spec-kit/dist/manifest.json | cut -d ' ' -f1)"
-          mcp_config_sha="$(sha256sum plugins/omp-spec-kit/.mcp.json | cut -d ' ' -f1)"
-          cd "$DISCOVERY_PROJECT"
-          HOME="$DISCOVERY_HOME" USERPROFILE="$DISCOVERY_HOME" PI_CONFIG_DIR=.omp-discovery-producer OMP_PROFILE=discovery-producer \
-            bun "$GITHUB_WORKSPACE/scripts/probe-omp-discovery-v18.0.11.mjs" \
-            --runtime-root "$GITHUB_WORKSPACE/tests/fixtures/omp-discovery-runtime/node_modules/@oh-my-pi/pi-coding-agent" \
-            --cwd "$DISCOVERY_PROJECT" \
-            --package-root "$GITHUB_WORKSPACE/plugins/omp-spec-kit" \
-            --phase-mode bounded \
-            --phase-timeout-ms 30000 \
-            --expected-dist-manifest-sha256 "$dist_manifest_sha" \
-            --expected-mcp-config-sha256 "$mcp_config_sha" \
+          image_tag="omp-spec-kit-evidence:$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')"
+          image_lookup=""
+          if image_lookup="$(docker image inspect "$image_tag" 2>&1)"; then
+            echo "Refusing to replace an existing evidence image tag" >&2
+            exit 2
+          elif [[ "$image_lookup" != *"No such image"* ]]; then
+            echo "Cannot verify that the evidence image tag is unused: $image_lookup" >&2
+            exit 2
+          fi
+          docker build --file tests/distribution/Dockerfile --tag "$image_tag" .
+          image_id="$(docker image inspect "$image_tag" --format '{{.Id}}')"
+          [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "OMP_EVIDENCE_IMAGE=$image_id" >> "$GITHUB_ENV"
+          echo "OMP_EVIDENCE_DIST_SHA=$(sha256sum plugins/omp-spec-kit/dist/manifest.json | cut -d ' ' -f1)" >> "$GITHUB_ENV"
+          echo "OMP_EVIDENCE_MCP_SHA=$(sha256sum plugins/omp-spec-kit/.mcp.json | cut -d ' ' -f1)" >> "$GITHUB_ENV"
+          echo "OMP_EVIDENCE_PACKAGE_SHA=$(sha256sum plugins/omp-spec-kit/package.json | cut -d ' ' -f1)" >> "$GITHUB_ENV"
+      - name: Capture live OMP 18.0.11 manager handoff
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/dist-evidence/mri-discovery"
+          docker run --rm --network none --user node \
+            --env PI_CONFIG_DIR=.omp-evidence-discovery --env OMP_PROFILE=discovery-producer \
+            --env OMP_EVIDENCE_DIST_SHA --env OMP_EVIDENCE_MCP_SHA --env OMP_EVIDENCE_PACKAGE_SHA \
+            "$OMP_EVIDENCE_IMAGE" bash /workspace/scripts/run-omp-evidence-container.sh discovery "${TAG#v}" \
             > "$GITHUB_WORKSPACE/dist-evidence/mri-discovery/omp-discovery-v18.0.11.json"
           {
             echo '# OMP 18.0.11 discovery receipt'
@@ -113,60 +120,47 @@ jobs:
       - name: Extract the real v0.3.2 prior release for lifecycle producers
         run: node scripts/lifecycle/build-tagged-candidate.mjs --tag v0.3.2 --output dist-evidence/prior
       - name: Run install/reload/fresh-session/inventory lifecycle producer
-        env:
-          LIFECYCLE_PROJECT_DIR: ${{ runner.temp }}/omp-lifecycle-fr4
-          LIFECYCLE_HOME: ${{ runner.temp }}/omp-lifecycle-home
-          LIFECYCLE_AGENT_DIR: ${{ runner.temp }}/omp-lifecycle-agent
         run: |
-          mkdir -p "$LIFECYCLE_PROJECT_DIR/.specs" "$LIFECYCLE_HOME" "$LIFECYCLE_AGENT_DIR"
-          cp -r "$OMP_SPEC_KIT_CORPUS_ROOT/.specs/." "$LIFECYCLE_PROJECT_DIR/.specs/"
-          cd "$LIFECYCLE_PROJECT_DIR" && HOME="$LIFECYCLE_HOME" USERPROFILE="$LIFECYCLE_HOME" PI_CONFIG_DIR=.omp-lifecycle-producer OMP_PROFILE=lifecycle-producer \
-            bun "$GITHUB_WORKSPACE/scripts/lifecycle/run-lifecycle-install-reload-fresh-session.mjs" \
-            --runtime-root "$GITHUB_WORKSPACE/tests/fixtures/omp-discovery-runtime/node_modules/@oh-my-pi/pi-coding-agent" \
-            --candidate-package-root "$GITHUB_WORKSPACE/plugins/omp-spec-kit" \
-            --project-dir "$LIFECYCLE_PROJECT_DIR" \
-            --receipts-out "$GITHUB_WORKSPACE/dist-evidence/receipts/lifecycle" \
-            --expected-version "${TAG#v}" \
-            --phase-timeout-ms 30000
+          set -euo pipefail
+          receipts="$(mktemp -d "$RUNNER_TEMP/omp-fr4-receipts.XXXXXXXX")"
+          chmod 0777 "$receipts"
+          docker run --rm --network none --user node --mount "type=bind,src=$receipts,dst=/receipts" \
+            --env PI_CONFIG_DIR=.omp-evidence-fr4 --env OMP_PROFILE=lifecycle-producer \
+            --env OMP_EVIDENCE_DIST_SHA --env OMP_EVIDENCE_MCP_SHA --env OMP_EVIDENCE_PACKAGE_SHA \
+            "$OMP_EVIDENCE_IMAGE" bash /workspace/scripts/run-omp-evidence-container.sh install "${TAG#v}"
+          mkdir -p "$GITHUB_WORKSPACE/dist-evidence/receipts/lifecycle"
+          for file in install.json reload.json fresh-session-activation.json inventory.json; do
+            test -s "$receipts/$file"
+            cp "$receipts/$file" "$GITHUB_WORKSPACE/dist-evidence/receipts/lifecycle/$file"
+          done
       - name: Extract v0.3.2 prior and run upgrade lifecycle producer
         timeout-minutes: 20
-        env:
-          LIFECYCLE_PROJECT_DIR: ${{ runner.temp }}/omp-lifecycle-upgrade
-          LIFECYCLE_HOME: ${{ runner.temp }}/omp-upgrade-home
-          LIFECYCLE_AGENT_DIR: ${{ runner.temp }}/omp-upgrade-agent
         run: |
-          # Reuse the single v0.3.2 extraction from dist-evidence/prior.
-          mkdir -p "$LIFECYCLE_PROJECT_DIR/.specs" "$LIFECYCLE_HOME" "$LIFECYCLE_AGENT_DIR"
-          cp -r "$OMP_SPEC_KIT_CORPUS_ROOT/.specs/." "$LIFECYCLE_PROJECT_DIR/.specs/"
-          cd "$LIFECYCLE_PROJECT_DIR" && HOME="$LIFECYCLE_HOME" USERPROFILE="$LIFECYCLE_HOME" PI_CONFIG_DIR=.omp-lifecycle-producer OMP_PROFILE=lifecycle-producer \
-            bun "$GITHUB_WORKSPACE/scripts/lifecycle/run-lifecycle-upgrade.mjs" \
-            --runtime-root "$GITHUB_WORKSPACE/tests/fixtures/omp-discovery-runtime/node_modules/@oh-my-pi/pi-coding-agent" \
-            --candidate-package-root "$GITHUB_WORKSPACE/plugins/omp-spec-kit" \
-            --prior-package-root "$GITHUB_WORKSPACE/dist-evidence/prior" \
-            --project-dir "$LIFECYCLE_PROJECT_DIR" \
-            --receipts-out "$GITHUB_WORKSPACE/dist-evidence/receipts/lifecycle" \
-            --expected-version "${TAG#v}" \
-            --prior-version 0.3.2 \
-            --phase-timeout-ms 120000
+          set -euo pipefail
+          receipts="$(mktemp -d "$RUNNER_TEMP/omp-upgrade-receipts.XXXXXXXX")"
+          chmod 0777 "$receipts"
+          docker run --rm --network none --user node --mount "type=bind,src=$receipts,dst=/receipts" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/dist-evidence/prior,dst=/prior,readonly" \
+            --env PI_CONFIG_DIR=.omp-evidence-upgrade --env OMP_PROFILE=lifecycle-producer \
+            --env OMP_EVIDENCE_DIST_SHA --env OMP_EVIDENCE_MCP_SHA --env OMP_EVIDENCE_PACKAGE_SHA \
+            "$OMP_EVIDENCE_IMAGE" bash /workspace/scripts/run-omp-evidence-container.sh upgrade "${TAG#v}"
+          test -s "$receipts/upgrade.json"
+          cp "$receipts/upgrade.json" "$GITHUB_WORKSPACE/dist-evidence/receipts/lifecycle/upgrade.json"
 
       - name: Run uninstall/reinstall/rollback lifecycle producer
-        env:
-          LIFECYCLE_PROJECT_DIR: ${{ runner.temp }}/omp-lifecycle-fr8
-          LIFECYCLE_HOME: ${{ runner.temp }}/omp-fr8-home
-          LIFECYCLE_AGENT_DIR: ${{ runner.temp }}/omp-fr8-agent
         run: |
-          mkdir -p "$LIFECYCLE_PROJECT_DIR/.specs" "$LIFECYCLE_HOME" "$LIFECYCLE_AGENT_DIR"
-          cp -r "$OMP_SPEC_KIT_CORPUS_ROOT/.specs/." "$LIFECYCLE_PROJECT_DIR/.specs/"
-          cd "$LIFECYCLE_PROJECT_DIR" && HOME="$LIFECYCLE_HOME" USERPROFILE="$LIFECYCLE_HOME" PI_CONFIG_DIR=.omp-lifecycle-producer OMP_PROFILE=lifecycle-producer \
-            bun "$GITHUB_WORKSPACE/scripts/lifecycle/run-lifecycle-uninstall-reinstall.mjs" \
-            --runtime-root "$GITHUB_WORKSPACE/tests/fixtures/omp-discovery-runtime/node_modules/@oh-my-pi/pi-coding-agent" \
-            --candidate-package-root "$GITHUB_WORKSPACE/plugins/omp-spec-kit" \
-            --project-dir "$LIFECYCLE_PROJECT_DIR" \
-            --receipts-out "$GITHUB_WORKSPACE/dist-evidence/receipts/lifecycle" \
-            --expected-version "${TAG#v}" \
-            --rollback-to-prior-package-root "$GITHUB_WORKSPACE/dist-evidence/prior" \
-            --prior-version 0.3.2 \
-            --phase-timeout-ms 120000
+          set -euo pipefail
+          receipts="$(mktemp -d "$RUNNER_TEMP/omp-fr8-receipts.XXXXXXXX")"
+          chmod 0777 "$receipts"
+          docker run --rm --network none --user node --mount "type=bind,src=$receipts,dst=/receipts" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/dist-evidence/prior,dst=/prior,readonly" \
+            --env PI_CONFIG_DIR=.omp-evidence-fr8 --env OMP_PROFILE=lifecycle-producer \
+            --env OMP_EVIDENCE_DIST_SHA --env OMP_EVIDENCE_MCP_SHA --env OMP_EVIDENCE_PACKAGE_SHA \
+            "$OMP_EVIDENCE_IMAGE" bash /workspace/scripts/run-omp-evidence-container.sh uninstall "${TAG#v}"
+          for file in uninstall-preservation.json reinstall.json rollback.json; do
+            test -s "$receipts/$file"
+            cp "$receipts/$file" "$GITHUB_WORKSPACE/dist-evidence/receipts/lifecycle/$file"
+          done
 
       # Release-grade MRI receipts must cite semantic Cucumber evidence from
       # THIS checkout, so capture the canonical Messages stream the same way

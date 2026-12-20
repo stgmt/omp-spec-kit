@@ -4,7 +4,7 @@ import path from "node:path";
 import { GitClient } from "./git.js";
 import { isValidBranchName } from "./branch-policy.js";
 import { repoHostAllowed, sanitizeRepoUrl } from "./mounts.js";
-import { projectIdError } from "./project-id.js";
+import { projectIdError } from "../kernel/project-id.js";
 import { openSecret, sealSecret } from "./secrets.js";
 import { requireScope } from "./scope.js";
 

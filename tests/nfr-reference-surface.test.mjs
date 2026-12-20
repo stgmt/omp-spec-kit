@@ -7,7 +7,7 @@ import { extractReferenceTarget } from "../src/kernel/identity.js";
 import { buildKernelGraph, findReferenceTargetInText } from "../src/kernel/graph/build.js";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
 import { approvedCoverageMap, changedTaskCoverageFindings } from "../src/authoring/bdd-coverage.js";
-import { SpecPatchService } from "../src/authoring/service.js";
+import { SpecPatchService } from "./helpers/instruction-client.mjs";
 
 const spec = "nfr-reference-lab";
 const detail = "Assembled specification context that clears the scaffold threshold. ".repeat(5);

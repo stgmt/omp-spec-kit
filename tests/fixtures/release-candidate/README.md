@@ -10,8 +10,8 @@
 | Repository base commit | `4da5d7c6294cc889e4716584b92aa6ce392352da` |
 | Source state | `working-tree-content-addressed` |
 | Parent fixture SHA-256 | `959cdce17d644d2fdc920188022242eb2e3fdc3a54072e1d8bfce300ebb95308` |
-| Source inputs | 598 files; aggregate `43c78e24f8ab3095dc2b796e5c1077df3861c295a88d987e8020155469e46315` |
-| Source manifest SHA-256 | `a7aa94a5b3ad8ff1287ce36a069dada2239c1588fb5209a6cdba35e3e27db4a8` |
+| Source inputs | 734 files; aggregate `b1d72d122b67a9e275f09e09c60d2128bfa684d0de4d5b4eacf5f6448ed75fb0` |
+| Source manifest SHA-256 | `bb74056416af055cfdc3bda2b873b307e44a69d826b5821a5c2b50610f740d10` |
 | Docker image digest | `sha256:144e12ced2e4bf8c7659fff382ae45abf714b93c07cffadfc79e07ccdba92d02` |
 | Cucumber version | `@cucumber/cucumber` `13.2.1` |
 | Capture command | `bash scripts/docker-bdd.sh` |

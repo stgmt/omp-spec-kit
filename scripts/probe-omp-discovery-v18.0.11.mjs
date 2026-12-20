@@ -3,13 +3,18 @@
  * Captures OMP 18.0.11's MCP capability-to-manager handoff without a model turn.
  * The probe is intentionally bounded: every phase is checkpointed and receives
  * the same deadline, while a connect timeout still attempts manager cleanup.
- * Run only from a disposable Bun dependency host with an isolated HOME/profile.
+ * Run only from the disposable BDD container with an isolated OMP profile.
  */
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { KERNEL_SCHEMA_VERSION } from "../src/kernel/index.js";
+
+if (process.platform !== "linux" || process.env.OMP_SPEC_KIT_BDD_CONTAINER !== "1" || !existsSync("/.dockerenv")) {
+	throw new Error("OMP manager probes must run in the disposable BDD container");
+}
 
 const PHASE_NAMES = ["payload", "imports", "enrollment", "capability-config-load", "manager-construction", "target-only-connection", "managed-query", "managed-authoring", "extension-enforcement", "disconnect", "receipt"];
 
@@ -141,9 +146,7 @@ if (phaseMode !== "bounded") throw new Error(`Unsupported --phase-mode ${phaseMo
 if (!Number.isSafeInteger(phaseTimeoutMs) || phaseTimeoutMs < 1 || phaseTimeoutMs > 120000) {
 	throw new Error("--phase-timeout-ms must be an integer from 1 through 120000");
 }
-const homeValue = process.env.HOME ?? process.env.USERPROFILE;
-if (!homeValue) throw new Error("HOME or USERPROFILE is required");
-const home = path.resolve(homeValue);
+const home = path.resolve(homedir());
 const roots = [[home, "<home>"], [packageRoot, "<package-copy>"], [cwd, "<project>"], [runtimeRoot, "<runtime-root>"]];
 const checkpoints = Object.fromEntries(PHASE_NAMES.map(name => [name, { status: "pending" }]));
 const partial = { checkpoints };
@@ -223,6 +226,8 @@ let packageManifestText;
 let payload;
 let payloadVerification;
 let imported;
+let KERNEL_SCHEMA_VERSION;
+let prepareGuidedPatch;
 let enrollment;
 let lockfilePath;
 let linkPath;
@@ -274,7 +279,7 @@ if (!payloadResult.ok) terminalPhase = "payload";
 if (!terminalPhase) {
 	const importsResult = await phase("imports", async () => {
 		const fromRuntime = relative => import(pathToFileURL(path.join(runtimeRoot, relative)).href);
-		const [discovery, capabilityModule, configModule, managerModule, pluginsModule, piUtils, extensionLoader] = await Promise.all([
+		const [discovery, capabilityModule, configModule, managerModule, pluginsModule, piUtils, extensionLoader, kernel, guidedClient] = await Promise.all([
 			fromRuntime("src/discovery/index.ts"),
 			fromRuntime("src/capability/mcp.ts"),
 			fromRuntime("src/mcp/config.ts"),
@@ -282,7 +287,14 @@ if (!terminalPhase) {
 			fromRuntime("src/extensibility/plugins/manager.ts"),
 			import(pathToFileURL(path.join(runtimeRoot, "..", "pi-utils", "src", "index.ts")).href),
 			fromRuntime("src/extensibility/extensions/loader.ts"),
+			import(pathToFileURL(path.join(packageRoot, "dist", "kernel", "index.js")).href),
+			import(pathToFileURL(path.join(packageRoot, "dist", "mcp", "guided-client.js")).href),
 		]);
+		KERNEL_SCHEMA_VERSION = kernel.KERNEL_SCHEMA_VERSION;
+		prepareGuidedPatch = guidedClient.prepareGuidedPatch;
+		if (typeof KERNEL_SCHEMA_VERSION !== "string" || typeof prepareGuidedPatch !== "function") {
+			throw new Error("Verified package lacks its kernel schema or guided authoring client");
+		}
 		imported = { discovery, mcpCapability: capabilityModule.mcpCapability, loadAllMCPConfigs: configModule.loadAllMCPConfigs, MCPManager: managerModule.MCPManager, PluginManager: pluginsModule.PluginManager, piUtils, loadExtensions: extensionLoader.loadExtensions };
 		if (process.cwd() !== cwd || imported.piUtils.getProjectDir() !== cwd) {
 			throw new Error(`Probe must start at project root; process=${process.cwd()} project=${imported.piUtils.getProjectDir()} expected=${cwd}`);
@@ -437,30 +449,36 @@ if (!terminalPhase) {
 		const readForEditCall = await executeManagedTool("spec_documents", { schemaVersion: KERNEL_SCHEMA_VERSION, requestId: "omp-manager-read-for-edit", action: "read", spec: "plugin-distribution", doc: "README.md", readForEdit: true }, "omp-manager-read-for-edit");
 		if (!readForEditCall.envelope.ok || readForEditCall.envelope.data?.content !== beforeBytes) throw new Error("OMP-managed readForEdit content did not match the fixture bytes");
 		if (readForEditCall.envelope.data?.sha256 !== sha256(Buffer.from(beforeBytes, "utf8"))) throw new Error("OMP-managed readForEdit sha256 did not match the fixture bytes");
-		const previewCall = await executeManagedTool("spec_patch", {
-			schemaVersion: KERNEL_SCHEMA_VERSION,
-			intent: "patch",
-			requestId: "omp-manager-preview",
-
-			spec: "plugin-distribution",
-			reason: "OMP managed authoring proof",
-			dryRun: true,
-			operations: [{ kind: "insert_at_eof", document: "README.md", text: "\n<!-- OMP managed authoring proof -->\n", expectedSha: readForEditCall.envelope.data.sha256 }],
-		}, "omp-manager-preview");
-		if (!previewCall.envelope.ok || previewCall.envelope.data?.outcome !== "PREVIEW") throw new Error("OMP-managed spec_patch did not return a preview");
-		const midBytes = await readFile(target, "utf8");
-		if (midBytes !== beforeBytes) throw new Error("OMP-managed preview changed project document on disk");
-		const applyCall = await executeManagedTool("spec_patch", {
+		const guideDeliveries = [];
+		let managedCallSequence = 0;
+		const managedCall = async (name, args) => {
+			const observed = await executeManagedTool(name, args, `omp-manager-guided-${++managedCallSequence}`, { allowError: true });
+			if (name === "spec_catalog" && args.view === "instruction" && observed.envelope.ok) {
+				const guide = observed.envelope.data?.guide;
+				guideDeliveries.push({ selector: guide?.selector, version: guide?.version,
+					sha256: guide?.sha256, textBytes: Buffer.byteLength(guide?.text ?? "", "utf8") });
+			}
+			return observed.envelope;
+		};
+		const prepared = await prepareGuidedPatch(managedCall, {
 			schemaVersion: KERNEL_SCHEMA_VERSION,
 			intent: "patch",
 			requestId: "omp-manager-apply",
 
 			spec: "plugin-distribution",
 			reason: "OMP managed authoring proof",
-			dryRun: false,
 			operations: [{ kind: "insert_at_eof", document: "README.md", text: "\n<!-- OMP managed authoring proof -->\n", expectedSha: readForEditCall.envelope.data.sha256 }],
-		}, "omp-manager-apply");
-		if (!applyCall.envelope.ok || applyCall.envelope.data?.outcome !== "APPLIED") throw new Error("OMP-managed spec_patch did not apply");
+		}, "omp-manager-authoring");
+		if (prepared.preview?.outcome !== "PREVIEW" || guideDeliveries.length === 0) throw new Error("OMP-managed spec_patch did not receive a complete guide and preview");
+		const midBytes = await readFile(target, "utf8");
+		if (midBytes !== beforeBytes) throw new Error("OMP-managed preview changed project document on disk");
+		const applyCall = await executeManagedTool("spec_patch", {
+			...prepared.request,
+			requestId: "omp-manager-apply",
+			dryRun: false,
+			instructionPreview: prepared.preview.instructionPreview,
+		}, "omp-manager-apply", { allowError: true });
+		if (!applyCall.envelope.ok || applyCall.envelope.data?.outcome !== "APPLIED") throw new Error("OMP-managed spec_patch did not apply: " + JSON.stringify(applyCall.envelope.error ?? applyCall.envelope.data?.error ?? applyCall.envelope.data));
 		const finalBytes = await readFile(target, "utf8");
 		if (!finalBytes.includes("OMP managed authoring proof")) throw new Error("OMP-managed apply did not change the project document");
 		const mismatchCall = await executeManagedTool("spec_patch", { schemaVersion: KERNEL_SCHEMA_VERSION, requestId: "omp-manager-explicit-mismatch", intent: "patch", dryRun: true, repositoryRootFingerprint: "0".repeat(64), spec: "plugin-distribution", reason: "OMP managed mismatch proof", operations: [{ kind: "insert_at_eof", document: "README.md", text: "mismatch" }] }, "omp-manager-explicit-mismatch", { allowError: true });
@@ -470,6 +488,7 @@ if (!terminalPhase) {
 		managedAuthoring = {
 			toolNames: [overviewCall.tool.mcpToolName, applyCall.tool.mcpToolName],
 			proposalHash: applyCall.envelope.data.proposalHash,
+			instructionGuides: guideDeliveries,
 			applyOutcome: applyCall.envelope.data.outcome,
 			changedDocuments: applyCall.envelope.data.receipt?.changedDocuments ?? [],
 			finalDocumentContainsMarker: true,

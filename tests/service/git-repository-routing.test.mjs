@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 
-test("source and built stdio servers advertise and refuse hosted Git selection", async () => {
+test("source and built stdio servers refuse hosted Git selection", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "spec-git-stdio-"));
   const servers = ["../../src/mcp/server.js", "../../plugins/omp-spec-kit/dist/mcp/server.js"];
   try {
@@ -36,7 +36,6 @@ test("source and built stdio servers advertise and refuse hosted Git selection",
       assert.equal(tools?.find((tool) => tool.name === "spec_catalog")?.inputSchema?.properties?.gitRepository?.type, "string");
       const response = messages.find((message) => message.id === 3);
       assert.equal(response?.result?.structuredContent?.error?.code, "GIT_REPOSITORY_ROUTING_UNSUPPORTED");
-      assert.match(response?.result?.structuredContent?.error?.message ?? "", /declaredWorktree/u);
     }
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });

@@ -8,7 +8,7 @@
  */
 import { isValidSpecSlug } from "../kernel/identity.js";
 import { claimKey } from "./claims.js";
-import { isValidProjectId } from "./project-id.js";
+import { isValidProjectId } from "../kernel/project-id.js";
 
 export const SPEC_BRANCH_PREFIX = "spec-";
 export const SPEC_WORK_SEPARATOR = "--";

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { migrationMap } from "./helpers/migration-fixture.mjs";
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { SpecPatchService } from "../src/authoring/service.js";
+import { SpecPatchService } from "./helpers/instruction-client.mjs";
 import { validateMigration } from "../src/authoring/migration.js";
 import { sha256, specificationDirectoryDigest } from "../src/authoring/transactions.js";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
@@ -64,10 +65,7 @@ async function workspace(t) {
   const service = new SpecPatchService(root, graph, graph);
   const snapshot = await specificationDirectoryDigest(root, spec);
   const hashes = Object.fromEntries(snapshot.files.map(({ path: name, sha256 }) => [name, sha256]));
-  const map = (sourceDocument, sourceStartLine, sourceEndLine, targetDocument, targetStartLine, targetEndLine) => ({
-    sourceDocument, sourceSha256: hashes[sourceDocument], sourceStartLine, sourceEndLine,
-    targetDocument, targetStartLine, targetEndLine,
-  });
+  const map = migrationMap(hashes);
   return { root, dir, neighbor, service, input: {
     intent: "migrateSpec", spec, requestId: "cross-migration", reason: "Migrate selected spec",
     snapshot: snapshot.digest,
@@ -436,10 +434,8 @@ test("adjacent Markdown stories migrate without overlapping their next heading",
       When the viewer reads
       Then the page appears
 `;
-  const map = (sourceDocument, sourceStartLine, sourceEndLine, targetStartLine, targetEndLine) => ({
-    sourceDocument, sourceSha256: hashes[sourceDocument], sourceStartLine, sourceEndLine,
-    targetDocument: storyDoc, targetStartLine, targetEndLine,
-  });
+  const mapToStory = migrationMap(hashes);
+  const map = (sourceDocument, sourceStartLine, sourceEndLine, targetStartLine, targetEndLine) => mapToStory(sourceDocument, sourceStartLine, sourceEndLine, storyDoc, targetStartLine, targetEndLine);
   const revised = {
     ...input, snapshot: snapshot.digest, dryRun: true,
     mapping: [

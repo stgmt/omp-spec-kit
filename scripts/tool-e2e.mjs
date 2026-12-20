@@ -11,23 +11,25 @@
  *   OMP_SPEC_REGISTRY_URL          endpoint (default http://127.0.0.1:8642/mcp)
  *   OMP_SPEC_REGISTRY_TOKEN        bearer token
  *   OMP_SPEC_REGISTRY_TOKEN_FILE   file holding the token
- *   --project owner/project       project scope (or the workspace record)
+ *   --project owner/project       explicit project scope (otherwise use Git origin)
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { readProjectBinding } from "../src/enforcement/project-binding.js";
+import { gitRepositoryForWorkspace } from "../src/enforcement/project-binding.js";
+import { prepareGuidedPatch } from "../src/mcp/guided-client.js";
 
 function fail(message) {
   throw new Error(message);
 }
 
-export async function runToolE2e({ url, token, project }) {
+export async function runToolE2e({ url, token, project = null, gitRepository = null }) {
   if (typeof url !== "string" || url.length === 0) fail("tool-e2e needs an endpoint URL");
   if (typeof token !== "string" || token.length === 0) fail("tool-e2e needs a bearer token");
-  if (typeof project !== "string" || project.length === 0) {
-    fail("tool-e2e needs an explicit --project owner/project or a workspace project record");
+  if (!(typeof project === "string" && project.length > 0) && !(typeof gitRepository === "string" && gitRepository.length > 0)) {
+    fail("tool-e2e needs --project owner/project or a Git repository with a usable origin");
   }
+  const context = project ? { project } : { gitRepository };
   let nextId = 0;
 
   async function rpc(method, params) {
@@ -54,7 +56,7 @@ export async function runToolE2e({ url, token, project }) {
   }
 
   async function call(name, args) {
-    const result = await rpc("tools/call", { name, arguments: args });
+    const result = await rpc("tools/call", { name, arguments: { ...context, ...args } });
     if (!result?.structuredContent) fail(`${name} returned no structured envelope`);
     return result.structuredContent;
   }
@@ -83,7 +85,7 @@ export async function runToolE2e({ url, token, project }) {
   if (typeof slug !== "string") fail("catalog returned no specs");
 
   const checks = [];
-  checks.push(["mcp_preflight", await call("mcp_preflight", { project })]);
+  checks.push(["mcp_preflight", await call("mcp_preflight", {})]);
   checks.push(["spec_catalog", catalog]);
   checks.push(["spec_entities", await call("spec_entities", { mode: "find", specSlugs: [slug], kinds: ["FUNCTIONAL_REQUIREMENT"], limit: 1 })]);
   checks.push(["spec_graph", await call("spec_graph", { view: "board", specSlugs: [slug] })]);
@@ -96,15 +98,15 @@ export async function runToolE2e({ url, token, project }) {
 
   const readme = await call("spec_documents", { action: "read", spec: slug, doc: "README.md" });
   expectOk("spec_documents (patch source)", readme);
-  const patch = await call("spec_patch", {
+  await prepareGuidedPatch(call, {
     intent: "patch",
+    project,
     spec: slug,
     dryRun: true,
     reason: "tool-e2e preview",
     requestId: `tool-e2e-patch-${Date.now()}`,
     operations: [{ kind: "replace_document", document: "README.md", content: `${readme.data.content}\n<!-- tool-e2e -->\n` }],
   });
-  expectOk("spec_patch", patch, { allowOutcome: "PREVIEW" });
 
   checks.push(["spec_claim", await call("spec_claim", { spec: slug, ttlMinutes: 2, requestId: `tool-e2e-claim-${Date.now()}` })]);
   checks.push(["spec_release", await call("spec_release", { spec: slug, requestId: `tool-e2e-release-${Date.now()}` })]);
@@ -134,7 +136,8 @@ async function main() {
   const project =
     projectFlag >= 0 && projectFlag + 1 < process.argv.length
       ? process.argv[projectFlag + 1]
-      : (readProjectBinding(process.cwd())?.project ?? null);
+      : null;
+  const gitRepository = project === null ? gitRepositoryForWorkspace(process.cwd()) : null;
   let bearer = process.env.OMP_SPEC_REGISTRY_TOKEN;
   if (typeof bearer !== "string" || bearer.trim() === "") {
     const fromFile = process.env.OMP_SPEC_REGISTRY_TOKEN_FILE;
@@ -145,7 +148,7 @@ async function main() {
   if (typeof bearer !== "string" || bearer.trim() === "") {
     fail("set OMP_SPEC_REGISTRY_TOKEN or OMP_SPEC_REGISTRY_TOKEN_FILE");
   }
-  const result = await runToolE2e({ url, token: bearer.trim(), project });
+  const result = await runToolE2e({ url, token: bearer.trim(), project, gitRepository });
   console.log(JSON.stringify(result, null, 2));
 }
 

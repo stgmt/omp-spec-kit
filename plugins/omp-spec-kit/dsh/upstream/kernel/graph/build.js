@@ -8,6 +8,7 @@ import {
   DOCUMENT_KINDS,
   canonicalDocumentFilename,
   GHERKIN_DOCUMENT_KINDS,
+  YAML_DOCUMENT_KINDS,
   isLegacySpecificationDocument,
   NODE_KINDS,
   EDGE_TYPES,
@@ -277,6 +278,10 @@ export function buildKernelGraph({ files, limits: limitsOverride, cancel } = {})
   usableEntries.forEach((entry, index) => {
     checkCancelled();
     if ((index & 0x3ff) === 0x3ff) checkCancelled();
+    if (YAML_DOCUMENT_KINDS.includes(entry.documentKind)) {
+      parsedByPath.set(entry.row.path, { kind: "YAML" });
+      return;
+    }
     if (GHERKIN_DOCUMENT_KINDS.includes(entry.documentKind)) {
       parsedByPath.set(entry.row.path, { kind: "GHERKIN", parsed: parseGherkinDocument({
         path: entry.row.path,
@@ -1044,6 +1049,7 @@ function assembleDefinitionOccurrences(entry, holder, definitionOccurrences, gro
     }
     return;
   }
+  if (holder.kind === "YAML") return;
 
   // Gherkin Rule and Scenario definitions share the duplicate election.
   for (const scenarioDiagnostic of holder.parsed.diagnostics) {

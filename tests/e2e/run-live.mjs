@@ -10,17 +10,18 @@
  */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { chromium } from "playwright-core";
-import { compose, composeEnv, containerLogs, E2E_DIR, SERVICE_URL, waitFor, YT_URL } from "./lib/compose.mjs";
+import { ARTIFACTS_DIR, compose, composeEnv, containerLogs, SERVICE_URL, waitFor, YT_URL } from "./lib/compose.mjs";
+import { ownedContainerId, protectOwnedBrowser, safeDockerEnvironment, verifyOwnedContour, verifyOwnedEndpoint, verifyOwnedGitRepository } from "./lib/owned-contour.mjs";
 import { completeWizard, youtrackNeedsWizard } from "./lib/wizard.mjs";
 import { ADMIN_PASSWORD, bootstrapFixture, USERS } from "./lib/bootstrap.mjs";
 import { appFrame, browserLogin } from "./lib/browser.mjs";
 
 const execFileAsync = promisify(execFile);
-const ARTIFACTS = path.join(E2E_DIR, "artifacts");
+const ARTIFACTS = ARTIFACTS_DIR;
 const CONFIG_PATH = path.join(ARTIFACTS, "projects.json");
 
 const results = [];
@@ -40,6 +41,9 @@ async function scenario(id, title, fn) {
 }
 
 async function mcpCall(token, { method, params, headers = {} }) {
+  verifyOwnedGitRepository("stgmt/alpha");
+  const endpoint = verifyOwnedEndpoint("spec-registryd");
+  if (SERVICE_URL !== `http://127.0.0.1:${endpoint.port}`) throw new Error("service target is outside the owned contour");
   const response = await fetch(`${SERVICE_URL}/mcp`, {
     method: "POST",
     headers: {
@@ -71,15 +75,9 @@ async function callTool(token, name, args, headers) {
   return json.result;
 }
 
-async function remoteLog(gitUrl, args) {
-  const work = path.join(ARTIFACTS, "remote");
-  await rm(work, { recursive: true, force: true });
-  await execFileAsync("git", ["clone", "--no-tags", gitUrl, work]);
-  const output = (await execFileAsync("git", args, { cwd: work })).stdout.trim();
-  return { work, output };
-}
 
 async function main() {
+  verifyOwnedContour();
   const reset = process.argv.includes("--reset");
   // --bootstrap-only: bring the stack up and stop before the scenarios (the
   // UI BDD suite drives the operator path itself). --skip-app additionally
@@ -91,9 +89,7 @@ async function main() {
   }
   await mkdir(ARTIFACTS, { recursive: true });
 
-  if (reset) {
-    compose(["down", "-v"], { env: composeEnv({ configPath: CONFIG_PATH }), allowFailure: true });
-  }
+  if (reset) throw new Error("reset by compose project name is disabled; prepare a new owned contour");
 
   console.log("phase 1: youtrack + spec-git");
   compose(["up", "-d", "--build", "youtrack", "spec-git"], { env: composeEnv({ configPath: CONFIG_PATH }) });
@@ -122,13 +118,13 @@ async function main() {
     return;
   }
 
-  const gitUrl = "git://127.0.0.1:9418/specs.git";
   const { users } = fixture;
 
   await scenario("S1", "browser: alice sees only her project's specs (service data)", async () => {
     const browser = await chromium.launch({ channel: "chrome", headless: true });
     try {
       const page = await browser.newPage();
+      await protectOwnedBrowser(page);
       page.setDefaultTimeout(60_000);
       await browserLogin(page, "alice", USERS.alice.password);
       await page.goto(`${YT_URL}/issue/${fixture.issue.idReadable}`, { waitUntil: "domcontentloaded" });
@@ -146,6 +142,7 @@ async function main() {
     const browser = await chromium.launch({ channel: "chrome", headless: true });
     try {
       const page = await browser.newPage();
+      await protectOwnedBrowser(page);
       page.setDefaultTimeout(60_000);
       await browserLogin(page, "alice", USERS.alice.password);
       await page.goto(`${YT_URL}/issue/${fixture.issue.idReadable}`, { waitUntil: "domcontentloaded" });
@@ -153,8 +150,7 @@ async function main() {
       await frame.locator('[data-testid="apply-patch"]').click();
       await frame.locator('[data-testid="apply-result"][data-outcome="APPLIED"]').waitFor({ timeout: 60_000 });
       await page.screenshot({ path: path.join(ARTIFACTS, "s2-alice-applied.png"), fullPage: true }).catch(() => {});
-      const { work } = await remoteLog(gitUrl, ["log", "--format=%an|%B", "-1", "main"]);
-      const body = (await execFileAsync("git", ["log", "--format=%B", "-1", "main"], { cwd: work })).stdout;
+      const body = (await execFileAsync("docker", ["exec", ownedContainerId("spec-git"), "git", "--git-dir=/srv/git/specs.git", "log", "--format=%B", "-1", "main"], { env: safeDockerEnvironment() })).stdout;
       assert.match(body, /Spec-Author: alice/, "verified login must land in the trailer");
       return "widget apply -> bot commit with Spec-Author: alice";
     } finally {
@@ -166,6 +162,7 @@ async function main() {
     const browser = await chromium.launch({ channel: "chrome", headless: true });
     try {
       const page = await browser.newPage();
+      await protectOwnedBrowser(page);
       page.setDefaultTimeout(60_000);
       await browserLogin(page, "dave", USERS.dave.password);
       await page.goto(`${YT_URL}/issue/${fixture.issue.idReadable}`, { waitUntil: "domcontentloaded" });
@@ -254,7 +251,7 @@ async function main() {
 
   await scenario("S10", "audit: access_log carries verified login + role; no tenants table", async () => {
     const dbPath = path.join(ARTIFACTS, "registry.db");
-    await execFileAsync("docker", ["cp", "spec-auth-e2e-spec-registryd-1:/data/registry.db", dbPath]);
+    await execFileAsync("docker", ["cp", `${ownedContainerId("spec-registryd")}:/data/registry.db`, dbPath], { env: safeDockerEnvironment() });
     const { stdout } = await execFileAsync("python", ["-c", `
 import sqlite3, json
 db = sqlite3.connect(${JSON.stringify(dbPath)})
@@ -276,7 +273,7 @@ print(json.dumps({"rows": rows, "tables": tables, "claims": claims}))
     const read = await callTool(users.alice.token, "spec_catalog", { project: "stgmt/alpha", view: "specs" });
     assert.equal(read.isError, false, JSON.stringify(read.structuredContent?.error ?? {}));
     const dbPath = path.join(ARTIFACTS, "registry-after-restart.db");
-    await execFileAsync("docker", ["cp", "spec-auth-e2e-spec-registryd-1:/data/registry.db", dbPath]);
+    await execFileAsync("docker", ["cp", `${ownedContainerId("spec-registryd")}:/data/registry.db`, dbPath], { env: safeDockerEnvironment() });
     const { stdout } = await execFileAsync("python", ["-c", `
 import sqlite3
 db = sqlite3.connect(${JSON.stringify(dbPath)})

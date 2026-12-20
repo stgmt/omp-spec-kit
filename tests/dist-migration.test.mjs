@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 
 import { createTempRepo, removeTempRepo } from "./helpers/kernel-world.mjs";
 import { spawnMcpServer } from "./helpers/mcp-world.mjs";
-import { spec, storyDoc, caseDoc, oldStory, oldCase, oldFeature, story, useCase, migrationInput } from "./helpers/migration-fixture.mjs";
+import { patchWithMcpInstructions } from "./helpers/instruction-client.mjs";
+import { spec, storyDoc, caseDoc, oldStory, oldCase, oldFeature, story, useCase, migrationInput, migrationMap } from "./helpers/migration-fixture.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const distServer = path.join(repo, "plugins", "omp-spec-kit", "dist", "mcp", "server.js");
@@ -75,11 +76,13 @@ test("packaged stdio MCP reads and migrates one legacy specification without exe
   const initialized = await server.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "dist-migration-test", version: "1" } });
   assert.equal(initialized.result?.protocolVersion, "2025-11-25", JSON.stringify(initialized));
   server.notify("notifications/initialized", {});
-  const call = async (name, args) => {
+  const rawCall = async (name, args) => {
     const result = await server.request("tools/call", { name, arguments: args });
     assert.ok(result.result?.structuredContent, JSON.stringify(result));
     return result.result.structuredContent;
   };
+  const call = (name, args) => name === "spec_patch"
+    ? patchWithMcpInstructions(root, rawCall, args) : rawCall(name, args);
 
   const ordinaryList = await call("spec_documents", { action: "list", spec });
   assert.equal(ordinaryList.ok, true, JSON.stringify(ordinaryList));
@@ -119,10 +122,7 @@ test("packaged stdio MCP reads and migrates one legacy specification without exe
   const largeStory = story.replace("    Benefit: Safety\n", `    Benefit: Safety\n    ${context}\n`);
   const input = migrationInput({ snapshot: list.data.snapshot, files: list.data.files });
   const storySourceHash = input.mapping.find((item) => item.sourceDocument === "USER_STORIES.md").sourceSha256;
-  input.mapping.push({
-    sourceDocument: "USER_STORIES.md", sourceSha256: storySourceHash,
-    sourceStartLine: 6, sourceEndLine: 6, targetDocument: storyDoc, targetStartLine: 8, targetEndLine: 8,
-  });
+  input.mapping.push(migrationMap({ "USER_STORIES.md": storySourceHash })("USER_STORIES.md", 6, 6, storyDoc, 8, 8));
   input.mapping = input.mapping.map((item) => item.sourceDocument === `${spec}.feature` && item.sourceStartLine === 2
     ? { ...item, targetStartLine: item.targetStartLine + 1, targetEndLine: item.targetEndLine + 1 }
     : item);
@@ -202,4 +202,33 @@ test("packaged MCP traces stories to tasks and cases in both directions through 
   const fromTask = await trace(`${slug}:TASK-1`);
   assert.ok(fromTask.has(`${slug}:US-1`), "a task can reach the stories whose requirement it implements");
   assert.ok(fromTask.has(`${slug}:UC-1`), "a task can reach use cases covering the same requirement");
+});
+
+test("packaged dist defers a brief-less semantic decision to INSTRUCTION_REQUIRED precedence", async (t) => {
+  const root = await createTempRepo();
+  const server = spawnMcpServer({ serverPath: distServer, root, cwd: root });
+  t.after(async () => { await server.close(); await removeTempRepo(root); });
+  const dir = path.join(root, ".specs", spec);
+  await mkdir(dir, { recursive: true });
+  await Promise.all([
+    writeFile(path.join(dir, "README.md"), `# ${spec}\n\nStatus: DRAFT\n`),
+    writeFile(path.join(dir, storyDoc), story),
+    writeFile(path.join(dir, caseDoc), useCase),
+  ]);
+  await server.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "precedence-test", version: "1" } });
+  server.notify("notifications/initialized", {});
+  const callPatch = async (args) => (await server.request("tools/call", { name: "spec_patch", arguments: args })).result.structuredContent;
+  const listed = await callPatch({ intent: "reviewSemantic", spec, requestId: "dist-prec-list", reason: "list targets", dryRun: true });
+  assert.equal(listed.ok, true, JSON.stringify(listed.error));
+  const target = (listed.data?.targets ?? listed.data?.pending ?? []).find(Boolean);
+  assert.ok(target?.id, `expected a semantic target, got ${JSON.stringify(listed.data).slice(0, 400)}`);
+  const decided = await callPatch({
+    intent: "reviewSemantic", spec, requestId: "dist-prec-decide", reason: "decide without brief or receipts", dryRun: false,
+    decisions: [{ id: target.id, sha256: target.sha256, decision: "accept", reason: "dist precedence probe" }],
+  });
+  const serialized = JSON.stringify(decided);
+  assert.match(serialized, /INSTRUCTION_REQUIRED/u, serialized.slice(0, 600));
+  assert.doesNotMatch(serialized, /REVIEW_BRIEF_REQUIRED/u, serialized.slice(0, 600));
+  assert.match(serialized, /requiredSelectors/u, serialized.slice(0, 600));
+  assert.match(serialized, /instructionSnapshot/u, serialized.slice(0, 600));
 });

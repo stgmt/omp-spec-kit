@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import { migrationMap } from "./helpers/migration-fixture.mjs";
 import { spawn } from "node:child_process";
 import { access, mkdtemp, mkdir, readFile, realpath, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { SpecPatchService } from "../src/authoring/service.js";
+import { SpecPatchService } from "./helpers/instruction-client.mjs";
 import { specificationDirectoryDigest } from "../src/authoring/transactions.js";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
 import { buildKernelGraph } from "../src/kernel/graph/build.js";
@@ -48,10 +49,8 @@ async function setup(t) {
   })) await writeFile(path.join(dir, name), text);
   const source = await specificationDirectoryDigest(root, spec);
   const hashes = Object.fromEntries(source.files.map((file) => [file.path, file.sha256]));
-  const map = (sourceDocument, sourceStartLine, sourceEndLine, targetStartLine, targetEndLine) => ({
-    sourceDocument, sourceSha256: hashes[sourceDocument], sourceStartLine, sourceEndLine,
-    targetDocument: storyDoc, targetStartLine, targetEndLine,
-  });
+  const mapToStory = migrationMap(hashes);
+  const map = (sourceDocument, sourceStartLine, sourceEndLine, targetStartLine, targetEndLine) => mapToStory(sourceDocument, sourceStartLine, sourceEndLine, storyDoc, targetStartLine, targetEndLine);
   const base = {
     intent: "migrateSpec", spec, requestId: "durable-migration-1", reason: "Preserve the existing specification",
     snapshot: source.digest,
@@ -76,18 +75,31 @@ async function crashDuringApply(root, input, point) {
     service: pathToFileURL(path.resolve("src/authoring/service.js")).href,
     fs: pathToFileURL(path.resolve("src/kernel/adapters/fs.js")).href,
     graph: pathToFileURL(path.resolve("src/kernel/graph/build.js")).href,
+    catalog: pathToFileURL(path.resolve("src/adapters/query-service.js")).href,
+    instructionClient: pathToFileURL(path.resolve("tests/helpers/instruction-client.mjs")).href,
   };
   const program = `
     const { SpecPatchService } = await import(${JSON.stringify(imports.service)});
     const { readRepositorySpecs } = await import(${JSON.stringify(imports.fs)});
     const { buildKernelGraph } = await import(${JSON.stringify(imports.graph)});
+    const { createSpecService } = await import(${JSON.stringify(imports.catalog)});
+    const { previewWithInstructions } = await import(${JSON.stringify(imports.instructionClient)});
     const root = process.env.REPLAY_TEST_ROOT;
     const input = JSON.parse(process.env.REPLAY_TEST_INPUT);
     const graph = async () => buildKernelGraph(await readRepositorySpecs({root})).graph;
     const service = new SpecPatchService(root, graph, graph, {faultInjector(point) {
       if (point === process.env.REPLAY_TEST_FAULT) process.exit(87);
     }});
-    await service.execute(input);
+    const catalog = createSpecService(root);
+    const context = {project: catalog.provenance.resolvedRootId};
+    const prepared = await previewWithInstructions(
+      (args) => service.execute(args, context),
+      (args) => catalog.runQuery("catalog", args), input);
+    if (prepared.result.data?.outcome !== "PREVIEW") throw new Error(JSON.stringify(prepared.result));
+    const submitted = {...input, clientContext: prepared.args.clientContext,
+      instructionReceipts: prepared.args.instructionReceipts, instructionPreview: prepared.result.data.instructionPreview};
+    await new Promise((resolve) => process.stdout.write(JSON.stringify(submitted) + "\\n", resolve));
+    await service.execute(submitted, context);
     process.exit(2);
   `;
   return new Promise((resolve, reject) => {
@@ -96,9 +108,11 @@ async function crashDuringApply(root, input, point) {
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stderr = "";
+    let stdout = "";
+    child.stdout.on("data", (bytes) => { stdout += bytes; });
     child.stderr.on("data", (bytes) => { stderr += bytes; });
     child.on("error", reject);
-    child.on("exit", (code) => code === 87 ? resolve() : reject(new Error(`child exited ${code}: ${stderr}`)));
+    child.on("exit", (code) => code === 87 ? resolve(JSON.parse(stdout)) : reject(new Error(`child exited ${code}: ${stderr}`)));
   });
 }
 
@@ -129,14 +143,14 @@ test("a new service replays a durable migration and rejects a reused requestId",
 
 test("a committed crash recovers the receipt under a stale lock without a second write", async (t) => {
   const { root, dir, input } = await setup(t);
-  await crashDuringApply(root, input, "after-commit-before-receipt");
+  const submitted = await crashDuringApply(root, input, "after-commit-before-receipt");
   await assert.rejects(access(path.join(dir, "USER_STORIES.md")), { code: "ENOENT" });
   const serviceA = newService(root);
   const serviceB = newService(root);
-  const results = await Promise.all([serviceA.execute(input), serviceB.execute(input)]);
+  const results = await Promise.all([serviceA.execute(submitted), serviceB.execute(submitted)]);
   const success = results.find((result) => result.data?.outcome === "APPLIED");
   assert.ok(success, JSON.stringify(results));
-  const replay = await newService(root).execute(input);
+  const replay = await newService(root).execute(submitted);
   assert.deepEqual(replay, success);
   assert.equal(await readFile(path.join(dir, storyDoc), "utf8"), story);
   assert.deepEqual(await readdir(path.join(root, ".specs", ".omp-spec-kit-staging")), [".receipts"]);

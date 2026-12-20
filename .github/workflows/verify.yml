@@ -63,6 +63,7 @@ jobs:
       - run: git config --global user.name "spec-registryd CI"
       - run: git config --global user.email "bot@spec-registryd.invalid"
       - run: npm run test:service
+      - run: npm run test:instructions
 
   bdd:
     runs-on: ubuntu-latest

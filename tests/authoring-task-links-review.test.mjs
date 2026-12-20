@@ -3,9 +3,10 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { SpecPatchService } from "../src/authoring/service.js";
+import { SpecPatchService } from "./helpers/instruction-client.mjs";
 import { applyOperation } from "../src/authoring/proposals.js";
 import { writeCoveredSpec } from "./helpers/approved-coverage-fixture.mjs";
+import { approveFixtureAsLocalOwner } from "./helpers/semantic-owner-fixture.mjs";
 import { readRepositorySpecs } from "../src/kernel/adapters/fs.js";
 import { buildKernelGraph } from "../src/kernel/graph/build.js";
 import { executeExtendedQuery } from "../src/kernel/query/extended.js";
@@ -39,17 +40,22 @@ describe("task links and review state", () => {
 
   it("writes a requirement reference the corpus can resolve", async () => {
     const { spec } = await writeCoveredSpec(tempRoot, "task-links-integrity");
-    const result = await serviceAt(tempRoot).execute({
-      requestId: "links-1",
-      intent: "confirmTaskCreation",
-      spec,
-      reason: "links",
-      dryRun: true,
-      entity: "TASK-95",
-      subject: "Задача со ссылкой",
-      requirements: ["FR-1"],
-    }, { hostedCoverage: true });
-    assert.equal(result.ok, true, JSON.stringify(result.error ?? {}).slice(0, 300));
+    const restoreOwnerReview = await approveFixtureAsLocalOwner(tempRoot, spec);
+    try {
+      const result = await serviceAt(tempRoot).execute({
+        requestId: "links-1",
+        intent: "confirmTaskCreation",
+        spec,
+        reason: "links",
+        dryRun: true,
+        entity: "TASK-95",
+        subject: "Задача со ссылкой",
+        requirements: ["FR-1"],
+      });
+      assert.equal(result.ok, true, JSON.stringify(result.error ?? {}).slice(0, 300));
+    } finally {
+      restoreOwnerReview();
+    }
   });
 
   it("refuses a link to a task that does not exist", async () => {

@@ -17,9 +17,14 @@ export async function startMigrationAuthMock() {
   delete process.env.SPEC_REGISTRY_BOOTSTRAP_ROLE;
   delete process.env.SPEC_REGISTRY_BOOTSTRAP_PROJECTS;
   const auth = {
+    // Legacy suites still pass this through their environment; registry-auth
+    // services ignore YouTrack settings and authenticate with issued tokens.
+    url: "http://127.0.0.1:1",
     calls: [],
     owner: null,
     writer: null,
+    reader: null,
+    secondOwner: null,
     config(project, repoUrl) {
       return {
         projects: [{ id: project }],
@@ -43,7 +48,9 @@ export async function startMigrationAuthMock() {
       };
       auth.owner = await provisionOne("carol", "owner");
       auth.writer = await provisionOne("alice", "writer");
-      return { owner: auth.owner, writer: auth.writer };
+      auth.reader = await provisionOne("bob", "reader");
+      auth.secondOwner = await provisionOne("dana", "owner");
+      return { owner: auth.owner, writer: auth.writer, reader: auth.reader, secondOwner: auth.secondOwner };
     },
     async close() {
       if (saved.token === undefined) delete process.env.SPEC_REGISTRY_BOOTSTRAP_TOKEN;

@@ -52,13 +52,13 @@
       "sha256": "25c3f5808affc370b31b763034044a7e9cac6f54510ceda16787ef5088df6bfb"
     },
     "upstream/adapters/tool-contracts.js": {
-      "sha256": "57e5a9250256476a5dc5ce563a621573b0981ebbc17d4687e9a142d917503fd7"
+      "sha256": "910a420c96482643e71d42e787f2f5020dfc78a59adafe43532d7f040787ae2e"
     },
     "upstream/authoring/elicitation-guard.js": {
       "sha256": "4c86660e730306356037b5afbbfc8a96fa7033a1d0f70ca0fc7e66de40b3061c"
     },
     "upstream/authoring/transactions.js": {
-      "sha256": "f9c0607d5cbc2af458a00bc9fd0813d184e97707078845b268a0ecc1a6068d8c"
+      "sha256": "3f2eb264e745063da52ad2edfcdaf4b3e5f3bfb580e109200dca57db1c8b5dd3"
     },
     "upstream/enforcement/classifier.js": {
       "sha256": "a9a724308c8054dcb0f603dd72db0d20fc9eeaebd5e7271829c9d1c20ad7289c"
@@ -79,7 +79,7 @@
       "sha256": "04c3778d0bcdaae9eccc277ef33004bf0012fdbe2357589452450481c1ec1687"
     },
     "upstream/kernel/graph/build.js": {
-      "sha256": "6619fb3385fa39ff296899e2af36ac49864da27f5019d8820cd75417cd2d176e"
+      "sha256": "a27d7ca5d7b59f3dc83a56a4d626abf7b4419e2fd6300ff4938258c1a20933e9"
     },
     "upstream/kernel/graph/invariants.js": {
       "sha256": "bbcde11d9bad8c2d2a751a6a0c972d1aed4e9a64d028258181040d4cd03db04b"
@@ -112,7 +112,7 @@
       "sha256": "c8e2da65fb1c649abe52c48c7b9ea7f768c1efbec24e96d3acc8d6a220734dd9"
     },
     "upstream/kernel/parsers/markdown.js": {
-      "sha256": "f8189206fda42d65c286edadf5eba009bae7ddc57facdd911a7596b1fc6b778b"
+      "sha256": "36c6750a948aef5e456a9bf13e895952b571caf2702a2b116d91146adbd18236"
     },
     "upstream/kernel/parsers/md-blocks.js": {
       "sha256": "48227bd34638fb48443da3f6baaccec0ce67952f9ca014e4a0be660686710749"
@@ -142,7 +142,7 @@
       "sha256": "dbb6a1186fca653d985e0fe06f3db327d87e7075c0d1b7b17684346bf294fb07"
     },
     "upstream/kernel/types.js": {
-      "sha256": "8c79f35ee353f540bc146b35b8ce29ec13389ef68a09e0a5f9d95c537f149abb"
+      "sha256": "42d7a7b4ff732adf6a9ea194aa4a1181d92194d98fffa756c36ab763209110c9"
     },
     "upstream/kernel/vendor/gherkin.js": {
       "sha256": "66de0e711122980d067b1b2656864895ade1ab5a8f880549346d33c1669ebce0"
@@ -154,7 +154,7 @@
       "sha256": "b0e1e315f0f12426c0164e72b6a6ed8ed2f362729bf24abab62553ad365ed5e7"
     },
     "upstream/manifest.json": {
-      "sha256": "23fd4ea9be80b427090d5124e53f785f4995240555b977d7eb2f9a23172d850b"
+      "sha256": "764c4a4eccc405108b0bad7fd002ab0afb68aa1063dd556b40fd6f078c690031"
     }
   }
 }

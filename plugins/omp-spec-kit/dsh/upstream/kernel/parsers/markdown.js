@@ -9,7 +9,7 @@ import {
   ROLE_HEADING_PRODUCTION,
   REFERENCE_FIELD_EDGE_TYPES,
 } from "../types.js";
-import { localIdKind, extractReferenceTarget } from "../identity.js";
+import { localIdKind, extractReferenceTarget, splitCanonicalId } from "../identity.js";
 import { byteLength } from "../normalize.js";
 import { allocateCanonicalAnchor, deriveBaseAnchor, renderInline, scanLinks } from "./md-inline.js";
 import { scanBlocks } from "./md-blocks.js";
@@ -815,7 +815,13 @@ function splitPipeCells(lineText, lineOffset) {
 // an ID embedded in markdown syntax, or null for prose words such as "none".
 function referenceTargetFromToken(text) {
   if (/^none$/iu.test(text)) return null;
-  return extractReferenceTarget(text);
+  const target = extractReferenceTarget(text);
+  if (target === null) return null;
+  // BPMN element ids are deliberately permissive NCNames; prose words in a
+  // Markdown reference field must not be classified as references.
+  const qualified = splitCanonicalId(target.target);
+  const localId = qualified?.localId ?? target.target;
+  return localIdKind(localId) === "BPMN_ELEMENT" ? null : target;
 }
 
 // Shapes accepted by older corpora but not by the current local-ID grammar.

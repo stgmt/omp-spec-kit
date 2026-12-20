@@ -154,11 +154,13 @@ const envName = "OMP_SPEC_REGISTRY_TOKEN";
 // working environment with a dead one — which is exactly how a repair pass
 // once broke every host at once. Persist only a missing variable; a
 // deliberate rotation passes --overwrite-env.
-const overwriteEnv = flag("overwrite-env", null) !== null;
+// Boolean flags have no value argument, so they must be recognized by
+// presence even when they are the final argument of the command line.
+const overwriteEnv = args.includes("--overwrite-env");
 // A caller that must not touch the account environment (tests, CI, ephemeral
 // sandboxes) passes --no-persist-env; the install then only references the
 // variable and writes it nowhere.
-const persistEnv = flag("no-persist-env", null) === null;
+const persistEnv = !args.includes("--no-persist-env");
 if (persistEnv && process.platform === "win32") {
   const read = spawnSync(
     "powershell",

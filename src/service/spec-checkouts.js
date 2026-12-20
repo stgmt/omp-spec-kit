@@ -15,7 +15,7 @@ const SPEC_REFSPEC = "+refs/heads/spec-*:refs/remotes/origin/spec-*";
 
 // Local heads that belong to active spec worktrees (`work/spec-*`) or direct
 // spec-branch checkouts (`spec-*`) must survive cleanup of legacy mirrors.
-const KEEP_LOCAL_HEAD = /^(?:work\/)?spec-/u;
+const KEEP_LOCAL_HEAD = /^(?:(?:work\/)?spec-|retained\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)/iu;
 
 /**
  * Remove refs that predate spec-only mirroring. `fetch --prune` with an
@@ -25,10 +25,15 @@ const KEEP_LOCAL_HEAD = /^(?:work\/)?spec-/u;
  */
 async function pruneNonSpecRefs({ git, mirrorDir, cwd }) {
   const { stdout } = await git.run(["--git-dir", mirrorDir, "for-each-ref", "--format=%(refname)", "refs/remotes/origin", "refs/heads"], { cwd });
+  const checkedOut = new Set((await git.run(["--git-dir", mirrorDir, "for-each-ref", "--format=%(refname)%00%(worktreepath)", "refs/heads"], { cwd }))
+    .stdout.split(/\r?\n/u).filter(Boolean).map((line) => line.split("\u0000")).filter(([, worktree]) => worktree).map(([ref]) => ref));
   for (const ref of stdout.split(/\r?\n/u)) {
     if (!ref) continue;
     if (ref.startsWith("refs/remotes/origin/spec-")) continue;
     if (ref.startsWith("refs/heads/") && KEEP_LOCAL_HEAD.test(ref.slice("refs/heads/".length))) continue;
+    // A local branch checked out in any worktree may carry the user's work;
+    // pruning it would make that checkout's HEAD disappear.
+    if (checkedOut.has(ref)) continue;
     await git.run(["--git-dir", mirrorDir, "update-ref", "-d", ref], { cwd }).catch(() => {});
   }
 }

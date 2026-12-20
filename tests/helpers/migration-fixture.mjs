@@ -31,12 +31,19 @@ export const useCase = `Feature: Cases
     ScenarioRef: ok | SCEN-preview
 `;
 
-export function migrationInput({ snapshot, files }) {
-  const hashes = Object.fromEntries(files.map((file) => [file.path, file.sha256]));
-  const map = (sourceDocument, sourceStartLine, sourceEndLine, targetDocument, targetStartLine, targetEndLine) => ({
+export function migrationHashes(files) {
+  return Object.fromEntries(files.map((file) => [file.path, file.sha256]));
+}
+
+export function migrationMap(hashes) {
+  return (sourceDocument, sourceStartLine, sourceEndLine, targetDocument, targetStartLine, targetEndLine) => ({
     sourceDocument, sourceSha256: hashes[sourceDocument], sourceStartLine, sourceEndLine,
     targetDocument, targetStartLine, targetEndLine,
   });
+}
+export function migrationInput({ snapshot, files }) {
+  const hashes = Object.fromEntries(files.map((file) => [file.path, file.sha256]));
+  const map = migrationMap(hashes);
   return {
     intent: "migrateSpec", spec, requestId: "migration-1", reason: "Migrate the selected spec",
     snapshot,
